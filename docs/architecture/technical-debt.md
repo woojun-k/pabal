@@ -31,15 +31,15 @@ Status: Implemented
 
 | 우선순위 | 항목 | 상태 | 관련 문서 |
 | --- | --- | --- | --- |
-| P1 | WebSocket 보안 테스트 보강 | Proposed | [Pabal STOMP 연동 가이드](../realtime/stomp-guide.md), [Pabal 테스트 전략](../testing/testing-strategy.md) |
-| P1 | module boundary 자동 검증 | Planned | [Pabal 멀티모듈 전환 전략](multi-module-transition.md), [Pabal 패키지 구조와 레이어](package-structure-and-layers.md) |
+| P1 | WebSocket 보안 테스트 보강 | Partially Implemented | [Pabal STOMP 연동 가이드](../realtime/stomp-guide.md), [Pabal 테스트 전략](../testing/testing-strategy.md) |
 | P1 | authorization governance 후속 정책 | Proposed | [Pabal Authorization Governance와 RBAC Permission 모델](../security/authorization-governance.md) |
 | P2 | TypingStatus enum과 STOMP typing 구현 정렬 | Proposed | [Pabal Realtime 이벤트 스키마](../realtime/event-schema.md) |
 | P2 | unused realtime security 타입 정리 | Proposed | [Websocket 설정](../realtime/websocket-configuration.md), [Pabal 보안과 JWT Claim 설계](../security/jwt-claim-design.md) |
 | P2 | Persistence 테스트 확장 | Proposed | [Pabal 테스트 케이스 카탈로그](../testing/test-case-catalog.md), [Pabal 데이터베이스 스키마와 제약](database-schema-and-constraints.md) |
-| P2 | realtime event delivery 고도화 | Planned | [Pabal Realtime 이벤트 스키마](../realtime/event-schema.md), [Pabal MSA 전환 준비 체크리스트](msa-readiness-checklist.md) |
+| P2 | realtime event delivery 고도화 | Partially Implemented | [Pabal Realtime 이벤트 스키마](../realtime/event-schema.md), [Pabal MSA 전환 준비 체크리스트](msa-readiness-checklist.md) |
 | P3 | outbox/event delivery 검토 | Planned | [Pabal 이벤트 발행과 트랜잭션 경계](event-and-transaction-boundary.md), [Pabal MSA 전환 준비 체크리스트](msa-readiness-checklist.md) |
 | P3 | 첫 PR 체크리스트 보강 | Planned | [Pabal Messenger 온보딩 가이드](../onboarding/messenger-onboarding.md) |
+| - | module boundary 자동 검증 (해소됨) | Implemented | [Pabal 멀티모듈 전환 전략](multi-module-transition.md), [Pabal 패키지 구조와 레이어](package-structure-and-layers.md) |
 
 ## 1. TypingStatus enum과 STOMP typing 구현 정렬
 
@@ -83,35 +83,33 @@ Layer: Infrastructure / Security
 - `rg "RealtimeAccessTokenAuthenticator"`로 참조 여부 확인.
 - 삭제 시 WebSocket 인증 테스트가 현재 흐름을 보호해야 한다.
 
-## 3. module boundary 자동 검증
+## 3. module boundary 자동 검증 (해소됨)
 
-Status: Planned
+Status: Implemented
 Layer: Architecture / Testing
 
-필요한 이유:
+현재 확인된 상태:
 
-- 멀티모듈 구조는 이미 구현됐지만, 금지 의존은 코드 리뷰만으로 유지하기 어렵다.
-- 특히 `application → infrastructure`, `domain → contract`, `api → infrastructure`는 컴파일 또는 테스트 수준에서 막아야 한다.
+- 모듈 경계는 두 겹으로 검증한다.
+- Gradle project dependency 수준: 루트 `build.gradle.kts`의 `checkProjectDependencyBoundaries` task가 모듈별 allowlist(`allowedProjectDependencies`)에 없는 project dependency를 실패로 처리한다. 이 task는 `check`에 연결되어 있다.
+- Package 수준: `pabal-app`의 ArchUnit test `PabalArchitectureTest`가 다음 규칙을 검사한다.
+  - `domain_must_not_depend_on_outer_layers`, `domain_must_stay_framework_free`
+  - `application_must_not_depend_on_infrastructure`, `application_must_not_depend_on_api`
+  - `api_must_not_depend_on_infrastructure`, `contract_must_not_depend_on_outer_layers`
+  - `inner_layers_must_not_depend_on_persistence_support`
+  - `shared_modules_must_not_depend_on_bounded_contexts`
+  - `security_must_not_depend_on_spring_messaging`
+  - `jpa_must_not_leak_outside_infrastructure`
+  - `repository_ports_must_not_live_in_domain`
+  - `thread_local_is_forbidden`
+- 공유 빌드 관례는 `buildSrc` convention plugin(`pabal.java-conventions`, `pabal.java-library-conventions`)이 담당한다.
+- CI(`.github/workflows/ci.yml`)는 `./gradlew build`를 실행하므로 두 검증과 전체 test가 PR마다 실행된다.
 
-검증 후보:
-
-- ArchUnit test
-- Gradle dependency analysis
-- module convention plugin
-
-최소 규칙:
-
-```text
-domain must not depend on contract/infrastructure/api
-application must not depend on infrastructure
-api must not depend on infrastructure
-contract must not depend on infrastructure
-common/security must not depend on messenger-*
-```
+세부 구조는 [Pabal 패키지 구조와 레이어](package-structure-and-layers.md)와 [Pabal 멀티모듈 전환 전략](multi-module-transition.md)에서 본다.
 
 ## 4. WebSocket 보안 테스트 보강
 
-Status: Proposed
+Status: Partially Implemented
 Layer: Security / Infrastructure / Testing
 
 보강 대상:
@@ -121,17 +119,28 @@ Layer: Security / Infrastructure / Testing
 - `StompMessageAuthorizationConfig`
 - `RoomSubscriptionAuthorizationManager`
 
-필수 테스트:
+구현된 테스트:
 
-- CONNECT token 누락 시 실패
-- CONNECT invalid token 시 실패
-- CONNECT valid token 시 `PabalPrincipal` 설정
-- SUBSCRIBE tenant mismatch deny
-- SUBSCRIBE inactive member deny
-- SUBSCRIBE missing/deleted/non-subscribable room deny
-- SUBSCRIBE active member grant
-- `/app/**`는 authenticated only
-- unknown MESSAGE/SUBSCRIBE deny
+- `StompConnectAuthenticationInterceptorTest`
+  - CONNECT `Authorization: Bearer` header로 인증하고 STOMP user를 설정
+  - CONNECT token 누락 시 authentication manager 호출 전에 거부
+  - CONNECT expired token 거부
+  - non-CONNECT frame은 interceptor가 건드리지 않음
+- `RoomSubscriptionAuthorizationManagerTest`
+  - active member의 active room topic SUBSCRIBE 허용
+  - non-member SUBSCRIBE 거부
+  - subscribe 불가 room(`canSubscribe == false`) 거부
+  - tenant mismatch SUBSCRIBE를 repository 조회 전에 거부
+  - unknown room 거부
+- `StompAuthenticationTokenTest`: tenant-aware user destination name
+- `ChatWebSocketMvpIntegrationTest`(`pabal-app`): 실제 `/ws` endpoint로 non-member SUBSCRIBE 거부, subscribe 불가 room SUBSCRIBE 거부, tenant mismatch command 차단, cross-tenant REST/STOMP 접근 차단
+
+남은 테스트:
+
+- [ ] CONNECT invalid token(만료 외 서명/형식 오류) 시 실패
+- [ ] SUBSCRIBE inactive(LEFT) member deny
+- [ ] `/app/**`는 authenticated only(`StompMessageAuthorizationConfig`)
+- [ ] unknown MESSAGE/SUBSCRIBE destination deny
 
 ## 5. authorization governance 후속 정책
 

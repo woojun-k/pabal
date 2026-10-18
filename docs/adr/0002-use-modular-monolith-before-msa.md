@@ -41,4 +41,4 @@ Messenger API/Application/Domain, Realtime Gateway 등은 장기적으로 분리
 
 ### Follow-up
 
-- [ ] 모듈 의존 규칙 자동 검증을 추가한다.
+- [x] 모듈 의존 규칙 자동 검증을 추가한다. (`checkProjectDependencyBoundaries`, `PabalArchitectureTest`)

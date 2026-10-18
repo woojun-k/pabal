@@ -330,8 +330,8 @@ Status: Partial
 - [x] tenant bounded context module 추가
 - [x] workspace bounded context module 추가
 - [x] `pabal-security`에서 Spring Messaging 의존 제거
-- [ ] 모듈 의존 규칙 자동 검증 추가
-- [ ] 전체 `./gradlew test` 기준으로 module boundary regression 확인
+- [x] 모듈 의존 규칙 자동 검증 추가 (`checkProjectDependencyBoundaries` + `PabalArchitectureTest`)
+- [x] 전체 `./gradlew test` 기준으로 module boundary regression 확인 (CI `./gradlew build`)
 - [x] `message.content` 길이 정책 불일치 정리
 - [x] channel create/deletion RBAC permission port 도입
 - [x] workspace membership source of truth 모듈화

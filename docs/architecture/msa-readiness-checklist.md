@@ -84,7 +84,7 @@ Pabal은 현재 MSA가 아니다. 이 문서는 멀티모듈 모놀리스가 안
 
 ## 분리 전 선행 조건
 
-- [ ] 멀티모듈 의존 규칙 자동 검증
+- [x] 멀티모듈 의존 규칙 자동 검증
 - [ ] 외부 API/Realtime payload versioning 정책
 - [ ] outbox 또는 broker 기반 domain event publishing
 - [ ] cross-service authorization model

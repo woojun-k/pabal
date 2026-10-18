@@ -38,5 +38,5 @@ JPA/Hibernate persistence support를 `pabal-persistence-support` 모듈로 분�
 
 ### Follow-up
 
-- [ ] module boundary 자동 검증에서 domain/application/API/contract → `pabal-persistence-support` 금지 규칙을 추가한다.
+- [x] module boundary 자동 검증에서 domain/application/API/contract → `pabal-persistence-support` 금지 규칙을 추가한다. (`PabalArchitectureTest.inner_layers_must_not_depend_on_persistence_support`)
 - [ ] 새 JPA support helper는 `pabal-common`이 아니라 `pabal-persistence-support`에 둔다.

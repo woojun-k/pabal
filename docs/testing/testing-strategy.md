@@ -114,7 +114,14 @@ Layer: Testing / App
 - `RbacPermissionAdapterTest`
 - `StompChatRealtimeAdapterTest`
 - `StompAuthenticationTokenTest`
+- `StompConnectAuthenticationInterceptorTest`
+- `RoomSubscriptionAuthorizationManagerTest`
 - `PabalApplicationTests`
+
+### Architecture
+
+- `pabal-app/src/test/java/com/polarishb/pabal/architecture/PabalArchitectureTest.java`: ArchUnit package 규칙(레이어 방향, JPA 누출, `pabal-persistence-support` 의존, spring-messaging, `ThreadLocal` 금지)
+- 루트 `build.gradle.kts`의 `checkProjectDependencyBoundaries`: Gradle project dependency allowlist 검사(`check`에 포함)
 
 ## 추천 테스트 피라미드
 
@@ -232,10 +239,9 @@ Layer: App / Application / Infrastructure
 
 Status: Proposed
 
-- WebSocket CONNECT 인증 실패/성공 테스트 확장
-- `RoomSubscriptionAuthorizationManager` tenant mismatch, inactive member, deleted room subscribe 실패 테스트 확장
-- message content 5000자 정책 회귀 테스트
-- module dependency rule test 또는 Gradle plugin 검증
+- WebSocket CONNECT invalid token(만료 외 서명/형식 오류) 실패 테스트
+- `RoomSubscriptionAuthorizationManager` inactive(LEFT) member subscribe 실패 테스트
+- `StompMessageAuthorizationConfig`의 `/app/**` authenticated only, unknown MESSAGE/SUBSCRIBE deny 테스트
+- message content 5000자 정책의 DB constraint(`chk_message_content_length`) 회귀 테스트 (domain 경계는 `MessageContentTest`가 고정)
 - private channel invite/admin approval flow test once that flow is implemented
 - PostgreSQL 통합 테스트에서 channel immediate delete와 `deleted_at` consistency 고정
-- 전체 `./gradlew test`가 멀티모듈 전환 후 통과하는지 CI에 고정
