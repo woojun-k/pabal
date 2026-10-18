@@ -6,7 +6,7 @@ import com.polarishb.pabal.security.time.ClockPort;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -31,6 +31,7 @@ import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
+@Conditional(RefreshTokenIssuanceCondition.class)
 public class RefreshTokenService {
 
     private static final Logger log = LoggerFactory.getLogger(RefreshTokenService.class);
@@ -43,8 +44,9 @@ public class RefreshTokenService {
 
     private final JwtSecurityProperties jwtProperties;
     private final RefreshTokenReplayProperties replayProperties;
-    private final ObjectProvider<JwtEncoder> jwtEncoderProvider;
+    private final JwtEncoder jwtEncoder;
     private final RefreshTokenStore refreshTokenStore;
+    private final RefreshTokenFamilyRevocationService familyRevocationService;
     private final RefreshTokenReplayCache replayCache;
     private final ClockPort clockPort;
 
@@ -174,11 +176,6 @@ public class RefreshTokenService {
             JwtAuthorityClaims authorityClaims,
             Instant now
     ) {
-        JwtEncoder jwtEncoder = jwtEncoderProvider.getIfAvailable();
-        if (jwtEncoder == null) {
-            throw new IllegalStateException("JwtEncoder is not configured for access token issuance");
-        }
-
         Instant expiresAt = now.plus(randomAccessTokenTtl());
         JwtClaimsSet.Builder claimsBuilder = JwtClaimsSet.builder()
                 .issuer(jwtProperties.issuerUri())
@@ -341,7 +338,7 @@ public class RefreshTokenService {
 
     private void revokeRefreshTokenFamily(UUID rootTokenId, Instant revokedAt) {
         try {
-            refreshTokenStore.revokeTokenFamily(rootTokenId, revokedAt);
+            familyRevocationService.revokeTokenFamily(rootTokenId, revokedAt);
         } catch (RuntimeException ex) {
             log.warn("Failed to revoke refresh token family after refresh token reuse detection", ex);
         }

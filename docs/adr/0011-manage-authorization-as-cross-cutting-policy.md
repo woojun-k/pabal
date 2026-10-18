@@ -17,13 +17,13 @@ Pabal은 `pabal-tenant-*`, `pabal-workspace-*`, `pabal-user-*`, `pabal-messenger
 
 Pabal은 authorization을 cross-cutting RBAC permission policy로 관리한다.
 
-- `pabal-security`는 JWT 검증, principal 생성, authenticated context, access/refresh token lifecycle, HTTP security를 담당한다.
+- `pabal-security`는 JWT 검증, principal 생성, authenticated context, internal/local issuer access/refresh token lifecycle, HTTP security를 담당한다.
 - `pabal-authorization`은 authority normalization, authority/permission matching, cross-cutting RBAC permission lookup/cache를 담당한다.
 - `pabal-infra-redis`는 Redis starter dependency를 모아 authorization cache와 향후 module cache layer가 재사용할 Redis infrastructure boundary를 제공한다.
 - JWT converter는 role-permission matrix를 알지 않는다.
 - `AuthorityNormalizer`와 `PermissionAuthorityMatcher`로 JWT role/scope/permission authority 비교 규칙을 공통화한다.
 - `pabal-authorization`은 `RbacPermissionStore`를 통해 tenant/user의 resolved permission value를 조회한다.
-- `pabal-security`는 opaque refresh token을 DB hash로 저장하고 refresh 시 rotate한다. 이 JDBC dependency는 refresh token 보안 인프라에 한정하고, RBAC authorization JDBC/Redis 구현은 `pabal-authorization`에 둔다.
+- `pabal-security`는 internal/local issuer path에서 opaque refresh token을 DB hash로 저장하고 refresh 시 rotate한다. 이 JDBC dependency는 refresh token 보안 인프라에 한정하고, RBAC authorization JDBC/Redis 구현은 `pabal-authorization`에 둔다.
 - `pabal-app` Flyway migration은 `rbac_permission`, `rbac_role`, `rbac_role_permission`, `rbac_user_role`을 cross-cutting authorization policy store로 관리한다.
 - `pabal-app` Flyway migration은 `security_refresh_token`을 refresh token revocation/rotation store로 관리한다.
 - `rbac_permission` catalog는 bounded context application module의 `FineGrainedPermission` enum과 동기화한다.

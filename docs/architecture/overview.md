@@ -109,7 +109,7 @@ flowchart LR
 
 - `pabal-common`: 공통 예외, CQRS marker, event publisher, UUID v7 utility
 - `pabal-integration-contract`: bounded context 간 tenant/user/workspace 조회 contract(`TenantContract`, `WorkspaceContract`, `UserContract`)와 최소 DTO, project 의존 없는 leaf 모듈
-- `pabal-security`: JWT decoder/converter, `PabalPrincipal`, access/refresh token lifecycle, HTTP security, local token
+- `pabal-security`: JWT decoder/converter, `PabalPrincipal`, internal/local issuer access/refresh token lifecycle, HTTP security, local token
 - `pabal-authorization`: authority normalization/matching, RBAC permission lookup/cache
 - `pabal-infra-redis`: Redis dependency boundary for authorization cache and future module cache layers
 - `pabal-persistence-support`: JPA entity base field와 UUID v7 Hibernate generator

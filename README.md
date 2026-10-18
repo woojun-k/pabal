@@ -502,8 +502,8 @@ HTTP 보안은 stateless JWT Resource Server입니다.
 - `/actuator/health`: permit all
 - WebSocket endpoint: HTTP handshake permit all, STOMP `CONNECT`에서 token 인증
 - `/api/v1/tenant-registrations/**`: permit all, tenant onboarding용
-- `/api/v1/auth/tokens/refresh`, `/api/v1/auth/tokens/revoke`: permit all, refresh token 자체 검증
-- `/dev/**`: local/test profile에서만 permit all, 개발용
+- `/api/v1/auth/tokens/refresh`, `/api/v1/auth/tokens/revoke`: Pabal-managed issuance가 켜졌을 때(`local` 또는 `internal-issuer.enabled=true`)만 등록·permit all, refresh token 자체 검증
+- `/dev/**`: local/test profile이면서 issuance가 켜졌을 때만 permit all, 개발용
 - 그 외 모든 요청: authenticated
 
 JWT 설정은 다음 값을 사용합니다.
@@ -517,9 +517,11 @@ JWT 설정은 다음 값을 사용합니다.
 - `pabal.security.jwt.access-token-min-ttl`: 기본 60분
 - `pabal.security.jwt.access-token-max-ttl`: 기본 90분
 - `pabal.security.jwt.refresh-token-ttl`: 기본 7일
-- `pabal.security.jwt.local-secret`: local/test profile 전용. 값이 비어 있거나 기존 예시 placeholder이면 process 내 random key로 대체
+- `pabal.security.jwt.internal-issuer.enabled`: `test`/`prod` 공통 issuer 분기. `true`이면 Pabal internal issuer, `false`이면 external IdP resource server (test 기본 `true`, prod 기본 `false`)
+- `pabal.security.jwt.internal-issuer.signing-key-id`, `signing-material`, `previous-verification-keys`: internal issuer HS256 key와 rotation용 verification key. material이 32 bytes 미만이거나 잘못되면 startup 실패
+- `pabal.security.jwt.local-secret`: `local` profile 전용. 값이 비어 있거나 기존 예시 placeholder이면 process 내 random key로 대체
 
-local/test profile에서는 HS256 local secret 기반 `JwtDecoder`/`JwtEncoder`를 사용하고 `/dev/token`으로 개발용 access token을 발급할 수 있습니다. 이 endpoint는 refresh token row를 DB에 저장하지 않습니다. `role`, `scope`, `permission` query parameter로 RBAC 테스트용 authority도 넣을 수 있습니다. 운영 권한 조합은 `rbac_permission`, `rbac_role`, `rbac_role_permission`, `rbac_user_role` 기반 DB RBAC store에서 해석합니다.
+`local` profile에서는 HS256 local secret 기반 `JwtDecoder`/`JwtEncoder`를 사용합니다. `test` profile은 `prod`와 같은 issuer 분기와 검증 규칙을 사용하며, 기본값인 internal issuer mode로 동작합니다. 두 profile 모두 `/dev/token`으로 개발용 access token을 발급할 수 있습니다. 이 endpoint는 refresh token row를 DB에 저장하지 않습니다. `role`, `scope`, `permission` query parameter로 RBAC 테스트용 authority도 넣을 수 있습니다. 운영 권한 조합은 `rbac_permission`, `rbac_role`, `rbac_role_permission`, `rbac_user_role` 기반 DB RBAC store에서 해석합니다.
 
 Refresh token endpoint:
 
@@ -577,10 +579,10 @@ JDK 25가 필요합니다.
 실행 전 `.env.example`을 참고해서 `.env.local`, `.env.test`를 준비합니다.
 
 - `scripts/run-local.sh`: `.env.local`을 로드하고 local JWT secret이 없으면 random 값을 생성한 뒤 `local` profile로 애플리케이션 실행
-- `scripts/run-test.sh`: `.env.test`를 로드하고 test JWT secret이 없으면 random 값을 생성한 뒤 테스트 실행
+- `scripts/run-test.sh`: `.env.test`를 로드하고 test internal issuer signing material이 없으면 random 값을 생성한 뒤 테스트 실행
 - 테스트는 H2를 사용하지 않고 Flyway migration을 그대로 적용한 PostgreSQL Testcontainers 기준으로 검증
 
-`.env.example`의 `PABAL_JWT_LOCAL_SECRET`, `PABAL_TEST_JWT_LOCAL_SECRET`은 의도적으로 비워 둔 예시입니다. 재시작 후에도 기존 local/test token을 유지해야 할 때만 `openssl rand -hex 32`로 생성한 고유 값을 `.env.local` 또는 `.env.test`에 저장합니다.
+`.env.example`의 `PABAL_JWT_LOCAL_SECRET`, `PABAL_TEST_JWT_INTERNAL_ISSUER_SIGNING_MATERIAL`은 의도적으로 비워 둔 예시입니다. 재시작 후에도 기존 local/test token을 유지해야 할 때만 `openssl rand -hex 32`로 생성한 고유 값을 `.env.local` 또는 `.env.test`에 저장합니다.
 
 local/test profile에서는 개발용 JWT를 발급할 수 있습니다.
 

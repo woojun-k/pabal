@@ -42,7 +42,10 @@ Layer: Testing / App
 - `pabal-security/src/test/java/com/polarishb/pabal/security/authentication/PabalJwtAuthenticationTokenTest.java`
 - `pabal-security/src/test/java/com/polarishb/pabal/security/authentication/PabalJwtAuthenticationConverterTest.java`
 - `pabal-authorization/src/test/java/com/polarishb/pabal/authorization/PermissionAuthorityMatcherTest.java`
+- `pabal-security/src/test/java/com/polarishb/pabal/security/config/JwtIssuerModeContractTest.java`
 - `pabal-security/src/test/java/com/polarishb/pabal/security/token/RefreshTokenServiceTest.java`
+- `pabal-security/src/test/java/com/polarishb/pabal/security/token/RefreshTokenFamilyRevocationTransactionTest.java`
+- `pabal-app/src/test/java/com/polarishb/pabal/security/RefreshTokenIssuerIntegrationTest.java`
 - `pabal-security/src/test/java/com/polarishb/pabal/security/context/SecurityContextCurrentAuthenticationProviderTest.java`
 
 ### User
@@ -166,6 +169,8 @@ Layer: Infrastructure
 - STOMP destination 전송
 - security context adapter와 RBAC authority/DB permission mapping
 - JWT role, persisted RBAC permission, scoped permission, module-owned role source mapping
+- JWT issuer mode split, asserted identically for `test` and `prod`: external IdP mode validates IdP tokens with no Pabal-managed issuance beans/endpoints/permitAll and fails fast on unreachable issuer; internal issuer mode has matching `kid`-aware `JwtEncoder`/`JwtDecoder` with key rotation, and invalid signing material fails fast
+- refresh token family revocation commits in its own transaction even when the refresh transaction rolls back (fake transaction manager + Postgres integration test)
 - refresh token rotation, revoke, short access token TTL
 
 ### Integration Test

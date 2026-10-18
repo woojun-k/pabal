@@ -4,7 +4,6 @@ import com.polarishb.pabal.security.config.JwtSecurityProperties;
 import com.polarishb.pabal.security.config.RefreshTokenReplayProperties;
 import com.polarishb.pabal.security.time.ClockPort;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
@@ -18,7 +17,6 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -469,8 +467,9 @@ class RefreshTokenServiceTest {
         return new RefreshTokenService(
                 properties,
                 replayProperties,
-                provider(encoder),
+                encoder,
                 store,
+                new RefreshTokenFamilyRevocationService(store),
                 replayCache,
                 clockPort
         );
@@ -484,35 +483,6 @@ class RefreshTokenServiceTest {
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException("SHA-256 is not available", ex);
         }
-    }
-
-    private ObjectProvider<JwtEncoder> provider(JwtEncoder encoder) {
-        return new ObjectProvider<>() {
-            @Override
-            public JwtEncoder getObject(Object... args) {
-                return encoder;
-            }
-
-            @Override
-            public JwtEncoder getIfAvailable() {
-                return encoder;
-            }
-
-            @Override
-            public JwtEncoder getIfUnique() {
-                return encoder;
-            }
-
-            @Override
-            public JwtEncoder getObject() {
-                return encoder;
-            }
-
-            @Override
-            public Iterator<JwtEncoder> iterator() {
-                return List.of(encoder).iterator();
-            }
-        };
     }
 
     private static final class FakeJwtEncoder implements JwtEncoder {

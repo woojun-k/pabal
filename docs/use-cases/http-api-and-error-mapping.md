@@ -16,7 +16,7 @@ Layer: API
 
 - Base path: `/api/v1`
 - 인증: Bearer JWT
-- 예외: `/api/v1/tenant-registrations/**`는 tenant가 아직 없을 수 있는 onboarding 경로이므로 public이다. `/api/v1/auth/tokens/refresh`, `/api/v1/auth/tokens/revoke`는 refresh token 자체가 credential이므로 public이다.
+- 예외: `/api/v1/tenant-registrations/**`는 tenant가 아직 없을 수 있는 onboarding 경로이므로 public이다. `/api/v1/auth/tokens/refresh`, `/api/v1/auth/tokens/revoke`는 노출된 profile에서 refresh token 자체가 credential이므로 public이다. 이 token endpoint들은 `local` profile 또는 `pabal.security.jwt.internal-issuer.enabled=true`(`test`/`prod` 공통)에서만 Pabal-managed endpoint로 등록되고 `permitAll`된다. External IdP resource-server mode에서는 등록되지 않고 `permitAll`도 없으므로 access token 없는 요청은 `401`이다.
 - principal source: `PabalPrincipal(userId, tenantId, subject)`
 - HTTP request body의 tenant/user 값은 신뢰하지 않는다. API mapper가 authentication에서 tenant/user를 추출해 command/query에 넣는다.
 - 외부 HTTP 경로에는 내부 CQRS 구조인 `command`, `query`를 노출하지 않는다.
@@ -26,6 +26,8 @@ Layer: API
 ### RefreshToken
 
 `POST /api/v1/auth/tokens/refresh`
+
+Availability: `local` profile 또는 `pabal.security.jwt.internal-issuer.enabled=true`(`test`/`prod` 공통). External IdP resource-server mode에서는 이 endpoint를 Pabal이 제공하지 않으며 요청은 `401`이다.
 
 Request:
 
@@ -57,6 +59,8 @@ Response:
 ### RevokeRefreshToken
 
 `POST /api/v1/auth/tokens/revoke`
+
+Availability: `local` profile 또는 `pabal.security.jwt.internal-issuer.enabled=true`(`test`/`prod` 공통). External IdP resource-server mode에서는 이 endpoint를 Pabal이 제공하지 않으며 요청은 `401`이다.
 
 Request:
 

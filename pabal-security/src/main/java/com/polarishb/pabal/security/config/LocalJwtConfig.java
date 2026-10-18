@@ -25,7 +25,7 @@ import java.util.List;
 @Configuration
 @RequiredArgsConstructor
 @Slf4j
-@Profile({"local", "test"})
+@Profile("local")
 public class LocalJwtConfig {
 
     private static final String HMAC_SHA_256 = "HmacSHA256";
@@ -40,7 +40,7 @@ public class LocalJwtConfig {
         if (secret == null || secret.isBlank() || KNOWN_LOCAL_SECRET_PLACEHOLDER.equals(secret)) {
             byte[] keyBytes = new byte[LOCAL_SECRET_BYTES];
             SECURE_RANDOM.nextBytes(keyBytes);
-            log.warn("Generated an ephemeral local/test JWT secret because pabal.security.jwt.local-secret is unset or uses the documented example placeholder.");
+            log.warn("Generated an ephemeral local JWT secret because pabal.security.jwt.local-secret is unset or uses the documented example placeholder.");
             return new SecretKeySpec(keyBytes, HMAC_SHA_256);
         }
 

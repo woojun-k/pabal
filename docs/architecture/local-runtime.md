@@ -81,7 +81,7 @@ PostgreSQL과 Redis는 volume을 사용한다.
 | Hibernate DDL | `validate` | `validate` | `validate` |
 | Open Session in View | `false` | `false` | 설정 파일 기준 미지정, 기본값 확인 필요 |
 | JWT issuer | `${ISSUER_URI}` | `local-dev` | `PABAL_TEST_JWT_ISSUER_URI` 기본값 |
-| JWT local secret | 없음 | `${PABAL_JWT_LOCAL_SECRET:}` 또는 process 내 random | `${PABAL_TEST_JWT_LOCAL_SECRET:}` 또는 process 내 random |
+| JWT signing | prod: `internal-issuer.enabled=false`(external IdP) | `LocalJwtConfig`: `${PABAL_JWT_LOCAL_SECRET:}` 또는 process 내 random | prod와 같은 분기. 기본 `internal-issuer.enabled=true`, `${PABAL_TEST_JWT_INTERNAL_ISSUER_SIGNING_MATERIAL:<test 전용 기본값>}` |
 | WebSocket endpoint | `/websocket` | `/websocket` | `/ws` |
 | WebSocket origin | localhost 기반 | localhost 기반 | `*` |
 | STOMP broker | simple broker, relay disabled | simple broker, relay disabled | simple broker, relay disabled |
@@ -90,7 +90,7 @@ PostgreSQL과 Redis는 volume을 사용한다.
 
 Layer: Security
 
-`LocalDevTokenController`는 `local`, `test` profile에서만 활성화된다. 응답은 짧은 access token만 포함하며, refresh token row를 DB에 저장하지 않는다.
+`LocalDevTokenController`는 `local`, `test` profile이면서 refresh token issuance가 켜졌을 때만 활성화된다. `test` profile external IdP mode(`PABAL_TEST_JWT_INTERNAL_ISSUER_ENABLED=false`)에서는 등록되지 않는다. 응답은 짧은 access token만 포함하며, refresh token row를 DB에 저장하지 않는다.
 
 ```text
 GET /dev/token?userId={uuid}&tenantId={uuid}
@@ -99,7 +99,7 @@ GET /dev/token?userId={uuid}&tenantId={uuid}&role=workspace_admin&scope=messenge
 
 발급된 token은 `PabalJwtAuthenticationConverter`를 거쳐 `PabalPrincipal(userId, tenantId, subject)`로 변환된다. `role`, `scope`, `permission` parameter는 JWT authority로 들어가 RBAC 테스트에 사용할 수 있다. HTTP command/query와 STOMP CONNECT는 모두 이 principal을 기준으로 tenant/user를 얻는다.
 
-`PABAL_JWT_LOCAL_SECRET`과 `PABAL_TEST_JWT_LOCAL_SECRET`은 예시 파일에서 비워 둔다. `scripts/run-local.sh`, `scripts/run-test.sh`는 값이 없거나 기존 문서 예시 placeholder이면 `openssl rand -hex 32`로 process용 값을 생성한다. script를 거치지 않아도 `LocalJwtConfig`는 비어 있는 값 또는 placeholder를 process 내 random key로 대체한다. 재시작 후에도 기존 local/test token을 유지해야 할 때만 고유 값을 `.env.local` 또는 `.env.test`에 저장한다.
+`PABAL_JWT_LOCAL_SECRET`과 `PABAL_TEST_JWT_INTERNAL_ISSUER_SIGNING_MATERIAL`은 예시 파일에서 비워 둔다. `scripts/run-local.sh`, `scripts/run-test.sh`는 값이 없거나 기존 문서 예시 placeholder이면 `openssl rand -hex 32`로 process용 값을 생성한다. `local`에서는 script를 거치지 않아도 `LocalJwtConfig`가 비어 있는 값 또는 placeholder를 process 내 random key로 대체한다. `test`는 prod와 같은 fail-fast 규칙을 적용하므로 빈 값, 32 bytes 미만, placeholder이면 startup에서 실패한다. env var가 아예 없으면 `application-test.yaml`의 test 전용 기본값을 쓴다. `PABAL_TEST_JWT_INTERNAL_ISSUER_ENABLED`는 빈 값으로 두지 말고 `true`/`false`를 적거나 줄을 지운다. 재시작 후에도 기존 local/test token을 유지해야 할 때만 고유 값을 `.env.local` 또는 `.env.test`에 저장한다.
 
 관련 설계는 [Pabal 보안과 JWT Claim 설계](../security/jwt-claim-design.md)와 [Pabal Authorization Governance와 RBAC Permission 모델](../security/authorization-governance.md)을 기준으로 본다.
 

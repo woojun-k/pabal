@@ -2,6 +2,7 @@ package com.polarishb.pabal.security.config;
 
 import com.polarishb.pabal.security.authentication.PabalJwtAuthenticationConverter;
 import com.polarishb.pabal.security.context.CurrentAuthenticationScopeFilter;
+import com.polarishb.pabal.security.token.RefreshTokenIssuanceCondition;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -41,13 +42,18 @@ public class SecurityConfig {
                     auth.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                             .requestMatchers(wsPath, wsPath + "/**").permitAll()
                             .requestMatchers(
-                                    "/api/v1/auth/tokens/refresh",
-                                    "/api/v1/auth/tokens/revoke",
                                     "/api/v1/tenant-registrations",
                                     "/api/v1/tenant-registrations/**"
                             ).permitAll();
 
-                    if (isDevTokenProfileActive()) {
+                    if (isRefreshTokenIssuanceEnabled()) {
+                        auth.requestMatchers(
+                                "/api/v1/auth/tokens/refresh",
+                                "/api/v1/auth/tokens/revoke"
+                        ).permitAll();
+                    }
+
+                    if (isDevTokenProfileActive() && isRefreshTokenIssuanceEnabled()) {
                         auth.requestMatchers("/dev/**").permitAll();
                     }
 
@@ -77,6 +83,10 @@ public class SecurityConfig {
         return path.endsWith("/") && path.length() > 1
                 ? path.substring(0, path.length() - 1)
                 : path;
+    }
+
+    private boolean isRefreshTokenIssuanceEnabled() {
+        return RefreshTokenIssuanceCondition.isIssuanceEnabled(environment);
     }
 
     private boolean isDevTokenProfileActive() {

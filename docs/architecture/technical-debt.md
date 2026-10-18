@@ -145,7 +145,7 @@ Layer: Application / Security / Infrastructure
 - `ChatRoomAuthorizationService`는 channel create와 channel deletion을 fine-grained `MessengerPermission`으로 판정한다.
 - `PermissionPort`는 application boundary에 있고, `RbacPermissionAdapter`가 JWT authority, DB RBAC permission, workspace-owned role을 permission으로 변환한다.
 - `pabal-authorization`의 `RbacPermissionStore`/`JdbcRbacPermissionStore`가 `rbac_*` 테이블 기반 tenant/user별 persisted permission 조회와 optional Redis read-through cache를 제공한다.
-- `security_refresh_token`과 `RefreshTokenService`가 짧은 access token + opaque refresh token rotation을 제공한다. `JdbcRefreshTokenStore`의 JDBC 의존은 refresh token 보안 인프라이므로 `pabal-security`에 남긴다.
+- Internal/local issuer path에서는 `security_refresh_token`과 `RefreshTokenService`가 짧은 access token + opaque refresh token rotation을 제공한다. Production external IdP resource-server mode의 refresh lifecycle은 IdP 책임이다. `JdbcRefreshTokenStore`의 JDBC 의존은 refresh token 보안 인프라이므로 `pabal-security`에 남긴다.
 - `pabal-infra-redis`가 Redis dependency boundary를 제공해 authorization cache와 향후 module별 cache layer가 Redis starter를 직접 중복 선언하지 않게 한다.
 - `TenantPermission`, `UserPermission`, `WorkspacePermission`, `MessengerPermission` catalog가 `rbac_permission` seed와 연결되어 있다.
 - tenant owner/admin/pabal admin은 모든 Messenger permission, workspace owner/admin은 channel create/invite와 any deletion, channel owner는 own deletion을 가진다.
@@ -160,7 +160,7 @@ Layer: Application / Security / Infrastructure
 - role/assignment 관리 API에서 RBAC permission cache evict와 refresh token revoke를 어떻게 호출할 것인가?
 - authorization 관리 API가 커질 때 `pabal-authorization` 내부의 API/application/infrastructure 세분화를 언제 적용할 것인가?
 - authorization decision audit log를 어떤 shape로 남길 것인가?
-- `/api/v1/auth/tokens/refresh`, `/api/v1/auth/tokens/revoke`에 운영 rate limiting을 어떤 filter/gateway 계층에서 적용할 것인가?
+- production internal issuer mode에서 노출되는 `/api/v1/auth/tokens/refresh`, `/api/v1/auth/tokens/revoke`에 운영 rate limiting을 어떤 filter/gateway 계층에서 적용할 것인가?
 - private channel invite/admin approval 정책을 join flow에 어떻게 연결할 것인가?
 - PostgreSQL RLS를 적용한다면 request tenant context를 DB session에 어떻게 주입할 것인가?
 

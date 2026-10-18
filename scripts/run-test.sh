@@ -14,6 +14,6 @@ source "$ENV_FILE"
 set +a
 
 source scripts/jwt-local-secret-env.sh
-ensure_jwt_local_secret PABAL_TEST_JWT_LOCAL_SECRET "$ENV_FILE"
+ensure_jwt_local_secret PABAL_TEST_JWT_INTERNAL_ISSUER_SIGNING_MATERIAL "$ENV_FILE"
 
 ./gradlew test

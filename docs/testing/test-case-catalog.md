@@ -170,6 +170,28 @@ When: access token 재발급, duplicate refresh replay, revoke를 수행
 Then: 새 access/refresh token pair를 발급하고 3초 grace period 안의 중복 요청은 기존 token pair를 반환하며, grace period 이후 재사용은 token family revoke로 차단한다
 Related: [Pabal 보안과 JWT Claim 설계](../security/jwt-claim-design.md), [Pabal Authorization Governance와 RBAC Permission 모델](../security/authorization-governance.md)
 
+## JWT issuer mode split (test/prod 공통)
+
+Layer: Security / App
+Target: `IssuerJwtDecoderConfig`, `InternalJwtIssuerConfig`, `InternalJwtSigningKeys`, `RefreshTokenIssuanceCondition`, `RefreshTokenController`, `RefreshTokenService`, `SecurityConfig`, `LocalDevTokenController`, `UserRefreshTokenRevoker`
+Purpose: external IdP resource-server mode와 명시적으로 활성화한 Pabal-managed internal issuer mode를 `test`/`prod`에서 같은 규칙으로 분리
+Given: `test`와 `prod` profile 각각, `pabal.security.jwt.internal-issuer.enabled=false/true`, 실행 중인 stub IdP 또는 연결할 수 없는 issuer, 정상/누락/짧음/placeholder/잘못된 base64/중복 `kid` signing material, previous verification key
+When: application context bean/endpoint mapping, MockMvc token endpoint 접근, `RefreshTokenService.issueTokenPair`, `JwtDecoder` 검증, `UserRefreshTokenRevoker` 호출을 확인
+Then: external IdP mode는 IdP token만 검증하고 Pabal-managed issuance bean/endpoint/permitAll이 없다(token endpoint와 `/dev/token`은 `401`). IdP에 연결할 수 없으면 startup failure다. Internal issuer mode는 하나의 matching encoder/decoder로 `kid`가 붙은 token을 발급/검증한다. 잘못된 signing material은 startup failure다. 이전 `kid` token은 검증되고, 모르는 `kid`나 `kid`와 맞지 않는 key는 거부된다. `/dev/token`은 `test` internal mode에서만 제공된다. `local` profile은 switch 값과 무관하게 `LocalJwtConfig`를 사용한다
+Code: `JwtIssuerModeContractTest`
+Related: [Pabal 보안과 JWT Claim 설계](../security/jwt-claim-design.md), [ADR-0016](../adr/0016-separate-external-idp-and-internal-jwt-issuer-modes.md)
+
+## Refresh token family revocation transaction boundary
+
+Layer: Security / App
+Target: `RefreshTokenService`, `RefreshTokenFamilyRevocationService`, `JdbcRefreshTokenStore`
+Purpose: 재사용 감지로 refresh transaction이 rollback되어도 token family revoke가 유지되는지 검증
+Given: grace period를 지난 used refresh token과 replacement token, 또는 rotation 중 concurrent use가 감지되는 token
+When: `RefreshTokenService.refresh`가 `InvalidRefreshTokenException`으로 실패
+Then: family revoke는 별도 transaction에서 commit되고 refresh transaction은 rollback된다. 미리 발급한 replacement row는 저장되지 않는다. Postgres에서도 replacement token이 revoke되어 이후 refresh가 거부된다
+Code: `RefreshTokenFamilyRevocationTransactionTest`, `RefreshTokenIssuerIntegrationTest`
+Related: [Pabal 보안과 JWT Claim 설계](../security/jwt-claim-design.md)
+
 ## User create duplicate
 
 Layer: Domain / Application / Infrastructure

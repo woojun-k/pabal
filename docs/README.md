@@ -82,4 +82,5 @@
 - [상세 설계 허브](design/design-hub.md)
 - [ADR 목록](adr/README.md)
 - [ADR 템플릿](adr/template.md)
+- [ADR-0016 External IdP와 Internal JWT Issuer 모드 분리](adr/0016-separate-external-idp-and-internal-jwt-issuer-modes.md)
 - [문서 작성 가이드](contributing/docs-guide.md)

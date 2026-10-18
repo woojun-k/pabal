@@ -1,6 +1,7 @@
 package com.polarishb.pabal.security.token;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
@@ -15,6 +16,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Component
+@Conditional(RefreshTokenIssuanceCondition.class)
 public class RedisRefreshTokenReplayCache implements RefreshTokenReplayCache {
 
     private static final String REQUEST_KEY_PREFIX = "security:refresh:request:";

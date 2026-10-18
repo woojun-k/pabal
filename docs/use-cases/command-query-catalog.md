@@ -155,7 +155,7 @@ Application/API: 진짜 two-phase 흐름이 도입되었다.
 - `GetOrCreateDirectRoomCommandHandler`는 기존 mapping을 먼저 조회하고, concurrent create race는 `DuplicateDirectChatMappingException` 후 재조회로 흡수한다.
 - `MarkReadCommandHandler`는 cursor가 실제로 전진한 경우에만 `MessageReadEvent`를 발행한다.
 - channel create/deletion 권한은 `MessengerPermission` 기준으로 분리한다. `RbacPermissionAdapter`는 persisted RBAC permission, tenant owner/admin, workspace owner/admin, channel owner role과 scoped permission authority를 application `PermissionPort`로 변환한다. workspace owner/admin은 JWT authority뿐 아니라 `workspace_member.role` 기준으로도 판정한다.
-- access/refresh token lifecycle은 business command/query가 아니라 security cross-cutting flow다. `RefreshTokenService`가 opaque refresh token rotation과 access token 재발급을 담당한다.
+- access/refresh token lifecycle은 business command/query가 아니라 security cross-cutting flow다. Internal/local issuer path에서는 `RefreshTokenService`가 opaque refresh token rotation과 access token 재발급을 담당한다. Production external IdP resource-server mode의 refresh lifecycle은 IdP 책임이다.
 
 ## 같이 봐야 하는 문서
 

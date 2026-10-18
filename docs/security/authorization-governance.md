@@ -191,9 +191,11 @@ WHERE ur.tenant_id = :tenantId
 
 Layer: Security / App
 
-Status: Implemented for internal/local issuer path
+Status: Implemented for internal/local issuer path; production external IdP refresh remains provider-owned
 
 Authorization 변경 즉시성과 JWT stateless 검증 사이의 균형은 다음 전략으로 관리한다.
+
+Pabal-managed refresh token issuance는 `local` profile 또는 `pabal.security.jwt.internal-issuer.enabled=true`(`test`/`prod` 공통)에서만 활성화된다. External IdP resource-server mode에서는 Pabal이 refresh endpoint, `RefreshTokenService`, refresh token store/cache를 등록하지 않으며, refresh token lifecycle은 external IdP 책임이다.
 
 | Token | 저장 위치 | 기본 TTL | 관리 규칙 |
 | --- | --- | --- | --- |
@@ -208,6 +210,8 @@ Code:
 - `JdbcRefreshTokenStore`
 - `RedisRefreshTokenReplayCache`
 - `RefreshTokenController`
+- `RefreshTokenFamilyRevocationService`
+- `UserRefreshTokenRevoker`
 - `V9__security_refresh_tokens.sql`
 
 권한 변경 use case는 다음을 한 transaction boundary 안에서 수행해야 한다.
@@ -215,8 +219,10 @@ Code:
 ```text
 role/assignment 변경
 → RbacPermissionStore.evictPermissionValues(tenantId, userId)
-→ RefreshTokenService.revokeUserTokens(tenantId, userId)
+→ UserRefreshTokenRevoker.revokeUserTokens(tenantId, userId)
 ```
+
+`UserRefreshTokenRevoker`는 issuance mode와 관계없이 항상 주입할 수 있다. External IdP mode에서는 아무것도 하지 않고 `false`를 반환하며, 이 mode의 refresh token 무효화는 IdP 책임이다. 현재 role/assignment 변경 use case는 아직 없으므로 이 호출 순서는 해당 use case를 구현할 때 지켜야 할 계약이다.
 
 이렇게 하면 기존 access token은 짧은 TTL 안에서 사라지고, 3초 grace period를 지난 refresh token 재사용은 차단되며, 다음 인증 흐름에서 DB RBAC 기준 권한을 다시 반영할 수 있다.
 
@@ -224,7 +230,7 @@ role/assignment 변경
 
 | Module | Layer | 권한/role 책임 | 현재 상태 |
 | --- | --- | --- | --- |
-| `pabal-security` | Security | JWT 검증, principal 생성, `CurrentAuthenticationProvider`, `RefreshTokenService`, `JdbcRefreshTokenStore`; refresh token security infrastructure JDBC is intentionally retained here | Implemented |
+| `pabal-security` | Security | JWT 검증, principal 생성, `CurrentAuthenticationProvider`, internal/local issuer path의 `RefreshTokenService`, `JdbcRefreshTokenStore`; refresh token security infrastructure JDBC is intentionally retained here | Implemented |
 | `pabal-authorization` | Authorization | `AuthorityNormalizer`, `PermissionAuthorityMatcher`, `RbacPermissionStore`, `JdbcRbacPermissionStore` | Implemented |
 | `pabal-infra-redis` | Shared Infrastructure | Redis dependency boundary for cache/pub-sub adapters | Implemented |
 | `pabal-common` | Common | `FineGrainedPermission`, `AuthorizationScope` | Implemented |

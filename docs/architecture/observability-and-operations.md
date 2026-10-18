@@ -28,7 +28,7 @@ Status: Partial
 - local OTel collector
 - `GlobalExceptionHandler`의 traceId 포함 오류 응답
 - local profile의 WebSocket/Security/Flyway debug logging
-- `prod` profile의 datasource/JWT issuer/Redis/STOMP relay 설정
+- `prod` profile의 datasource/JWT issuer mode/Redis/STOMP relay 설정
 
 ## Actuator
 
@@ -109,11 +109,23 @@ Layer: App / Security / Infrastructure
 | `PABAL_REDIS_TIMEOUT` | `2s` |
 | `PABAL_REDIS_SSL_ENABLED` | `false` |
 | `PABAL_JWT_AUDIENCE` | `pabal-api` |
+| `PABAL_JWT_INTERNAL_ISSUER_ENABLED` | `false` |
+| `PABAL_JWT_INTERNAL_ISSUER_SIGNING_KEY_ID` | `pabal-internal-hs256` |
+| `PABAL_JWT_INTERNAL_ISSUER_SIGNING_MATERIAL` | empty |
+| `PABAL_SECURITY_JWT_INTERNALISSUER_PREVIOUSVERIFICATIONKEYS_{n}_KEYID` / `..._{n}_MATERIAL` | 없음 (Spring relaxed binding) |
 | `PABAL_STOMP_RELAY_PORT` | `61613` |
 | `PABAL_WEBSOCKET_ENDPOINT_PATH` | `/websocket` |
 | `PABAL_WEBSOCKET_SOCK_JS_ENABLED` | `false` |
 
 `prod` profile은 `spring.docker.compose.enabled=false`, `spring.jpa.hibernate.ddl-auto=validate`, `spring.sql.init.mode=never`를 사용한다.
+
+JWT production mode:
+
+- 기본값은 external IdP resource-server mode다. `PABAL_JWT_INTERNAL_ISSUER_ENABLED=false`이면 issuer location 기반 `JwtDecoder`만 구성하고 Pabal-managed refresh/revoke endpoint는 등록하지 않는다.
+- `PABAL_JWT_INTERNAL_ISSUER_ENABLED=true`이면 Pabal-managed internal issuer mode다. 이때 `PABAL_JWT_INTERNAL_ISSUER_SIGNING_MATERIAL`은 32 bytes 이상이어야 한다. 값은 raw 문자열이나 `base64:<value>` 형식이다. 누락/부족/잘못된 base64/문서 예시 placeholder이면 startup 단계에서 실패한다.
+- Signing key rotation: 새 material과 새 `PABAL_JWT_INTERNAL_ISSUER_SIGNING_KEY_ID`를 배포하고, 이전 key는 `PABAL_SECURITY_JWT_INTERNALISSUER_PREVIOUSVERIFICATIONKEYS_0_KEYID`/`_0_MATERIAL`로 남긴다. `access-token-max-ttl`과 clock skew가 지난 뒤 이전 key를 제거한다. Secret manager 연동은 배포 환경에서 env var 주입으로 처리한다.
+- `test` profile은 같은 분기와 검증 규칙을 `PABAL_TEST_JWT_INTERNAL_ISSUER_*` env var로 사용한다. 기본값은 internal issuer mode다.
+- `local` `local-secret` 또는 process 내 random JWT secret은 `test`/`prod`에서 사용하지 않는다.
 
 ## External dependency failure policy
 
@@ -122,7 +134,7 @@ Layer: App / Infrastructure / Security
 | Dependency | 정책 |
 | --- | --- |
 | PostgreSQL | 필수. datasource env var 누락, 연결 실패, Flyway 실패, schema validation 실패는 startup fail-fast로 처리한다. 실행 중 장애는 readiness `DOWN`으로 traffic을 제거한다. |
-| JWT issuer | 필수. `prod` profile은 issuer 기반 `JwtDecoder`를 구성하며 issuer discovery 실패는 startup 실패로 본다. |
+| JWT issuer | 필수. 기본 external IdP mode는 issuer 기반 `JwtDecoder`를 구성하며 issuer discovery 실패는 startup 실패로 본다. Internal issuer mode는 production signing material 기반 `JwtEncoder`/`JwtDecoder`를 구성하고 material 누락/부족을 startup 실패로 처리한다. |
 | Redis | refresh token replay cache와 readiness에 사용한다. cache read/write 실패는 DB truth를 유지하기 위해 request 자체를 실패시키지 않지만 readiness는 `DOWN`으로 내려 운영자가 장애를 볼 수 있게 한다. |
 | STOMP relay | production realtime fanout의 필수 dependency다. relay 접속 장애 시 WebSocket message fanout이 실패할 수 있으므로 message send metric, WebSocket log, relay broker alert를 함께 확인한다. |
 

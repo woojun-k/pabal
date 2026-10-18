@@ -49,6 +49,8 @@ dependencies {
     testImplementation(libs.spring.boot.starter.websocket.test)
     testImplementation(libs.spring.boot.starter.security.test)
     testImplementation(libs.spring.tx)
+    testImplementation(libs.spring.jdbc)
+    testImplementation(libs.spring.boot.starter.oauth2.resource.server)
     testImplementation(libs.spring.boot.testcontainers)
     testImplementation(libs.testcontainers.junit)
     testImplementation(libs.testcontainers.postgresql)

@@ -3,7 +3,9 @@ package com.polarishb.pabal.security.dev;
 import com.polarishb.pabal.security.config.JwtSecurityProperties;
 import com.polarishb.pabal.security.time.ClockPort;
 import com.polarishb.pabal.security.token.JwtAuthorityClaims;
+import com.polarishb.pabal.security.token.RefreshTokenIssuanceCondition;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
@@ -22,6 +24,7 @@ import java.util.UUID;
 @RestController
 @RequiredArgsConstructor
 @Profile({"local", "test"})
+@Conditional(RefreshTokenIssuanceCondition.class)
 public class LocalDevTokenController {
     private final JwtSecurityProperties jwtProperties;
     private final JwtEncoder jwtEncoder;

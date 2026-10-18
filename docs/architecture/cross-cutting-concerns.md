@@ -30,9 +30,9 @@ Layer: Security
 HTTP:
 
 - `SecurityConfig`는 `/actuator/health`, WebSocket endpoint, `/api/v1/tenant-registrations/**`를 제외한 요청을 인증 요구로 둔다. `/dev/**`는 `local` 또는 `test` profile에서만 허용한다.
-- `/api/v1/auth/tokens/refresh`, `/api/v1/auth/tokens/revoke`는 refresh token 자체가 credential이므로 access token 없이 허용한다.
+- `/api/v1/auth/tokens/refresh`, `/api/v1/auth/tokens/revoke`는 노출된 profile에서 refresh token 자체가 credential이므로 access token 없이 허용한다. `local` 또는 `internal-issuer.enabled=true`(`test`/`prod` 공통)에서만 Pabal-managed refresh issuance가 등록되고 `permitAll`된다. External IdP resource-server mode에서는 등록하지 않는다.
 - JWT resource server는 `JwtDecoder`와 `PabalJwtAuthenticationConverter`를 사용한다.
-- local/test profile은 `LocalJwtConfig`, 운영 profile은 `IssuerJwtDecoderConfig`를 사용한다.
+- `local` profile은 `LocalJwtConfig`를 사용한다. `test`/`prod`는 같은 분기를 따른다. external IdP mode는 `IssuerJwtDecoderConfig`, internal issuer mode는 `InternalJwtIssuerConfig`를 사용한다.
 
 WebSocket/STOMP:
 
@@ -46,7 +46,7 @@ WebSocket/STOMP:
 - JWT converter는 authority normalization만 수행한다.
 - role-permission matrix는 application permission contract, `rbac_*` DB store, infrastructure authorization adapter에서 관리한다.
 - role은 coarse-grained RBAC 입력이고, application은 fine-grained permission을 요구한다.
-- access token은 짧게 유지하고 refresh token은 `security_refresh_token` hash store에서 rotate/revoke한다.
+- Pabal-managed internal/local issuer path에서는 access token을 짧게 유지하고 refresh token을 `security_refresh_token` hash store에서 rotate/revoke한다. External IdP mode의 refresh lifecycle은 IdP 책임이다.
 - workspace owner/admin은 `workspace_member.role` source of truth와 JWT authority 양쪽에서 판정한다.
 - module 간 권한 판단은 `pabal-integration-contract`의 `TenantContract`, `UserContract`, `WorkspaceContract`로만 수행한다.
 

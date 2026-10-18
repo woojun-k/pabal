@@ -1,5 +1,6 @@
 package com.polarishb.pabal.security.token;
 
+import org.springframework.context.annotation.Conditional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import tools.jackson.core.JacksonException;
@@ -13,6 +14,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Repository
+@Conditional(RefreshTokenIssuanceCondition.class)
 public class JdbcRefreshTokenStore implements RefreshTokenStore {
 
     private static final String INSERT_TOKEN = """

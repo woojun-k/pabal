@@ -47,6 +47,10 @@ pabal:
       access-token-min-ttl: ${PABAL_JWT_ACCESS_TOKEN_MIN_TTL:60m}
       access-token-max-ttl: ${PABAL_JWT_ACCESS_TOKEN_MAX_TTL:90m}
       refresh-token-ttl: ${PABAL_JWT_REFRESH_TOKEN_TTL:7d}
+      internal-issuer:
+        enabled: ${PABAL_JWT_INTERNAL_ISSUER_ENABLED:false}
+        signing-key-id: ${PABAL_JWT_INTERNAL_ISSUER_SIGNING_KEY_ID:pabal-internal-hs256}
+        signing-material: ${PABAL_JWT_INTERNAL_ISSUER_SIGNING_MATERIAL:}
     refresh-token:
       reuse-grace-period: ${PABAL_REFRESH_TOKEN_REUSE_GRACE_PERIOD:3s}
       request-idempotency-ttl: ${PABAL_REFRESH_TOKEN_REQUEST_IDEMPOTENCY_TTL:30s}
