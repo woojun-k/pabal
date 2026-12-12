@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
@@ -64,6 +65,7 @@ public class TenantRegistrationRepositoryImpl implements TenantRegistrationRepos
                 currentState.version()
         );
         entity.apply(nextState);
+        jpaRepository.flush();
 
         return TenantRegistrationPersistenceMapper.toPersisted(entity.toState());
     }
@@ -94,12 +96,9 @@ public class TenantRegistrationRepositoryImpl implements TenantRegistrationRepos
     }
 
     @Override
-    public List<UUID> findPendingVerificationIds(Instant now, int limit) {
-        return jpaRepository.findPendingVerificationIds(
-                TenantRegistrationStatus.PENDING_VERIFICATION,
-                now,
-                PageRequest.of(0, limit)
-        );
+    @Transactional
+    public List<UUID> claimPendingVerifications(Instant now, int limit) {
+        return jpaRepository.claimPendingVerifications(now, limit);
     }
 
     @Override

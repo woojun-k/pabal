@@ -30,6 +30,7 @@ Pabal DB schema source of truth는 Flyway migration이다. Hibernate는 schema �
 - `V7__tenant_registration_tables.sql`
 - `V8__authorization_rbac_tables.sql`
 - `V9__security_refresh_tokens.sql`
+- `V10__tenant_registration_verification_attempts.sql`
 
 ## Schema 관리 원칙
 
@@ -158,7 +159,8 @@ Status: Implemented
   - `ACTIVATED`: `activation_expires_at IS NOT NULL AND verified_at IS NOT NULL AND activated_at IS NOT NULL AND tenant_id IS NOT NULL`
   - `EXPIRED`: `activated_at IS NULL AND tenant_id IS NULL`
 - `uq_tenant_registration_domain_open`: `PENDING_VERIFICATION`/`DOMAIN_VERIFIED`/`REVERIFICATION_REQUIRED`/`ACTIVATED`(= domain `isOpen()`과 동일한 4개 open status) 상태의 domain 중복 방지
-- `idx_tenant_registration_status_verification_expires`: status + `verification_expires_at` 조회 (`expirePendingRegistrations`/`findPendingVerificationIds`가 사용)
+- `idx_tenant_registration_status_verification_expires`: status + `verification_expires_at` 조회 (`expirePendingRegistrations`가 사용)
+- `idx_tenant_registration_verification_queue`: `PENDING_VERIFICATION` row를 마지막 DNS 검증 시도가 오래된 순서로 선점 (`claimPendingVerifications`가 사용)
 - `idx_tenant_registration_status_activation_expires` (partial, `WHERE activation_expires_at IS NOT NULL`): status + `activation_expires_at` 조회 (reverification sweep의 `findLapsedDomainVerifiedIds`가 사용)
 
 **persistence 계층은 domain/contract와 정합한다**: `TenantRegistrationEntity`는 새 `TenantRegistrationState` 13-arg 생성자 순서에 맞춰 `verificationExpiresAt`/`activationExpiresAt` 두 필드를 모두 매핑하고, `TenantRegistrationRepositoryImpl.OPEN_STATUSES`는 `DOMAIN_VERIFIED`/`REVERIFICATION_REQUIRED`를 포함한 4개 open status를 사용한다. `TenantRegistrationExpirationScheduler.reverifyLapsedRegistrations()`가 lapsed `DOMAIN_VERIFIED` registration을 도메인 메서드 `requireReverification(now)`를 통해서만 `REVERIFICATION_REQUIRED`로 전이하는 sweep을 실행한다(bulk `UPDATE`가 아니다). `expirePendingRegistrations`는 `verification_expires_at` 기준으로 `PENDING_VERIFICATION`만 `EXPIRED`로 닫으며 `DOMAIN_VERIFIED`/`REVERIFICATION_REQUIRED`는 건드리지 않는다.

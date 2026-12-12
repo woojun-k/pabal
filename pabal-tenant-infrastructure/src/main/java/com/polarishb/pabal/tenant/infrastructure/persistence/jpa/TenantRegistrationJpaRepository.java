@@ -24,18 +24,21 @@ public interface TenantRegistrationJpaRepository extends JpaRepository<TenantReg
 
     boolean existsByDomainNameAndStatusIn(String domainName, Collection<TenantRegistrationStatus> statuses);
 
-    @Query("""
-            SELECT r.id
-              FROM TenantRegistrationEntity r
-             WHERE r.status = :pendingStatus
-               AND r.verificationExpiresAt > :now
-             ORDER BY r.createdAt ASC
-            """)
-    List<UUID> findPendingVerificationIds(
-            @Param("pendingStatus") TenantRegistrationStatus pendingStatus,
-            @Param("now") Instant now,
-            Pageable pageable
-    );
+    @Query(value = """
+            UPDATE tenant_registration
+               SET last_verification_attempt_at = :now
+             WHERE id IN (
+                   SELECT id
+                     FROM tenant_registration
+                    WHERE status = 'PENDING_VERIFICATION'
+                      AND verification_expires_at > :now
+                    ORDER BY last_verification_attempt_at ASC NULLS FIRST, created_at ASC
+                    LIMIT :limit
+                      FOR UPDATE SKIP LOCKED
+             )
+            RETURNING id
+            """, nativeQuery = true)
+    List<UUID> claimPendingVerifications(@Param("now") Instant now, @Param("limit") int limit);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""

@@ -249,7 +249,7 @@ Response:
 - expected TXT value와 일치하면 registration을 `markVerified`로 `DOMAIN_VERIFIED`로 전환한다(verify-only). `Tenant`는 이 단계에서 생성되지 않는다 — 활성화는 별도의 `ActivateTenantRegistration` endpoint가 담당한다. `activationExpiresAt`(= 검증 시각 + `pabal.tenant.registration.activation-window-ms`, 기본 604800000ms)이 응답에 함께 노출된다.
 - verification은 registration의 `verificationExpiresAt` 이전에만 가능하다.
 - 자동 polling(`PollTenantDomainVerificationsCommandHandler`)도 같은 verify-only handler를 사용하며, 불일치는 정상적인 pending 상태로 보고 다음 600초 polling까지 대기한다. polling은 activation을 절대 수행하지 않는다.
-- DNS TXT lookup timeout/retry는 현재 JNDI DNS provider 기본 동작을 따른다. 운영 DNS resolver timeout 정책은 별도 adapter 설정으로 분리할 수 있다.
+- DNS TXT lookup은 `JndiDnsTxtLookupAdapter`가 초기 timeout 1초, 최대 2회 시도로 제한한다.
 
 주요 오류:
 

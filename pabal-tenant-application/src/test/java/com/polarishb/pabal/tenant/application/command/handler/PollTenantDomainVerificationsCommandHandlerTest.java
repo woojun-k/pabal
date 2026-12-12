@@ -47,7 +47,7 @@ class PollTenantDomainVerificationsCommandHandlerTest {
     void handle_counts_a_successful_verify_as_verifiedCount_with_domain_verified_status_never_activated() {
         UUID registrationId = UUID.randomUUID();
         when(clockPort.now()).thenReturn(NOW);
-        when(tenantRegistrationRepository.findPendingVerificationIds(eq(NOW), anyInt()))
+        when(tenantRegistrationRepository.claimPendingVerifications(eq(NOW), anyInt()))
                 .thenReturn(List.of(registrationId));
         when(verifyTenantDomainCommandHandler.handle(any(VerifyTenantDomainCommand.class)))
                 .thenReturn(new VerifyTenantDomainResult(
@@ -76,7 +76,7 @@ class PollTenantDomainVerificationsCommandHandlerTest {
     void handle_counts_dns_mismatch_as_failedCount() {
         UUID registrationId = UUID.randomUUID();
         when(clockPort.now()).thenReturn(NOW);
-        when(tenantRegistrationRepository.findPendingVerificationIds(eq(NOW), anyInt()))
+        when(tenantRegistrationRepository.claimPendingVerifications(eq(NOW), anyInt()))
                 .thenReturn(List.of(registrationId));
         when(verifyTenantDomainCommandHandler.handle(any(VerifyTenantDomainCommand.class)))
                 .thenThrow(mock(TenantDomainVerificationFailedException.class));
@@ -91,7 +91,7 @@ class PollTenantDomainVerificationsCommandHandlerTest {
     void handle_counts_expired_verification_window_as_expiredCount() {
         UUID registrationId = UUID.randomUUID();
         when(clockPort.now()).thenReturn(NOW);
-        when(tenantRegistrationRepository.findPendingVerificationIds(eq(NOW), anyInt()))
+        when(tenantRegistrationRepository.claimPendingVerifications(eq(NOW), anyInt()))
                 .thenReturn(List.of(registrationId));
         when(verifyTenantDomainCommandHandler.handle(any(VerifyTenantDomainCommand.class)))
                 .thenThrow(mock(TenantRegistrationExpiredException.class));
@@ -107,7 +107,7 @@ class PollTenantDomainVerificationsCommandHandlerTest {
         UUID notFoundId = UUID.randomUUID();
         UUID notPendingId = UUID.randomUUID();
         when(clockPort.now()).thenReturn(NOW);
-        when(tenantRegistrationRepository.findPendingVerificationIds(eq(NOW), anyInt()))
+        when(tenantRegistrationRepository.claimPendingVerifications(eq(NOW), anyInt()))
                 .thenReturn(List.of(notFoundId, notPendingId));
         when(verifyTenantDomainCommandHandler.handle(new VerifyTenantDomainCommand(notFoundId)))
                 .thenThrow(mock(TenantRegistrationNotFoundException.class));

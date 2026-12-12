@@ -13,6 +13,7 @@ import com.polarishb.pabal.tenant.domain.model.type.TenantRegistrationStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -43,6 +44,7 @@ class VerifyTenantDomainCommandHandlerTest {
                 tenantRegistrationRepository,
                 dnsTxtLookupPort,
                 clockPort,
+                TransactionOperations.withoutTransaction(),
                 DEFAULT_ACTIVATION_WINDOW_MS
         );
     }
@@ -52,8 +54,7 @@ class VerifyTenantDomainCommandHandlerTest {
         UUID registrationId = UUID.randomUUID();
         PersistedTenantRegistration persistedRegistration = pendingRegistration(registrationId, 7L);
 
-        when(tenantRegistrationRepository.findByIdForUpdate(registrationId))
-                .thenReturn(Optional.of(persistedRegistration));
+        givenRegistration(registrationId, Optional.of(persistedRegistration));
         when(clockPort.now()).thenReturn(VERIFIED_AT);
         when(dnsTxtLookupPort.lookupTxtRecords("_pabal-verification.example.com"))
                 .thenReturn(Set.of("\"pabal-verification=" + TOKEN + "\""));
@@ -95,11 +96,11 @@ class VerifyTenantDomainCommandHandlerTest {
                 tenantRegistrationRepository,
                 dnsTxtLookupPort,
                 clockPort,
+                TransactionOperations.withoutTransaction(),
                 customActivationWindowMs
         );
         UUID registrationId = UUID.randomUUID();
-        when(tenantRegistrationRepository.findByIdForUpdate(registrationId))
-                .thenReturn(Optional.of(pendingRegistration(registrationId, 7L)));
+        givenRegistration(registrationId, Optional.of(pendingRegistration(registrationId, 7L)));
         when(clockPort.now()).thenReturn(VERIFIED_AT);
         when(dnsTxtLookupPort.lookupTxtRecords("_pabal-verification.example.com"))
                 .thenReturn(Set.of("\"pabal-verification=" + TOKEN + "\""));
@@ -114,8 +115,7 @@ class VerifyTenantDomainCommandHandlerTest {
     @Test
     void handle_rejects_mismatching_dns_without_updating_registration() {
         UUID registrationId = UUID.randomUUID();
-        when(tenantRegistrationRepository.findByIdForUpdate(registrationId))
-                .thenReturn(Optional.of(pendingRegistration(registrationId, 1L)));
+        givenRegistration(registrationId, Optional.of(pendingRegistration(registrationId, 1L)));
         when(clockPort.now()).thenReturn(VERIFIED_AT);
         when(dnsTxtLookupPort.lookupTxtRecords("_pabal-verification.example.com"))
                 .thenReturn(Set.of("pabal-verification=wrong-token"));
@@ -125,6 +125,11 @@ class VerifyTenantDomainCommandHandlerTest {
 
         verify(dnsTxtLookupPort).lookupTxtRecords("_pabal-verification.example.com");
         verify(tenantRegistrationRepository, never()).update(any(PersistedTenantRegistration.class));
+    }
+
+    private void givenRegistration(UUID registrationId, Optional<PersistedTenantRegistration> registration) {
+        when(tenantRegistrationRepository.findById(registrationId)).thenReturn(registration);
+        when(tenantRegistrationRepository.findByIdForUpdate(registrationId)).thenReturn(registration);
     }
 
     private PersistedTenantRegistration pendingRegistration(UUID registrationId, Long version) {

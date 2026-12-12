@@ -97,7 +97,7 @@ class TenantRegistrationRepositoryImplTest extends AbstractTenantPostgresDataJpa
     }
 
     @Test
-    void findPendingVerificationIds_returns_unexpired_pending_rows() {
+    void claimPendingVerifications_returns_unexpired_pending_rows() {
         Instant now = Instant.parse("2026-06-19T00:00:00Z");
         TenantRegistration registration = TenantRegistration.request(
                 "Acme",
@@ -113,12 +113,12 @@ class TenantRegistrationRepositoryImplTest extends AbstractTenantPostgresDataJpa
                 )
         );
 
-        assertThat(tenantRegistrationRepository.findPendingVerificationIds(now, 10))
+        assertThat(tenantRegistrationRepository.claimPendingVerifications(now, 10))
                 .containsExactly(saved.state().id());
     }
 
     @Test
-    void findPendingVerificationIds_excludes_rows_whose_verification_window_has_lapsed() {
+    void claimPendingVerifications_excludes_rows_whose_verification_window_has_lapsed() {
         Instant now = Instant.parse("2026-06-19T00:00:00Z");
         TenantRegistration lapsed = TenantRegistration.request(
                 "Acme",
@@ -134,7 +134,7 @@ class TenantRegistrationRepositoryImplTest extends AbstractTenantPostgresDataJpa
                 )
         );
 
-        assertThat(tenantRegistrationRepository.findPendingVerificationIds(now, 10)).isEmpty();
+        assertThat(tenantRegistrationRepository.claimPendingVerifications(now, 10)).isEmpty();
     }
 
     @Test

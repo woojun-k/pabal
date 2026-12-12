@@ -16,10 +16,15 @@ import java.util.Set;
 @Component
 public class JndiDnsTxtLookupAdapter implements DnsTxtLookupPort {
 
+    private static final String INITIAL_TIMEOUT_MS = "1000";
+    private static final String MAX_ATTEMPTS = "2";
+
     @Override
     public Set<String> lookupTxtRecords(String dnsName) {
         Hashtable<String, String> env = new Hashtable<>();
         env.put(Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.dns.DnsContextFactory");
+        env.put("com.sun.jndi.dns.timeout.initial", INITIAL_TIMEOUT_MS);
+        env.put("com.sun.jndi.dns.timeout.retries", MAX_ATTEMPTS);
 
         InitialDirContext context = null;
         try {

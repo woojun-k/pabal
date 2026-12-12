@@ -16,7 +16,11 @@ public interface TenantRegistrationRepository {
     Optional<TenantRegistrationState> findStateById(UUID registrationId);
     Optional<PersistedTenantRegistration> findByIdForUpdate(UUID registrationId);
     boolean existsOpenByDomainName(TenantDomainName domainName);
-    List<UUID> findPendingVerificationIds(Instant now, int limit);
+    /**
+     * DNS 검증을 기다리는 등록을 가장 오래 시도하지 않은 순서로 선점하고 시도 시각을 기록한다.
+     * 동시에 실행된 다른 인스턴스가 선점 중인 등록은 건너뛴다.
+     */
+    List<UUID> claimPendingVerifications(Instant now, int limit);
     int expirePendingRegistrations(Instant now);
     List<UUID> findLapsedDomainVerifiedIds(Instant now, int limit);
 

@@ -15,6 +15,7 @@ import com.polarishb.pabal.tenant.domain.model.type.TenantRegistrationStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -47,6 +48,7 @@ class ReverifyTenantRegistrationCommandHandlerTest {
                 tenantRegistrationRepository,
                 dnsTxtLookupPort,
                 clockPort,
+                TransactionOperations.withoutTransaction(),
                 DEFAULT_ACTIVATION_WINDOW_MS
         );
     }
@@ -54,8 +56,7 @@ class ReverifyTenantRegistrationCommandHandlerTest {
     @Test
     void handle_reverifies_matching_dns_and_transitions_to_domain_verified_with_new_activation_window() {
         UUID registrationId = UUID.randomUUID();
-        when(tenantRegistrationRepository.findByIdForUpdate(registrationId))
-                .thenReturn(Optional.of(reverificationRequiredRegistration(registrationId, 4L)));
+        givenRegistration(registrationId, Optional.of(reverificationRequiredRegistration(registrationId, 4L)));
         when(clockPort.now()).thenReturn(REVERIFIED_AT);
         when(dnsTxtLookupPort.lookupTxtRecords("_pabal-verification.example.com"))
                 .thenReturn(Set.of("pabal-verification=" + TOKEN));
@@ -86,7 +87,7 @@ class ReverifyTenantRegistrationCommandHandlerTest {
     @Test
     void handle_throws_not_found_for_unknown_registration_id() {
         UUID registrationId = UUID.randomUUID();
-        when(tenantRegistrationRepository.findByIdForUpdate(registrationId)).thenReturn(Optional.empty());
+        givenRegistration(registrationId, Optional.empty());
 
         assertThatThrownBy(() -> handler.handle(new ReverifyTenantRegistrationCommand(registrationId)))
                 .isInstanceOf(TenantRegistrationNotFoundException.class);
@@ -98,8 +99,7 @@ class ReverifyTenantRegistrationCommandHandlerTest {
     @Test
     void handle_rejects_registration_not_in_reverification_required_status_with_zero_dns_lookups() {
         UUID registrationId = UUID.randomUUID();
-        when(tenantRegistrationRepository.findByIdForUpdate(registrationId))
-                .thenReturn(Optional.of(pendingRegistration(registrationId, 0L)));
+        givenRegistration(registrationId, Optional.of(pendingRegistration(registrationId, 0L)));
 
         assertThatThrownBy(() -> handler.handle(new ReverifyTenantRegistrationCommand(registrationId)))
                 .isInstanceOf(TenantRegistrationNotPendingException.class);
@@ -111,8 +111,7 @@ class ReverifyTenantRegistrationCommandHandlerTest {
     @Test
     void handle_rejects_domain_verified_registration_with_zero_dns_lookups() {
         UUID registrationId = UUID.randomUUID();
-        when(tenantRegistrationRepository.findByIdForUpdate(registrationId))
-                .thenReturn(Optional.of(domainVerifiedRegistration(registrationId, 1L)));
+        givenRegistration(registrationId, Optional.of(domainVerifiedRegistration(registrationId, 1L)));
 
         assertThatThrownBy(() -> handler.handle(new ReverifyTenantRegistrationCommand(registrationId)))
                 .isInstanceOf(TenantRegistrationNotPendingException.class);
@@ -124,8 +123,7 @@ class ReverifyTenantRegistrationCommandHandlerTest {
     @Test
     void handle_rejects_activated_registration_with_zero_dns_lookups() {
         UUID registrationId = UUID.randomUUID();
-        when(tenantRegistrationRepository.findByIdForUpdate(registrationId))
-                .thenReturn(Optional.of(activatedRegistration(registrationId, 2L)));
+        givenRegistration(registrationId, Optional.of(activatedRegistration(registrationId, 2L)));
 
         assertThatThrownBy(() -> handler.handle(new ReverifyTenantRegistrationCommand(registrationId)))
                 .isInstanceOf(TenantRegistrationNotPendingException.class);
@@ -137,8 +135,7 @@ class ReverifyTenantRegistrationCommandHandlerTest {
     @Test
     void handle_rejects_expired_registration_with_zero_dns_lookups() {
         UUID registrationId = UUID.randomUUID();
-        when(tenantRegistrationRepository.findByIdForUpdate(registrationId))
-                .thenReturn(Optional.of(expiredRegistration(registrationId, 3L)));
+        givenRegistration(registrationId, Optional.of(expiredRegistration(registrationId, 3L)));
 
         assertThatThrownBy(() -> handler.handle(new ReverifyTenantRegistrationCommand(registrationId)))
                 .isInstanceOf(TenantRegistrationNotPendingException.class);
@@ -150,8 +147,7 @@ class ReverifyTenantRegistrationCommandHandlerTest {
     @Test
     void handle_rejects_mismatching_dns_txt_without_updating_the_registration() {
         UUID registrationId = UUID.randomUUID();
-        when(tenantRegistrationRepository.findByIdForUpdate(registrationId))
-                .thenReturn(Optional.of(reverificationRequiredRegistration(registrationId, 4L)));
+        givenRegistration(registrationId, Optional.of(reverificationRequiredRegistration(registrationId, 4L)));
         when(clockPort.now()).thenReturn(REVERIFIED_AT);
         when(dnsTxtLookupPort.lookupTxtRecords("_pabal-verification.example.com"))
                 .thenReturn(Set.of("pabal-verification=wrong-token"));
@@ -166,8 +162,7 @@ class ReverifyTenantRegistrationCommandHandlerTest {
     @Test
     void handle_rejects_absent_dns_txt_record_without_updating_the_registration() {
         UUID registrationId = UUID.randomUUID();
-        when(tenantRegistrationRepository.findByIdForUpdate(registrationId))
-                .thenReturn(Optional.of(reverificationRequiredRegistration(registrationId, 4L)));
+        givenRegistration(registrationId, Optional.of(reverificationRequiredRegistration(registrationId, 4L)));
         when(clockPort.now()).thenReturn(REVERIFIED_AT);
         when(dnsTxtLookupPort.lookupTxtRecords("_pabal-verification.example.com"))
                 .thenReturn(Set.of());
@@ -176,6 +171,11 @@ class ReverifyTenantRegistrationCommandHandlerTest {
                 .isInstanceOf(TenantDomainVerificationFailedException.class);
 
         verify(tenantRegistrationRepository, never()).update(any(PersistedTenantRegistration.class));
+    }
+
+    private void givenRegistration(UUID registrationId, Optional<PersistedTenantRegistration> registration) {
+        when(tenantRegistrationRepository.findById(registrationId)).thenReturn(registration);
+        when(tenantRegistrationRepository.findByIdForUpdate(registrationId)).thenReturn(registration);
     }
 
     private PersistedTenantRegistration reverificationRequiredRegistration(UUID registrationId, Long version) {
