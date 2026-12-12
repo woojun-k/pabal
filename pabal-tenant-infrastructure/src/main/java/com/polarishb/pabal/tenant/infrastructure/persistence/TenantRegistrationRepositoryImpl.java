@@ -1,5 +1,7 @@
 package com.polarishb.pabal.tenant.infrastructure.persistence;
 
+import com.polarishb.pabal.persistence.jpa.ConstraintViolations;
+import com.polarishb.pabal.persistence.jpa.OptimisticLocks;
 import com.polarishb.pabal.tenant.application.port.out.persistence.TenantRegistrationRepository;
 import com.polarishb.pabal.tenant.contract.persistence.PersistedTenantRegistration;
 import com.polarishb.pabal.tenant.contract.persistence.TenantRegistrationPersistenceMapper;
@@ -13,18 +15,18 @@ import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
 @Repository
 @RequiredArgsConstructor
 public class TenantRegistrationRepositoryImpl implements TenantRegistrationRepository {
+
+    private static final String OPEN_DOMAIN_UNIQUE_CONSTRAINT = "uq_tenant_registration_domain_open";
 
     private static final List<TenantRegistrationStatus> OPEN_STATUSES = List.of(
             TenantRegistrationStatus.PENDING_VERIFICATION,
@@ -42,7 +44,7 @@ public class TenantRegistrationRepositoryImpl implements TenantRegistrationRepos
             TenantRegistrationEntity saved = jpaRepository.save(TenantRegistrationEntity.fromNewState(state));
             return TenantRegistrationPersistenceMapper.toPersisted(saved.toState());
         } catch (DataIntegrityViolationException e) {
-            if (isDomainUniqueViolation(e)) {
+            if (ConstraintViolations.isCausedBy(e, OPEN_DOMAIN_UNIQUE_CONSTRAINT)) {
                 throw new TenantDomainAlreadyRegisteredException(new TenantDomainName(state.domainName()));
             }
             throw e;
@@ -55,12 +57,7 @@ public class TenantRegistrationRepositoryImpl implements TenantRegistrationRepos
         TenantRegistrationEntity entity = jpaRepository.findById(currentState.id())
                 .orElseThrow(() -> new EntityNotFoundException("TenantRegistration not found"));
 
-        if (!Objects.equals(entity.getVersion(), currentState.version())) {
-            throw new ObjectOptimisticLockingFailureException(
-                    TenantRegistrationEntity.class,
-                    currentState.id()
-            );
-        }
+        OptimisticLocks.requireVersion(TenantRegistrationEntity.class, currentState.id(), entity.getVersion(), currentState.version());
 
         TenantRegistrationState nextState = TenantRegistrationPersistenceMapper.toState(
                 registration.registration(),
@@ -131,17 +128,5 @@ public class TenantRegistrationRepositoryImpl implements TenantRegistrationRepos
                 now,
                 now.minusMillis(graceMs)
         );
-    }
-
-    private boolean isDomainUniqueViolation(DataIntegrityViolationException cause) {
-        Throwable current = cause;
-        while (current != null) {
-            String message = current.getMessage();
-            if (message != null && message.contains("uq_tenant_registration_domain_open")) {
-                return true;
-            }
-            current = current.getCause();
-        }
-        return false;
     }
 }

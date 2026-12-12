@@ -49,7 +49,7 @@ JPA/Hibernate 보조 타입은 `pabal-common`이 아니라 `pabal-persistence-su
 | Module | Package | 주요 타입 | 책임 |
 | --- | --- | --- | --- |
 | `pabal-persistence-support` | `persistence.entity.base` | `BaseEntity`, `UpdatableEntity`, `DeletableEntity` | JPA entity 공통 timestamp/delete field |
-| `pabal-persistence-support` | `persistence.jpa` | `UuidV7Generated`, `UuidV7IdGenerator` | UUID v7 Hibernate generator |
+| `pabal-persistence-support` | `persistence.jpa` | `UuidV7Generated`, `UuidV7IdGenerator`, `OptimisticLocks`, `ConstraintViolations` | UUID v7 Hibernate generator, version 검증, unique 제약 위반 판별 |
 
 `pabal-persistence-support`는 infrastructure module만 의존한다. Domain/application/API/contract 모듈은 이 모듈에 의존하지 않는다. 결정 배경은 [ADR-0012](../adr/0012-split-jpa-persistence-support-from-common.md)를 기준으로 본다.
 

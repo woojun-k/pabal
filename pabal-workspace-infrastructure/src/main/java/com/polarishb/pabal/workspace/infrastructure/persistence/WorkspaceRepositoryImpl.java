@@ -1,5 +1,6 @@
 package com.polarishb.pabal.workspace.infrastructure.persistence;
 
+import com.polarishb.pabal.persistence.jpa.OptimisticLocks;
 import com.polarishb.pabal.workspace.application.port.out.persistence.WorkspaceRepository;
 import com.polarishb.pabal.workspace.contract.persistence.PersistedWorkspace;
 import com.polarishb.pabal.workspace.contract.persistence.WorkspacePersistenceMapper;
@@ -10,10 +11,8 @@ import com.polarishb.pabal.workspace.infrastructure.persistence.jpa.WorkspaceJpa
 import com.polarishb.pabal.workspace.infrastructure.persistence.jpa.entity.WorkspaceEntity;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Repository;
 
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -39,12 +38,7 @@ public class WorkspaceRepositoryImpl implements WorkspaceRepository {
                 currentState.id()
         ).orElseThrow(() -> new EntityNotFoundException("Workspace not found"));
 
-        if (!Objects.equals(entity.getVersion(), currentState.version())) {
-            throw new ObjectOptimisticLockingFailureException(
-                    WorkspaceEntity.class,
-                    currentState.id()
-            );
-        }
+        OptimisticLocks.requireVersion(WorkspaceEntity.class, currentState.id(), entity.getVersion(), currentState.version());
 
         WorkspaceState nextState = WorkspacePersistenceMapper.toState(
                 desiredWorkspace,

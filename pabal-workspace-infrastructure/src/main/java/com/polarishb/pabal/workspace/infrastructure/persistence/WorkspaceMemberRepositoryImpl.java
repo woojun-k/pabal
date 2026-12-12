@@ -1,5 +1,6 @@
 package com.polarishb.pabal.workspace.infrastructure.persistence;
 
+import com.polarishb.pabal.persistence.jpa.OptimisticLocks;
 import com.polarishb.pabal.workspace.application.port.out.persistence.WorkspaceMemberRepository;
 import com.polarishb.pabal.workspace.contract.persistence.PersistedWorkspaceMember;
 import com.polarishb.pabal.workspace.contract.persistence.WorkspaceMemberPersistenceMapper;
@@ -11,7 +12,6 @@ import com.polarishb.pabal.workspace.infrastructure.persistence.jpa.WorkspaceMem
 import com.polarishb.pabal.workspace.infrastructure.persistence.jpa.entity.WorkspaceMemberEntity;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Repository;
 
 import java.util.Objects;
@@ -41,12 +41,7 @@ public class WorkspaceMemberRepositoryImpl implements WorkspaceMemberRepository 
                 currentState.id()
         ).orElseThrow(() -> new EntityNotFoundException("WorkspaceMember not found"));
 
-        if (!Objects.equals(entity.getVersion(), currentState.version())) {
-            throw new ObjectOptimisticLockingFailureException(
-                    WorkspaceMemberEntity.class,
-                    currentState.id()
-            );
-        }
+        OptimisticLocks.requireVersion(WorkspaceMemberEntity.class, currentState.id(), entity.getVersion(), currentState.version());
 
         WorkspaceMemberState nextState = WorkspaceMemberPersistenceMapper.toState(
                 desiredMember,

@@ -7,4 +7,5 @@ dependencies {
 
     compileOnly(libs.jakarta.persistence.api)
     compileOnly(libs.hibernate.core)
+    compileOnly(libs.spring.orm)
 }

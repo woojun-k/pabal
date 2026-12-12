@@ -7,15 +7,14 @@ import com.polarishb.pabal.messenger.domain.model.ChatRoomMember;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMemberWriteRepository;
 import com.polarishb.pabal.messenger.infrastructure.persistence.jpa.entity.ChatRoomMemberEntity;
 import com.polarishb.pabal.messenger.infrastructure.persistence.jpa.write.ChatRoomMemberWriteJpaRepository;
+import com.polarishb.pabal.persistence.jpa.OptimisticLocks;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Objects;
 
 @Repository
 @RequiredArgsConstructor
@@ -57,12 +56,7 @@ public class ChatRoomMemberWriteRepositoryImpl implements ChatRoomMemberWriteRep
         )
                 .orElseThrow(() -> new EntityNotFoundException("ChatRoomMember not found"));
 
-        if (!Objects.equals(entity.getVersion(), currentState.version())) {
-            throw new ObjectOptimisticLockingFailureException(
-                    ChatRoomMemberEntity.class,
-                    currentState.id()
-            );
-        }
+        OptimisticLocks.requireVersion(ChatRoomMemberEntity.class, currentState.id(), entity.getVersion(), currentState.version());
 
         ChatRoomMemberState nextState = ChatRoomMemberPersistenceMapper.toState(
                 member,
