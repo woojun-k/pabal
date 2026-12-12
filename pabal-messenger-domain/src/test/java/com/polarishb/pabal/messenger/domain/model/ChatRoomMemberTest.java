@@ -43,7 +43,7 @@ class ChatRoomMemberTest {
         UUID chatRoomId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
         Instant joinedAt = Instant.parse("2026-04-02T00:00:00Z");
-        ChatRoomMember member = ChatRoomMember.create(tenantId, chatRoomId, userId, joinedAt, 0L);
+        ChatRoomMember member = ChatRoomMember.join(tenantId, chatRoomId, userId, joinedAt, 0L);
 
         UUID newerMessageId = UUID.randomUUID();
         Instant newerReadAt = joinedAt.plusSeconds(10);
@@ -70,7 +70,7 @@ class ChatRoomMemberTest {
         UUID chatRoomId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
         Instant joinedAt = Instant.parse("2026-04-02T00:00:00Z");
-        ChatRoomMember member = ChatRoomMember.create(tenantId, chatRoomId, userId, joinedAt, 5L);
+        ChatRoomMember member = ChatRoomMember.join(tenantId, chatRoomId, userId, joinedAt, 5L);
 
         assertThat(member.wouldAdvanceLastReadCursorTo(4L)).isFalse();
         assertThat(member.wouldAdvanceLastReadCursorTo(5L)).isFalse();
@@ -103,7 +103,7 @@ class ChatRoomMemberTest {
         UUID chatRoomId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
         Instant joinedAt = Instant.parse("2026-04-02T00:00:00Z");
-        ChatRoomMember member = ChatRoomMember.create(tenantId, chatRoomId, userId, joinedAt, 5L);
+        ChatRoomMember member = ChatRoomMember.join(tenantId, chatRoomId, userId, joinedAt, 5L);
 
         long sameSequence = 5L;
 
@@ -128,7 +128,7 @@ class ChatRoomMemberTest {
         UUID chatRoomId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
         Instant joinedAt = Instant.parse("2026-04-02T00:00:00Z");
-        ChatRoomMember member = ChatRoomMember.create(tenantId, chatRoomId, userId, joinedAt, 5L);
+        ChatRoomMember member = ChatRoomMember.join(tenantId, chatRoomId, userId, joinedAt, 5L);
 
         ChatRoomMember advanced = member.updateLastRead(UUID.randomUUID(), 6L, joinedAt.plusSeconds(10));
         assertThat(advanced).isNotSameAs(member);
@@ -142,7 +142,7 @@ class ChatRoomMemberTest {
     void leave_marks_member_inactive_and_rejects_second_leave() {
         Instant joinedAt = Instant.parse("2026-04-02T00:00:00Z");
         Instant leftAt = joinedAt.plusSeconds(60);
-        ChatRoomMember member = ChatRoomMember.create(
+        ChatRoomMember member = ChatRoomMember.join(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 UUID.randomUUID(),
@@ -167,7 +167,7 @@ class ChatRoomMemberTest {
         Instant joinedAt = Instant.parse("2026-04-02T00:00:00Z");
         Instant leftAt = joinedAt.plusSeconds(60);
         Instant rejoinedAt = joinedAt.plusSeconds(120);
-        ChatRoomMember member = ChatRoomMember.create(
+        ChatRoomMember member = ChatRoomMember.join(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 UUID.randomUUID(),

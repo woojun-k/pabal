@@ -63,6 +63,7 @@ class MessengerEntityTimestampMappingTest {
                 null,
                 CREATED_AT,
                 UPDATED_AT,
+                null,
                 null
         );
 

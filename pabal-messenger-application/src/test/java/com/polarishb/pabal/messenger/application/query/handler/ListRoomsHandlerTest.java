@@ -108,6 +108,7 @@ class ListRoomsHandlerTest {
                 lastMessageAt,
                 lastMessageAt.minusSeconds(60),
                 lastMessageAt,
+                null,
                 0L
         );
     }

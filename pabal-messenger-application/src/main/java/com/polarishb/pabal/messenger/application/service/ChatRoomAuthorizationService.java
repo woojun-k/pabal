@@ -20,39 +20,11 @@ public class ChatRoomAuthorizationService {
     private final PermissionPort permissionPort;
 
     public void requireChannelCreation(UUID tenantId, UUID requesterId, UUID workspaceId) {
-        PermissionCheck check = PermissionCheck.workspace(
-                tenantId,
-                requesterId,
-                workspaceId,
-                MessengerPermission.CHANNEL_CREATE
-        );
-
-        if (!permissionPort.hasPermission(check)) {
-            throw new ChannelPermissionDeniedException(
-                    requesterId,
-                    workspaceId,
-                    null,
-                    MessengerPermission.CHANNEL_CREATE.value()
-            );
-        }
+        requireChannelPermission(tenantId, requesterId, workspaceId, MessengerPermission.CHANNEL_CREATE);
     }
 
     public void requireChannelInvite(UUID tenantId, UUID requesterId, UUID workspaceId) {
-        PermissionCheck check = PermissionCheck.workspace(
-                tenantId,
-                requesterId,
-                workspaceId,
-                MessengerPermission.CHANNEL_INVITE
-        );
-
-        if (!permissionPort.hasPermission(check)) {
-            throw new ChannelPermissionDeniedException(
-                    requesterId,
-                    workspaceId,
-                    null,
-                    MessengerPermission.CHANNEL_INVITE.value()
-            );
-        }
+        requireChannelPermission(tenantId, requesterId, workspaceId, MessengerPermission.CHANNEL_INVITE);
     }
 
     public void requireRoomInvite(UUID tenantId, UUID requesterId) {
@@ -86,6 +58,17 @@ public class ChatRoomAuthorizationService {
                 MessengerPermission.CHANNEL_DELETE_EXECUTE_OWN,
                 MessengerPermission.CHANNEL_DELETE_EXECUTE_ANY
         );
+    }
+
+    private void requireChannelPermission(
+            UUID tenantId,
+            UUID requesterId,
+            UUID workspaceId,
+            MessengerPermission permission
+    ) {
+        if (!permissionPort.hasPermission(PermissionCheck.workspace(tenantId, requesterId, workspaceId, permission))) {
+            throw new ChannelPermissionDeniedException(requesterId, workspaceId, null, permission.value());
+        }
     }
 
     private void validateCanDeleteRoom(

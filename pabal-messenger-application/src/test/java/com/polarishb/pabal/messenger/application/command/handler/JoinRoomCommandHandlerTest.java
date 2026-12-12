@@ -139,7 +139,8 @@ class JoinRoomCommandHandlerTest {
                 lastMessageSequence,
                 null,
                 createdAt,
-                createdAt
+                createdAt,
+                null
         );
         ChatRoomState state = new ChatRoomState(
                 chatRoomId,
@@ -155,6 +156,7 @@ class JoinRoomCommandHandlerTest {
                 null,
                 createdAt,
                 createdAt,
+                null,
                 0L
         );
         return new PersistedChatRoom(room, state);

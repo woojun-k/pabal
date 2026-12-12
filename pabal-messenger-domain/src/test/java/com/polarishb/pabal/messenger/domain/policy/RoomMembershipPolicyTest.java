@@ -109,7 +109,8 @@ class RoomMembershipPolicyTest {
                 0L,
                 null,
                 CREATED_AT,
-                CREATED_AT
+                CREATED_AT,
+                null
         );
     }
 }

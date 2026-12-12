@@ -45,7 +45,8 @@ class ChatRoomTest {
                 42L,
                 lastMessageAt,
                 createdAt,
-                updatedAt
+                updatedAt,
+                null
         );
 
         ChatRoomSnapshot snapshot = room.snapshot();

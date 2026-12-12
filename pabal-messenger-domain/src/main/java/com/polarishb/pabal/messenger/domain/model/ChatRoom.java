@@ -71,41 +71,8 @@ public class ChatRoom {
             0L,
             null,
             createdAt,
-            createdAt, // updatedAt
+            createdAt,
             null
-        );
-    }
-
-    public static ChatRoom reconstitute(
-            UUID id,
-            RoomType type,
-            RoomName name,
-            UUID createdBy,
-            UUID tenantId,
-            ChannelSettings channelSettings,
-            RoomStatus status,
-            Instant scheduledDeletionAt,
-            UUID lastMessageId,
-            Long lastMessageSequence,
-            Instant lastMessageAt,
-            Instant createdAt,
-            Instant updatedAt
-    ) {
-        return reconstitute(
-                id,
-                type,
-                name,
-                createdBy,
-                tenantId,
-                channelSettings,
-                status,
-                scheduledDeletionAt,
-                lastMessageId,
-                lastMessageSequence,
-                lastMessageAt,
-                createdAt,
-                updatedAt,
-                null
         );
     }
 
@@ -226,23 +193,7 @@ public class ChatRoom {
         ChannelSettings settings = ChannelSettings.create(workspaceId)
                 .withPrivacy(isPrivate)
                 .withDescription(description);
-
-        return new ChatRoom(
-                null,
-                RoomType.CHANNEL,
-                new ChannelName(name),
-                createdBy,
-                tenantId,
-                settings,
-                RoomStatus.ACTIVE,
-                null,
-                null,
-                0L,
-                null,
-                createdAt,
-                createdAt,
-                null
-        );
+        return create(RoomType.CHANNEL, new ChannelName(name), createdBy, tenantId, settings, createdAt);
     }
 
     public boolean canSend() {

@@ -82,7 +82,8 @@ class SendMessageCommandHandlerTest {
                         0L,
                         null,
                         now,
-                        now
+                        now,
+                        null
                 ),
                 new ChatRoomState(
                         chatRoomId,
@@ -98,6 +99,7 @@ class SendMessageCommandHandlerTest {
                         null,
                         now,
                         now,
+                        null,
                         0L
                 )
         );
@@ -191,7 +193,8 @@ class SendMessageCommandHandlerTest {
                         0L,
                         null,
                         now,
-                        now
+                        now,
+                        null
                 ),
                 new ChatRoomState(
                         chatRoomId,
@@ -207,6 +210,7 @@ class SendMessageCommandHandlerTest {
                         null,
                         now,
                         now,
+                        null,
                         0L
                 )
         );

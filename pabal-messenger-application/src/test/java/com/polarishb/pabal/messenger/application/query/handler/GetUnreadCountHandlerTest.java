@@ -68,6 +68,7 @@ class GetUnreadCountHandlerTest {
                 null,
                 createdAt,
                 createdAt,
+                null,
                 0L
         );
 

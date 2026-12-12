@@ -97,7 +97,8 @@ class ChatRoomAccessSupportTest {
                 0L,
                 null,
                 now,
-                now
+                now,
+                null
         );
         return new PersistedChatRoom(room, ChatRoomPersistenceMapper.toState(room, 0L));
     }

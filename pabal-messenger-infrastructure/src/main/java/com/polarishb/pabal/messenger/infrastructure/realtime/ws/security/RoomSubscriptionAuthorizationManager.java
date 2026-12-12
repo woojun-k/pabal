@@ -2,11 +2,9 @@ package com.polarishb.pabal.messenger.infrastructure.realtime.ws.security;
 
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMemberReadRepository;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomReadRepository;
-import com.polarishb.pabal.messenger.contract.persistence.chatroom.ChatRoomState;
 import com.polarishb.pabal.messenger.domain.model.type.RoomStatus;
 import com.polarishb.pabal.security.authentication.PabalPrincipal;
 import lombok.RequiredArgsConstructor;
-import org.springframework.messaging.Message;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationManager;
@@ -36,53 +34,42 @@ public class RoomSubscriptionAuthorizationManager implements AuthorizationManage
             Supplier<? extends Authentication> authenticationSupplier,
             MessageAuthorizationContext<?> context
     ) {
-        Authentication authentication = authenticationSupplier.get();
-        if (authentication == null || !authentication.isAuthenticated()) {
-            return new AuthorizationDecision(false);
-        }
+        String destination = SimpMessageHeaderAccessor.wrap(context.getMessage()).getDestination();
+        return new AuthorizationDecision(canSubscribe(authenticationSupplier.get(), destination));
+    }
 
-        Object principal = authentication.getPrincipal();
-        if (!(principal instanceof PabalPrincipal pabalPrincipal)) {
-            return new AuthorizationDecision(false);
-        }
-
-        Message<?> message = context.getMessage();
-        SimpMessageHeaderAccessor accessor = SimpMessageHeaderAccessor.wrap(message);
-        String destination = accessor.getDestination();
-
-        if (destination == null) {
-            return new AuthorizationDecision(false);
+    private boolean canSubscribe(Authentication authentication, String destination) {
+        if (authentication == null
+                || !authentication.isAuthenticated()
+                || !(authentication.getPrincipal() instanceof PabalPrincipal principal)
+                || destination == null) {
+            return false;
         }
 
         Matcher matcher = ROOM_TOPIC_PATTERN.matcher(destination);
         if (!matcher.matches()) {
-            return new AuthorizationDecision(false);
+            return false;
         }
 
         UUID tenantId = parseUuid(matcher.group(1));
         UUID chatRoomId = parseUuid(matcher.group(2));
-        if (tenantId == null || chatRoomId == null) {
-            return new AuthorizationDecision(false);
-        }
-        UUID userId = pabalPrincipal.userId();
-
-        if (!tenantId.equals(pabalPrincipal.tenantId())) {
-            return new AuthorizationDecision(false);
+        if (chatRoomId == null || !principal.tenantId().equals(tenantId)) {
+            return false;
         }
 
-        ChatRoomState room = chatRoomReadRepository.findByTenantIdAndId(tenantId, chatRoomId)
-                .orElse(null);
+        return isActiveRoom(tenantId, chatRoomId) && isActiveMember(tenantId, chatRoomId, principal.userId());
+    }
 
-        if (room == null || room.status() != RoomStatus.ACTIVE) {
-            return new AuthorizationDecision(false);
-        }
+    private boolean isActiveRoom(UUID tenantId, UUID chatRoomId) {
+        return chatRoomReadRepository.findByTenantIdAndId(tenantId, chatRoomId)
+                .filter(room -> room.status() == RoomStatus.ACTIVE)
+                .isPresent();
+    }
 
-        boolean granted = chatRoomMemberReadRepository
-                .findByTenantIdAndChatRoomIdAndUserId(tenantId, chatRoomId, userId)
-                .map(member -> member.leftAt() == null)
-                .orElse(false);
-
-        return new AuthorizationDecision(granted);
+    private boolean isActiveMember(UUID tenantId, UUID chatRoomId, UUID userId) {
+        return chatRoomMemberReadRepository.findByTenantIdAndChatRoomIdAndUserId(tenantId, chatRoomId, userId)
+                .filter(member -> member.leftAt() == null)
+                .isPresent();
     }
 
     private UUID parseUuid(String value) {

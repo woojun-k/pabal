@@ -99,7 +99,7 @@ Application/API: 진짜 two-phase 흐름이 도입되었다.
 | EditMessage | `PATCH /api/v1/chat-rooms/{chatRoomId}/messages/{messageId}` | `EditMessageCommand` | `EditMessageCommandHandler` | `Message.edit`, `MessageRepository` | `MessageEditedEvent` |
 | DeleteMessage | `DELETE /api/v1/chat-rooms/{chatRoomId}/messages/{messageId}` | `DeleteMessageCommand` | `DeleteMessageCommandHandler` | `Message.delete`, `MessageRepository` | `MessageDeletedEvent` |
 | MarkRead | `PUT /api/v1/chat-rooms/{chatRoomId}/read-state` | `MarkReadCommand` | `MarkReadCommandHandler` | `ChatRoomMember.updateLastRead`, `MessageRepository` | `MessageReadEvent` |
-| JoinRoom | `PUT /api/v1/chat-rooms/{chatRoomId}/members/me` | `JoinRoomCommand` | `JoinRoomCommandHandler` | `ChatRoomMember.create/rejoin` | `MemberJoinedEvent` |
+| JoinRoom | `PUT /api/v1/chat-rooms/{chatRoomId}/members/me` | `JoinRoomCommand` | `JoinRoomCommandHandler` | `ChatRoomMember.join/rejoin` | `MemberJoinedEvent` |
 | LeaveRoom | `DELETE /api/v1/chat-rooms/{chatRoomId}/members/me` | `LeaveRoomCommand` | `LeaveRoomCommandHandler` | `ChatRoomMember.leave` | `MemberLeftEvent` |
 | CreateGroupRoom | `POST /api/v1/chat-rooms/groups` | `CreateGroupRoomCommand` | `CreateGroupRoomCommandHandler` | `RoomParticipantPolicy`, `ChatRoom.createGroup`, `ChatRoomCreationSupport` | none |
 | CreateChannelRoom | `POST /api/v1/chat-rooms/channels` | `CreateChannelRoomCommand` | `CreateChannelRoomCommandHandler` | `RoomParticipantPolicy`, `ChatRoom.createChannel`, channel name uniqueness, `PermissionPort` | none |

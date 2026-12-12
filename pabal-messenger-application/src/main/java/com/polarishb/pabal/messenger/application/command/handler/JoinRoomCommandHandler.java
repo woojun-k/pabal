@@ -7,10 +7,8 @@ import com.polarishb.pabal.messenger.application.port.out.time.ClockPort;
 import com.polarishb.pabal.messenger.application.service.ChatRoomAccessSupport;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.PersistedChatRoom;
 import com.polarishb.pabal.messenger.contract.persistence.chatroommember.ChatRoomMemberPersistenceMapper;
-import com.polarishb.pabal.messenger.contract.persistence.chatroommember.ChatRoomMemberState;
 import com.polarishb.pabal.messenger.contract.persistence.chatroommember.PersistedChatRoomMember;
 import com.polarishb.pabal.messenger.domain.event.MemberJoinedEvent;
-import com.polarishb.pabal.messenger.domain.exception.MemberAlreadyActiveException;
 import com.polarishb.pabal.messenger.domain.model.ChatRoomMember;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMemberRepository;
 import lombok.RequiredArgsConstructor;
@@ -18,7 +16,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.Optional;
 
 @Component
 @RequiredArgsConstructor
@@ -29,6 +26,7 @@ public class JoinRoomCommandHandler implements CommandHandler<JoinRoomCommand, V
     private final DomainEventPublisher eventPublisher;
     private final ClockPort clockPort;
 
+    @Override
     @Transactional
     public Void handle(JoinRoomCommand command) {
         PersistedChatRoom persistedChatRoom = chatRoomAccessSupport.loadJoinableRoom(
@@ -39,35 +37,20 @@ public class JoinRoomCommandHandler implements CommandHandler<JoinRoomCommand, V
 
         long baselineSequence = persistedChatRoom.state().lastMessageSequenceOrZero();
 
-        Optional<PersistedChatRoomMember> existMember = chatRoomMemberRepository.findByTenantIdAndChatRoomIdAndUserId(command.tenantId(), command.chatRoomId(), command.userId());
-        PersistedChatRoomMember persistedMember;
-
-        if (existMember.isPresent()) {
-            if (existMember.get().member().isActive()) {
-                throw new MemberAlreadyActiveException(command.userId());
-            } else {
-                ChatRoomMember member =  existMember.get().member();
-
-                ChatRoomMember rejoinedMember = member.rejoin(now, baselineSequence);
-
-                persistedMember = chatRoomMemberRepository.update(
-                        existMember.get().withMember(rejoinedMember)
-                );
-            }
-        } else {
-            ChatRoomMember member = ChatRoomMember.create(
-                    command.tenantId(),
-                    command.chatRoomId(),
-                    command.userId(),
-                    now,
-                    baselineSequence
-            );
-
-            ChatRoomMemberState state = ChatRoomMemberPersistenceMapper.toState(member, null);
-            PersistedChatRoomMember draft = new PersistedChatRoomMember(member, state);
-
-            persistedMember = chatRoomMemberRepository.append(draft);
-        }
+        PersistedChatRoomMember persistedMember = chatRoomMemberRepository
+                .findByTenantIdAndChatRoomIdAndUserId(command.tenantId(), command.chatRoomId(), command.userId())
+                .map(existing -> chatRoomMemberRepository.update(
+                        existing.withMember(existing.member().rejoin(now, baselineSequence))
+                ))
+                .orElseGet(() -> chatRoomMemberRepository.append(
+                        ChatRoomMemberPersistenceMapper.toDraft(ChatRoomMember.join(
+                                command.tenantId(),
+                                command.chatRoomId(),
+                                command.userId(),
+                                now,
+                                baselineSequence
+                        ))
+                ));
 
         eventPublisher.publishAfterCommit(
             new MemberJoinedEvent(

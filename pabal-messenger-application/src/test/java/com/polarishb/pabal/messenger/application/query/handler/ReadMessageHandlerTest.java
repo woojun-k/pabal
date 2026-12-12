@@ -77,6 +77,7 @@ class ReadMessageHandlerTest {
                 null,
                 createdAt,
                 createdAt,
+                null,
                 0L
         );
 

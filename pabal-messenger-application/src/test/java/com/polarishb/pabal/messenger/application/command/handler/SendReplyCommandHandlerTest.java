@@ -107,7 +107,8 @@ class SendReplyCommandHandlerTest {
                 0L,
                 null,
                 now,
-                now
+                now,
+                null
         );
         ChatRoomState state = new ChatRoomState(
                 chatRoomId,
@@ -123,6 +124,7 @@ class SendReplyCommandHandlerTest {
                 null,
                 now,
                 now,
+                null,
                 0L
         );
         return new PersistedChatRoom(room, state);

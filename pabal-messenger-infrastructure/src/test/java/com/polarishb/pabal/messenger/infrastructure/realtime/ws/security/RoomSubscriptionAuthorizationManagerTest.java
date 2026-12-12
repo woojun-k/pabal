@@ -164,6 +164,7 @@ class RoomSubscriptionAuthorizationManagerTest {
                 null,
                 NOW,
                 NOW,
+                null,
                 0L
         );
     }

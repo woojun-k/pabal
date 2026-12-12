@@ -29,6 +29,7 @@ public class MarkReadCommandHandler implements CommandHandler<MarkReadCommand, V
     private final DomainEventPublisher eventPublisher;
     private final ClockPort clockPort;
 
+    @Override
     @Transactional
     public Void handle(MarkReadCommand command) {
         ChatRoomAccess access = chatRoomAccessSupport.loadReadableActiveMember(

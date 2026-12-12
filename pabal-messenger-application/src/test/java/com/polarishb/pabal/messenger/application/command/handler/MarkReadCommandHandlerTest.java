@@ -169,7 +169,8 @@ class MarkReadCommandHandlerTest {
                 10L,
                 null,
                 createdAt,
-                createdAt
+                createdAt,
+                null
         );
         ChatRoomState state = new ChatRoomState(
                 chatRoomId,
@@ -185,6 +186,7 @@ class MarkReadCommandHandlerTest {
                 null,
                 createdAt,
                 createdAt,
+                null,
                 0L
         );
         return new PersistedChatRoom(chatRoom, state);

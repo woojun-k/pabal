@@ -159,7 +159,8 @@ class ChatRoomAuthorizationServiceTest {
                 0L,
                 null,
                 createdAt,
-                createdAt
+                createdAt,
+                null
         );
     }
 
