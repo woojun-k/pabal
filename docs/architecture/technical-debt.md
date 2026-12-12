@@ -34,7 +34,7 @@ Status: Implemented
 | P1 | WebSocket 보안 테스트 보강 | Partially Implemented | [Pabal STOMP 연동 가이드](../realtime/stomp-guide.md), [Pabal 테스트 전략](../testing/testing-strategy.md) |
 | P1 | authorization governance 후속 정책 | Proposed | [Pabal Authorization Governance와 RBAC Permission 모델](../security/authorization-governance.md) |
 | P2 | TypingStatus enum과 STOMP typing 구현 정렬 | Proposed | [Pabal Realtime 이벤트 스키마](../realtime/event-schema.md) |
-| P2 | unused realtime security 타입 정리 | Proposed | [Websocket 설정](../realtime/websocket-configuration.md), [Pabal 보안과 JWT Claim 설계](../security/jwt-claim-design.md) |
+| - | unused realtime security 타입 정리 (해소됨) | Implemented | [Websocket 설정](../realtime/websocket-configuration.md), [Pabal 보안과 JWT Claim 설계](../security/jwt-claim-design.md) |
 | P2 | Persistence 테스트 확장 | Proposed | [Pabal 테스트 케이스 카탈로그](../testing/test-case-catalog.md), [Pabal 데이터베이스 스키마와 제약](database-schema-and-constraints.md) |
 | P2 | realtime event delivery 고도화 | Partially Implemented | [Pabal Realtime 이벤트 스키마](../realtime/event-schema.md), [Pabal MSA 전환 준비 체크리스트](msa-readiness-checklist.md) |
 | P3 | outbox/event delivery 검토 | Planned | [Pabal 이벤트 발행과 트랜잭션 경계](event-and-transaction-boundary.md), [Pabal MSA 전환 준비 체크리스트](msa-readiness-checklist.md) |
@@ -62,26 +62,14 @@ Layer: Domain / API / Contract
 
 - 외부 payload 안정성을 우선하면 `TypingEventPayload.status`는 string을 유지하고, 내부 생성만 `TypingStatus.name()`으로 정렬한다.
 
-## 2. unused realtime security 타입 정리
+## 2. unused realtime security 타입 정리 (해소됨)
 
-Status: Proposed
+Status: Implemented
 Layer: Infrastructure / Security
 
-현재 확인된 상태:
-
-- `RealtimeAccessTokenAuthenticator`는 참조되지 않는다.
-- `RealtimePrincipal`은 user destination name 생성에 사용된다.
-- 현재 STOMP 인증은 `StompConnectAuthenticationInterceptor` + `WebSocketAuthenticationManagerConfig` + `PabalJwtAuthenticationConverter` + `StompAuthenticationToken` 흐름이다.
-
-선택지:
-
-- `RealtimeAccessTokenAuthenticator`가 사용되지 않는 타입이면 삭제한다.
-- Realtime Gateway 분리 준비 타입이면 `Status: Planned`로 문서화하고 실제 사용 계획을 남긴다.
-
-검증 방법:
-
-- `rg "RealtimeAccessTokenAuthenticator"`로 참조 여부 확인.
-- 삭제 시 WebSocket 인증 테스트가 현재 흐름을 보호해야 한다.
+- 참조되지 않던 `RealtimeAccessTokenAuthenticator`를 삭제했다.
+- `RealtimePrincipal`은 user destination name 생성에 사용되므로 유지한다.
+- STOMP 인증은 `StompConnectAuthenticationInterceptor` + `WebSocketAuthenticationManagerConfig` + `PabalJwtAuthenticationConverter` + `StompAuthenticationToken` 흐름이다.
 
 ## 3. module boundary 자동 검증 (해소됨)
 

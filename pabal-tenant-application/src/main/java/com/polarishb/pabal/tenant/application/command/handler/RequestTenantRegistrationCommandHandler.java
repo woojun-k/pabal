@@ -11,7 +11,6 @@ import com.polarishb.pabal.tenant.contract.persistence.TenantRegistrationPersist
 import com.polarishb.pabal.tenant.domain.exception.TenantDomainAlreadyRegisteredException;
 import com.polarishb.pabal.tenant.domain.model.TenantRegistration;
 import com.polarishb.pabal.tenant.domain.model.vo.TenantDomainName;
-import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;

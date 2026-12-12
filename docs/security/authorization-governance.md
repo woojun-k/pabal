@@ -65,7 +65,7 @@ flowchart LR
 
 ```text
 ChatCommandController
-→ ChatCommandMapper / SendMessageCommandMapper
+→ ChatCommandMapper
 → CreateChannelRoomCommandHandler / ChatRoomDeletionSupport
 → ChatRoomAuthorizationService
 → PermissionPort.hasPermission(PermissionCheck)

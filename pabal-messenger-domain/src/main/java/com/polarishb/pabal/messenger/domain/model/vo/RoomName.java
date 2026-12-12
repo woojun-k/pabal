@@ -3,7 +3,6 @@ package com.polarishb.pabal.messenger.domain.model.vo;
 import com.polarishb.pabal.common.exception.InvalidInputException;
 import com.polarishb.pabal.messenger.domain.model.type.RoomType;
 
-import java.util.Optional;
 
 public interface RoomName {
     String valueOrNull();

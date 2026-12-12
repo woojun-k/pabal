@@ -47,8 +47,8 @@ public class ChatCommandController {
 
     @PostMapping("/chat-rooms/{chatRoomId}/messages/{replyToMessageId}/replies")
     public SendMessageResponse sendReply(
-            @PathVariable java.util.UUID chatRoomId,
-            @PathVariable java.util.UUID replyToMessageId,
+            @PathVariable UUID chatRoomId,
+            @PathVariable UUID replyToMessageId,
             @Valid @RequestBody SendReplyRequest request,
             Authentication authentication
     ) {
@@ -61,8 +61,8 @@ public class ChatCommandController {
 
     @PatchMapping("/chat-rooms/{chatRoomId}/messages/{messageId}")
     public EditMessageResponse editMessage(
-            @PathVariable java.util.UUID chatRoomId,
-            @PathVariable java.util.UUID messageId,
+            @PathVariable UUID chatRoomId,
+            @PathVariable UUID messageId,
             @Valid @RequestBody EditMessageRequest request,
             Authentication authentication
     ) {
@@ -75,8 +75,8 @@ public class ChatCommandController {
 
     @DeleteMapping("/chat-rooms/{chatRoomId}/messages/{messageId}")
     public DeleteMessageResponse deleteMessage(
-            @PathVariable java.util.UUID chatRoomId,
-            @PathVariable java.util.UUID messageId,
+            @PathVariable UUID chatRoomId,
+            @PathVariable UUID messageId,
             Authentication authentication
     ) {
         return chatCommandMapper.toDeleteMessageResponse(
@@ -88,7 +88,7 @@ public class ChatCommandController {
 
     @PutMapping("/chat-rooms/{chatRoomId}/read-state")
     public ResponseEntity<Void> markRead(
-            @PathVariable java.util.UUID chatRoomId,
+            @PathVariable UUID chatRoomId,
             @Valid @RequestBody MarkReadRequest request,
             Authentication authentication
     ) {
@@ -100,7 +100,7 @@ public class ChatCommandController {
 
     @PutMapping("/chat-rooms/{chatRoomId}/members/me")
     public ResponseEntity<Void> joinRoom(
-            @PathVariable java.util.UUID chatRoomId,
+            @PathVariable UUID chatRoomId,
             Authentication authentication
     ) {
         joinRoomCommandHandler.handle(
@@ -111,7 +111,7 @@ public class ChatCommandController {
 
     @DeleteMapping("/chat-rooms/{chatRoomId}/members/me")
     public ResponseEntity<Void> leaveRoom(
-            @PathVariable java.util.UUID chatRoomId,
+            @PathVariable UUID chatRoomId,
             Authentication authentication
     ) {
         leaveRoomCommandHandler.handle(
@@ -146,7 +146,7 @@ public class ChatCommandController {
 
     @PutMapping("/chat-rooms/{chatRoomId}/deletion-schedule")
     public ResponseEntity<Void> scheduleRoomDeletion(
-            @PathVariable java.util.UUID chatRoomId,
+            @PathVariable UUID chatRoomId,
             Authentication authentication
     ) {
         scheduleRoomDeletionCommandHandler.handle(
@@ -157,7 +157,7 @@ public class ChatCommandController {
 
     @DeleteMapping("/chat-rooms/{chatRoomId}")
     public ResponseEntity<Void> deleteRoomImmediately(
-            @PathVariable java.util.UUID chatRoomId,
+            @PathVariable UUID chatRoomId,
             Authentication authentication
     ) {
         deleteRoomImmediatelyCommandHandler.handle(
