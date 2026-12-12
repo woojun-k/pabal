@@ -63,13 +63,7 @@ public class RefreshTokenService {
         AccessTokenIssue accessToken = issueAccessToken(userId, tenantId, subject, authorityClaims, now);
         RefreshTokenIssue refreshToken = issueRefreshToken(userId, tenantId, subject, authorityClaims, now);
 
-        return new IssuedTokenPair(
-                "Bearer",
-                accessToken.tokenValue(),
-                accessToken.expiresAt(),
-                refreshToken.rawToken(),
-                refreshToken.expiresAt()
-        );
+        return toTokenPair(accessToken, refreshToken);
     }
 
     @Transactional
@@ -92,13 +86,9 @@ public class RefreshTokenService {
 
         Instant now = clockPort.now();
         if (!current.isActive(now)) {
-            Optional<IssuedTokenPair> graceReplay = findGraceReplay(current, now);
+            Optional<IssuedTokenPair> graceReplay = replayWithinGrace(current, now, tokenHash, normalizedRequestId);
             if (graceReplay.isPresent()) {
-                cacheRequestReplay(tokenHash, normalizedRequestId, graceReplay.get());
                 return graceReplay.get();
-            }
-            if (isGraceReplayAllowed(current, now)) {
-                throw new InvalidRefreshTokenException("Refresh token replay is not available");
             }
             revokeReusedTokenFamily(current, now);
             throw new InvalidRefreshTokenException("Refresh token is expired or revoked");
@@ -120,16 +110,10 @@ public class RefreshTokenService {
         }
         if (!revoked) {
             revokePreIssuedRefreshToken(next.id(), now);
-            Optional<RefreshTokenRecord> updated = refreshTokenStore.findByTokenHash(tokenHash);
-            if (updated.isPresent()) {
-                Optional<IssuedTokenPair> graceReplay = findGraceReplay(updated.get(), now);
-                if (graceReplay.isPresent()) {
-                    cacheRequestReplay(tokenHash, normalizedRequestId, graceReplay.get());
-                    return graceReplay.get();
-                }
-                if (isGraceReplayAllowed(updated.get(), now)) {
-                    throw new InvalidRefreshTokenException("Refresh token replay is not available");
-                }
+            Optional<IssuedTokenPair> graceReplay = refreshTokenStore.findByTokenHash(tokenHash)
+                    .flatMap(updated -> replayWithinGrace(updated, now, tokenHash, normalizedRequestId));
+            if (graceReplay.isPresent()) {
+                return graceReplay.get();
             }
             revokeRefreshTokenFamily(current.id(), now);
             throw new InvalidRefreshTokenException("Refresh token was already used");
@@ -143,13 +127,7 @@ public class RefreshTokenService {
                 now
         );
 
-        IssuedTokenPair tokenPair = new IssuedTokenPair(
-                "Bearer",
-                accessToken.tokenValue(),
-                accessToken.expiresAt(),
-                next.rawToken(),
-                next.expiresAt()
-        );
+        IssuedTokenPair tokenPair = toTokenPair(accessToken, next);
         cacheReplay(current.id(), tokenHash, normalizedRequestId, tokenPair);
         return tokenPair;
     }
@@ -198,6 +176,16 @@ public class RefreshTokenService {
                 JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claimsBuilder.build())
         ).getTokenValue();
         return new AccessTokenIssue(tokenValue, expiresAt);
+    }
+
+    private IssuedTokenPair toTokenPair(AccessTokenIssue accessToken, RefreshTokenIssue refreshToken) {
+        return new IssuedTokenPair(
+                "Bearer",
+                accessToken.tokenValue(),
+                accessToken.expiresAt(),
+                refreshToken.rawToken(),
+                refreshToken.expiresAt()
+        );
     }
 
     private Duration randomAccessTokenTtl() {
@@ -270,11 +258,19 @@ public class RefreshTokenService {
         return hasControlCharacter ? Optional.empty() : Optional.of(normalized);
     }
 
-    private Optional<IssuedTokenPair> findGraceReplay(RefreshTokenRecord token, Instant now) {
+    private Optional<IssuedTokenPair> replayWithinGrace(
+            RefreshTokenRecord token,
+            Instant now,
+            String refreshTokenHash,
+            Optional<String> requestId
+    ) {
         if (!isGraceReplayAllowed(token, now)) {
             return Optional.empty();
         }
-        return replayCache.findByUsedToken(token.id());
+        IssuedTokenPair replay = replayCache.findByUsedToken(token.id())
+                .orElseThrow(() -> new InvalidRefreshTokenException("Refresh token replay is not available"));
+        cacheRequestReplay(refreshTokenHash, requestId, replay);
+        return Optional.of(replay);
     }
 
     private boolean isGraceReplayAllowed(RefreshTokenRecord token, Instant now) {
@@ -318,13 +314,9 @@ public class RefreshTokenService {
 
     private void revokeReusedTokenFamily(RefreshTokenRecord current, Instant revokedAt) {
         // Naturally expired tokens are not treated as token reuse compromise.
-        if (current.revokedAt() == null) {
-            return;
+        if (current.revokedAt() != null && current.replacedByTokenId() != null) {
+            revokeRefreshTokenFamily(current.id(), revokedAt);
         }
-        if (current.replacedByTokenId() == null) {
-            return;
-        }
-        revokeRefreshTokenFamily(current.id(), revokedAt);
     }
 
     private void revokeRefreshTokenFamily(UUID rootTokenId, Instant revokedAt) {
