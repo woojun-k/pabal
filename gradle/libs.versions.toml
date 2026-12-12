@@ -59,6 +59,7 @@ flyway-database-postgresql = { module = "org.flywaydb:flyway-database-postgresql
 # JSON Annotations, Logging & Jakarta
 # =============================================================================
 jackson-annotations = { module = "com.fasterxml.jackson.core:jackson-annotations" }
+reactor-netty-core = { module = "io.projectreactor.netty:reactor-netty-core" }
 slf4j-api = { module = "org.slf4j:slf4j-api" }
 jakarta-persistence-api = { module = "jakarta.persistence:jakarta.persistence-api" }
 jakarta-servlet-api = { module = "jakarta.servlet:jakarta.servlet-api" }

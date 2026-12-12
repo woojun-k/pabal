@@ -40,7 +40,7 @@ Layer: Infrastructure
 - `pabal.websocket.relay.enabled=false`: `enableSimpleBroker("/topic", "/queue")`
 - `pabal.websocket.relay.enabled=true`: `enableStompBrokerRelay("/topic", "/queue")`
 
-relay 사용 시 host, port, login/passcode, virtual host, heartbeat 값을 `pabal.websocket.relay.*`로 설정한다.
+relay 사용 시 host, port, login/passcode, virtual host, heartbeat 값을 `pabal.websocket.relay.*`로 설정한다. `pabal.websocket.relay.ssl.enabled`의 기본값은 `true`이고, 사설 CA를 쓰면 `pabal.websocket.relay.ssl.bundle`에 Spring Boot SSL bundle 이름을 지정한다.
 
 ## 인증 설정
 

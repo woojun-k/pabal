@@ -107,17 +107,24 @@ Layer: App / Security / Infrastructure
 | `PABAL_REDIS_PORT` | `6379` |
 | `PABAL_REDIS_CONNECT_TIMEOUT` | `2s` |
 | `PABAL_REDIS_TIMEOUT` | `2s` |
-| `PABAL_REDIS_SSL_ENABLED` | `false` |
+| `PABAL_REDIS_SSL_ENABLED` | `true` |
 | `PABAL_JWT_AUDIENCE` | `pabal-api` |
 | `PABAL_JWT_INTERNAL_ISSUER_ENABLED` | `false` |
 | `PABAL_JWT_INTERNAL_ISSUER_SIGNING_KEY_ID` | `pabal-internal-hs256` |
 | `PABAL_JWT_INTERNAL_ISSUER_SIGNING_MATERIAL` | empty |
 | `PABAL_SECURITY_JWT_INTERNALISSUER_PREVIOUSVERIFICATIONKEYS_{n}_KEYID` / `..._{n}_MATERIAL` | 없음 (Spring relaxed binding) |
-| `PABAL_STOMP_RELAY_PORT` | `61613` |
+| `PABAL_STOMP_RELAY_PORT` | `61614` (RabbitMQ STOMP TLS port) |
+| `PABAL_STOMP_RELAY_SSL_ENABLED` | `true` |
 | `PABAL_WEBSOCKET_ENDPOINT_PATH` | `/websocket` |
 | `PABAL_WEBSOCKET_SOCK_JS_ENABLED` | `false` |
 
 `prod` profile은 `spring.docker.compose.enabled=false`, `spring.jpa.hibernate.ddl-auto=validate`, `spring.sql.init.mode=never`를 사용한다.
+
+Redis/STOMP relay TLS:
+
+- `prod`는 Redis와 STOMP relay 연결에 TLS를 기본으로 사용하고 서버 인증서와 hostname을 검증한다.
+- TLS를 제공하지 않는 broker를 쓸 때만 `PABAL_REDIS_SSL_ENABLED=false`, `PABAL_STOMP_RELAY_SSL_ENABLED=false`로 끈다. STOMP relay는 `PABAL_STOMP_RELAY_PORT`도 평문 port(RabbitMQ 기본 `61613`)로 바꾼다. 이 경우 메시지 내용과 접속 비밀번호가 평문으로 전송된다.
+- 사설 CA를 쓰면 SSL bundle을 정의하고(`SPRING_SSL_BUNDLE_PEM_{name}_TRUSTSTORE_CERTIFICATE`), `SPRING_DATA_REDIS_SSL_BUNDLE`과 `PABAL_WEBSOCKET_RELAY_SSL_BUNDLE`에 bundle 이름을 지정한다. 지정하지 않으면 JVM 기본 truststore를 사용한다.
 
 JWT production mode:
 

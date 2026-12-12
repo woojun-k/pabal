@@ -33,7 +33,7 @@ spring:
       connect-timeout: ${PABAL_REDIS_CONNECT_TIMEOUT:2s}
       timeout: ${PABAL_REDIS_TIMEOUT:2s}
       ssl:
-        enabled: ${PABAL_REDIS_SSL_ENABLED:false}
+        enabled: ${PABAL_REDIS_SSL_ENABLED:true}
 
 pabal:
   security:
@@ -59,7 +59,9 @@ pabal:
     relay:
       enabled: true
       host: ${PABAL_STOMP_RELAY_HOST}
-      port: ${PABAL_STOMP_RELAY_PORT:61613}
+      port: ${PABAL_STOMP_RELAY_PORT:61614}
+      ssl:
+        enabled: ${PABAL_STOMP_RELAY_SSL_ENABLED:true}
       client-login: ${PABAL_STOMP_CLIENT_LOGIN}
       client-passcode: ${PABAL_STOMP_CLIENT_PASSCODE}
       system-login: ${PABAL_STOMP_SYSTEM_LOGIN}
