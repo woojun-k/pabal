@@ -56,6 +56,6 @@ Accepted
 
 ## 관련 문서
 
-- [Pabal 도메인 모델 상세](../domain/messenger-domain-model.md)
+- [도메인 모델](../domain/messenger-domain-model.md)
 - [ADR-0004: 도메인 모델과 Persistence/JPA 모델을 분리한다](0004-separate-domain-from-persistence-contract.md)
 - [ADR-0003: Messenger는 DDD + Hexagonal + CQRS 경계를 따른다](0003-adopt-ddd-hexagonal-cqrs-boundaries.md)

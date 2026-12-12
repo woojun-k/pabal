@@ -1,7 +1,7 @@
 # ADR-0012: JPA Persistence Support를 pabal-common에서 분리한다
 
 > 상위 문서: [ADR 목록](README.md)  
-> 관련 문서: [Pabal 공통 모듈 설계](../architecture/common-module-design.md), [Pabal 패키지 구조와 레이어](../architecture/package-structure-and-layers.md), [Pabal 멀티모듈 전환 전략](../architecture/multi-module-transition.md)
+> 관련 문서: [모듈 구조와 의존 규칙](../architecture/package-structure-and-layers.md)
 
 ## Status
 

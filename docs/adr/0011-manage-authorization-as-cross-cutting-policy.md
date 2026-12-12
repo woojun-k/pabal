@@ -1,7 +1,7 @@
 # ADR-0011: Manage authorization as cross-cutting RBAC permission policy
 
 > 상위 문서: [ADR 목록](README.md)  
-> 관련 문서: [Pabal Authorization Governance와 RBAC Permission 모델](../security/authorization-governance.md), [Pabal 인가 경계와 멀티테넌시 체크포인트](../security/authorization-and-multitenancy.md), [Pabal 보안과 JWT Claim 설계](../security/jwt-claim-design.md)
+> 관련 문서: [권한 모델과 tenant 격리](../security/authorization-governance.md), [인증과 JWT](../security/jwt-claim-design.md)
 
 ## Status
 

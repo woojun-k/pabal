@@ -25,6 +25,6 @@ STOMP CONNECT 인증 후 messenger infrastructure에서 JWT authentication을 `S
 
 ## Related
 
-- [Pabal 보안과 JWT Claim 설계](../security/jwt-claim-design.md)
-- [Pabal STOMP 연동 가이드](../realtime/stomp-guide.md)
-- [Websocket 설정](../realtime/websocket-configuration.md)
+- [인증과 JWT](../security/jwt-claim-design.md)
+- [STOMP 연동 가이드](../realtime/stomp-guide.md)
+- [WebSocket 설정](../realtime/websocket-configuration.md)

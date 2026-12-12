@@ -67,7 +67,7 @@ Accepted
 
 ## 관련 문서
 
-- [Pabal 기술 부채와 보강 목록](../architecture/technical-debt.md)
-- [Pabal Command-Query 유스케이스 카탈로그](../use-cases/command-query-catalog.md)
-- [Pabal 데이터베이스 스키마와 제약](../architecture/database-schema-and-constraints.md)
+- [도메인 모델](../domain/messenger-domain-model.md#tenantregistration)
+- [유스케이스 카탈로그](../use-cases/command-query-catalog.md)
+- [데이터베이스 스키마와 제약](../architecture/database-schema-and-constraints.md)
 - [ADR-0004: 도메인 모델과 Persistence/JPA 모델을 분리한다](0004-separate-domain-from-persistence-contract.md)

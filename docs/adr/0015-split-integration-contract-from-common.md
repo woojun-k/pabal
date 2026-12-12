@@ -1,7 +1,7 @@
 # ADR-0015: Bounded Context 간 조회 Contract를 pabal-common에서 pabal-integration-contract로 분리한다
 
 > 상위 문서: [ADR 목록](README.md)
-> 관련 문서: [Pabal 공통 모듈 설계](../architecture/common-module-design.md), [Pabal 패키지 구조와 레이어](../architecture/package-structure-and-layers.md), [Pabal 멀티모듈 전환 전략](../architecture/multi-module-transition.md), [ADR-0012](0012-split-jpa-persistence-support-from-common.md), [ADR-0010](0010-own-tenant-workspace-membership-in-separate-contexts.md)
+> 관련 문서: [모듈 구조와 의존 규칙](../architecture/package-structure-and-layers.md), [ADR-0012](0012-split-jpa-persistence-support-from-common.md), [ADR-0010](0010-own-tenant-workspace-membership-in-separate-contexts.md)
 
 ## Status
 
@@ -41,7 +41,7 @@ Bounded context 간 조회 contract를 `pabal-integration-contract`라는 새 Gr
 ### Follow-up
 
 - [ ] 향후 새 cross-context 조회 contract를 추가할 때는 `pabal-common`이 아니라 `pabal-integration-contract`에 둔다.
-- [ ] MSA 분리 검토 시 `pabal-integration-contract`의 조회 방식(동기 API/replicated read model/event projection 전환)을 [Pabal MSA 전환 준비 체크리스트](../architecture/msa-readiness-checklist.md)에서 다시 판단한다.
+- [ ] MSA 분리 검토 시 `pabal-integration-contract`의 조회 방식(동기 API/replicated read model/event projection 전환)을 [서비스 분리 조건](../architecture/technical-debt.md#서비스-분리-조건)에서 다시 판단한다.
 
 ## Alternatives Considered
 

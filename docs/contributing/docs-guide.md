@@ -1,55 +1,40 @@
 # 문서 작성 가이드
 
-## 목적
+## 원칙
 
-이 문서는 `docs/`를 팀 협업용 공식 문서 공간으로 운영하기 위한 기준이다.
+- 코드와 문서는 같은 PR에서 바꾼다.
+- 한 주제는 한 문서에서만 설명한다. 다른 문서에는 링크를 둔다.
+- 현재 동작만 쓴다. 변경 과정은 git과 [ADR](../adr/README.md)에 남긴다.
+- 아직 구현하지 않은 것은 [기술 부채](../architecture/technical-debt.md)에 쓴다.
+- 코드를 보면 바로 알 수 있는 목록은 옮겨 적지 않는다. 클래스 이름으로 찾을 수 있게 안내한다.
 
-코드 구조, 아키텍처, 도메인 규칙, API, 운영 방식, ADR 등 팀원이 따라야 하는 내용은 반드시 `docs/`에 기록한다.
+## 무엇을 바꾸면 어떤 문서를 고치는가
 
-문서 변경은 코드 변경과 동일하게 Pull Request를 통해 리뷰한다.
-설계나 구조 변경이 발생한 경우 관련 문서도 같은 PR에서 함께 수정하는 것을 원칙으로 한다.
-
-## 기본 원칙
-
-- 문서는 코드와 같은 변경 단위로 관리한다.
-- 코드 구조, API, DB schema, 보안 정책, realtime contract가 바뀌면 관련 문서를 함께 수정한다.
-- 설계 결정은 결과만 적지 말고 맥락과 trade-off를 함께 남긴다.
-- 확정되지 않은 아이디어는 `Status: Draft` 또는 `Status: Proposed`로 표시한다.
-- 개인 메모성 문서는 레포에 직접 넣기보다 Obsidian 또는 별도 초안에서 다듬은 뒤 반영한다.
-
-## 문서 위치 기준
-
-| 문서 성격 | 위치 |
+| 변경 | 문서 |
 | --- | --- |
-| 전체 개요와 읽기 순서 | `docs/README.md` |
-| 아키텍처, 모듈, 런타임, 운영 | `docs/architecture/` |
-| 도메인 모델과 규칙 | `docs/domain/` |
-| 유스케이스, API, 에러 매핑 | `docs/use-cases/` |
-| WebSocket, STOMP, realtime contract | `docs/realtime/` |
-| JWT, principal, authorization, multitenancy | `docs/security/` |
-| 테스트 전략과 케이스 | `docs/testing/` |
-| 설계 결정 기록 | `docs/adr/` |
+| 프로젝트 소개, 기술 스택 | 루트 `README.md`. 실행 방법과 코드 설명은 넣지 않는다 |
+| 모듈과 의존 규칙 | [모듈 구조와 의존 규칙](../architecture/package-structure-and-layers.md) |
+| 요청 처리, transaction, event 발행 | [런타임 흐름](../architecture/runtime-flow.md) |
+| domain과 JPA 사이의 변환 | [Persistence 경계](../architecture/persistence-boundary-and-mapping.md) |
+| table, 제약, migration | [데이터베이스 스키마](../architecture/database-schema-and-constraints.md) |
+| 로컬 실행, profile | [로컬 개발](../architecture/local-runtime.md) |
+| 운영 환경 변수, metric, 로그 | [관측과 운영 설정](../architecture/observability-and-operations.md) |
+| 도메인 규칙 | [도메인 모델](../domain/messenger-domain-model.md) |
+| 새 command나 query | [유스케이스 카탈로그](../use-cases/command-query-catalog.md) |
+| HTTP request와 response | [HTTP API](../use-cases/http-api-and-error-mapping.md) |
+| 오류 코드 | [오류 코드](../use-cases/error-code-exception-mapping.md) |
+| STOMP destination과 payload | [STOMP 연동 가이드](../realtime/stomp-guide.md) |
+| WebSocket 서버 설정 | [WebSocket 설정](../realtime/websocket-configuration.md) |
+| JWT claim, token | [인증과 JWT](../security/jwt-claim-design.md) |
+| 권한, tenant 격리 | [권한 모델](../security/authorization-governance.md) |
+| 테스트 기준 | [테스트 전략](../testing/testing-strategy.md) |
 
-## PR 체크리스트
+## ADR을 쓰는 경우
 
-문서가 필요한 변경인지 판단할 때 아래를 확인한다.
+다음 중 하나에 해당하면 [템플릿](../adr/template.md)을 복사해 ADR을 쓴다.
 
-- [ ] 모듈 의존 방향이 바뀌었는가?
-- [ ] 새로운 도메인 규칙 또는 invariant가 생겼는가?
-- [ ] API request/response/error shape가 바뀌었는가?
-- [ ] DB schema, constraint, migration이 바뀌었는가?
-- [ ] realtime event type/payload/destination이 바뀌었는가?
-- [ ] JWT claim, principal, authorization boundary가 바뀌었는가?
-- [ ] 테스트 기준 또는 운영 설정이 바뀌었는가?
-- [ ] ADR이 필요한 수준의 기술 선택인가?
+- 되돌리기 어려운 구조를 정한다.
+- 여러 선택지를 비교해 하나를 고른다.
+- 코드만 보고는 이유를 알기 어렵다.
 
-## ADR 작성 기준
-
-ADR은 다음 조건 중 하나라도 만족하면 작성한다.
-
-- 되돌리기 어려운 구조적 결정이다.
-- 여러 선택지 사이의 trade-off가 존재한다.
-- 팀원이 나중에 “왜 이렇게 했는가?”를 물을 가능성이 높다.
-- 코드만 보고 의도를 파악하기 어렵다.
-
-작성 시에는 `docs/adr/template.md`를 복사해서 사용한다.
+승인된 ADR의 결정은 고치지 않는다. 결정을 바꿀 때는 새 ADR을 쓰고, 기존 ADR의 상태를 `Superseded`로 바꾼 뒤 서로 연결한다. 옮기거나 삭제한 문서의 링크는 고쳐도 된다.

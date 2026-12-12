@@ -41,7 +41,6 @@ DB FK는 bounded context 내부 정합성에 집중한다. `workspace_member`는
 
 ## Related
 
-- [Pabal 패키지 구조와 레이어](../architecture/package-structure-and-layers.md)
-- [Pabal 멀티모듈 전환 전략](../architecture/multi-module-transition.md)
-- [Pabal 인가 경계와 멀티테넌시 체크포인트](../security/authorization-and-multitenancy.md)
-- [Pabal 데이터베이스 스키마와 제약](../architecture/database-schema-and-constraints.md)
+- [모듈 구조와 의존 규칙](../architecture/package-structure-and-layers.md)
+- [권한 모델과 tenant 격리](../security/authorization-governance.md)
+- [데이터베이스 스키마와 제약](../architecture/database-schema-and-constraints.md)

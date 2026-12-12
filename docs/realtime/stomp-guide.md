@@ -1,245 +1,117 @@
----
-tags:
-  - pabal
-  - realtime
-  - stomp
-  - guide
----
+# STOMP 연동 가이드
 
-# Pabal STOMP 연동 가이드
+client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설명한다. 서버 설정은 [WebSocket 설정](websocket-configuration.md)에 있다.
 
-> 상위 문서: [Pabal 상세 설계 허브](../design/design-hub.md)
-> 관련 문서: [Pabal Realtime 이벤트 스키마](event-schema.md), [Pabal 보안과 JWT Claim 설계](../security/jwt-claim-design.md), [Pabal 인가 경계와 멀티테넌시 체크포인트](../security/authorization-and-multitenancy.md), [Websocket 설정](websocket-configuration.md), [Pabal 로컬 개발과 런타임 구성](../architecture/local-runtime.md), [Pabal 이벤트 발행과 트랜잭션 경계](../architecture/event-and-transaction-boundary.md)
+## 연결
 
-## 접속 정보
+| 항목 | 값 |
+| --- | --- |
+| Endpoint | `/websocket`(`test` profile은 `/ws`) |
+| SockJS | `local`, `test`에서 사용 가능. `prod`는 기본으로 끈다 |
+| 인증 | `CONNECT` frame의 `Authorization: Bearer {accessToken}` header |
 
-Layer: Infrastructure / Security
+`Authorization` header를 쓸 수 없으면 `access_token: {accessToken}` header를 쓴다.
 
-- 기본/local endpoint: `/websocket`
-- test profile endpoint: `/ws`
-- application destination prefix: `/app`
-- broker destination prefix: `/topic`, `/queue`
-- SockJS: 설정값 `pabal.websocket.endpoint.sock-js-enabled`에 따라 활성화
+## 구독
 
-Profile별 설정 차이는 [Pabal 로컬 개발과 런타임 구성](../architecture/local-runtime.md)에서 본다.
+| Destination | 받는 내용 | 조건 |
+| --- | --- | --- |
+| `/topic/tenants/{tenantId}/chat-rooms/{chatRoomId}/events` | [room event](#room-event) | 그 방의 활성 멤버 |
+| `/topic/tenants/{tenantId}/chat-rooms/{chatRoomId}/typing` | [입력 중 상태](#입력-중-상태) | 그 방의 활성 멤버 |
+| `/user/queue/chat.control` | [구독 해제 알림](#구독-해제-알림) | 인증한 사용자 |
 
-## CONNECT 인증
+다른 destination은 구독할 수 없다. 방을 나가거나 자격을 잃으면 이미 구독한 방의 event도 더 받지 못한다.
 
-방법 1: Authorization header
+## 명령 전송
 
-```text
-Authorization: Bearer {accessToken}
-```
+| Destination | Payload |
+| --- | --- |
+| `/app/chat.message.send` | `tenantId`, `chatRoomId`, `clientMessageId`, `content` |
+| `/app/chat.message.edit` | `tenantId`, `chatRoomId`, `messageId`, `newContent` |
+| `/app/chat.message.delete` | `tenantId`, `chatRoomId`, `messageId` |
+| `/app/chat.typing.start`, `/app/chat.typing.stop` | `tenantId`, `chatRoomId` |
 
-방법 2: access_token native header
-
-```text
-access_token: {accessToken}
-```
-
-처리 흐름:
-
-```text
-StompConnectAuthenticationInterceptor
-→ WebSocketAuthenticationManagerConfig
-→ JwtDecoder
-→ PabalJwtAuthenticationConverter
-→ PabalJwtAuthenticationToken(PabalPrincipal)
-→ StompAuthenticationToken
-```
-
-`StompAuthenticationToken`은 messenger infrastructure 타입이며, `/user` destination routing에 필요한 `DestinationUserNameProvider`만 담당한다. security module의 `PabalPrincipal`은 Spring Messaging 타입을 구현하지 않는다.
-
-## SUBSCRIBE 인가
-
-### room events
-
-```text
-/topic/tenants/{tenantId}/chat-rooms/{chatRoomId}/events
-```
-
-### typing
-
-```text
-/topic/tenants/{tenantId}/chat-rooms/{chatRoomId}/typing
-```
-
-인가 조건:
-
-- authenticated principal이어야 한다.
-- destination의 `tenantId`가 `PabalPrincipal.tenantId`와 같아야 한다.
-- `ChatRoomReadRepository.findByTenantIdAndId`로 room이 존재해야 한다.
-- room이 subscribe 가능한 상태여야 한다.
-- `ChatRoomMemberRepository.findByTenantIdAndChatRoomIdAndUserId` 결과가 active member여야 한다.
-
-### user control
-
-```text
-/user/queue/chat.control
-```
-
-authenticated user만 subscribe할 수 있다.
-
-## SEND destination
-
-### message send
-
-```text
-SEND /app/chat.message.send
-```
-
-Payload:
+모든 필드는 필수다. ID는 UUID이고 본문은 1자 이상 5000자 이하다.
 
 ```json
 {
-  "tenantId": "uuid",
-  "chatRoomId": "uuid",
-  "clientMessageId": "uuid",
+  "tenantId": "018f0000-0000-7000-8000-000000000101",
+  "chatRoomId": "018f0000-0000-7000-8000-000000000301",
+  "clientMessageId": "018f0000-0000-7000-8000-000000000001",
   "content": "hello"
 }
 ```
 
-처리:
+- `tenantId`는 access token의 tenant와 같아야 한다.
+- 메시지 명령은 HTTP API와 같은 검증을 거치고 결과를 room event로 보낸다.
+- 전송자는 `MESSAGE_SENT`의 `clientMessageId`로 자신이 보낸 메시지를 찾는다.
 
-- `ChatRealtimeCommandController.sendMessage`가 payload tenant와 principal tenant를 비교한다.
-- 통과하면 `SendMessageCommandHandler`에 위임한다.
-- 저장과 room event 발행 경로는 HTTP `SendMessage`와 동일하다.
-- 수신자는 room events topic에서 `MESSAGE_SENT` event를 받는다.
+## Room event
 
-### message edit
-
-```text
-SEND /app/chat.message.edit
-```
-
-Payload:
+모든 room event는 같은 envelope를 쓴다.
 
 ```json
 {
-  "tenantId": "uuid",
-  "chatRoomId": "uuid",
-  "messageId": "uuid",
-  "newContent": "edited"
-}
-```
-
-처리:
-
-- `ChatRealtimeCommandController.editMessage`가 payload tenant와 principal tenant를 비교한다.
-- 통과하면 `EditMessageCommandHandler`에 위임한다.
-- 저장과 room event 발행 경로는 HTTP `EditMessage`와 동일하다.
-- 수신자는 room events topic에서 `MESSAGE_EDITED` event를 받는다.
-
-### message delete
-
-```text
-SEND /app/chat.message.delete
-```
-
-Payload:
-
-```json
-{
-  "tenantId": "uuid",
-  "chatRoomId": "uuid",
-  "messageId": "uuid"
-}
-```
-
-처리:
-
-- `ChatRealtimeCommandController.deleteMessage`가 payload tenant와 principal tenant를 비교한다.
-- 통과하면 `DeleteMessageCommandHandler`에 위임한다.
-- 저장과 room event 발행 경로는 HTTP `DeleteMessage`와 동일하다.
-- 수신자는 room events topic에서 `MESSAGE_DELETED` event를 받는다.
-
-### typing start
-
-```text
-SEND /app/chat.typing.start
-```
-
-Payload:
-
-```json
-{
-  "tenantId": "uuid",
-  "chatRoomId": "uuid"
-}
-```
-
-### typing stop
-
-```text
-SEND /app/chat.typing.stop
-```
-
-Payload:
-
-```json
-{
-  "tenantId": "uuid",
-  "chatRoomId": "uuid"
-}
-```
-
-주의:
-
-- `tenantId`는 request payload에 있지만 그대로 신뢰하지 않는다.
-- `ChatRealtimeCommandController.validateTenant`가 message/typing payload tenant와 principal tenant를 비교한다.
-- 권한 검증은 각 command handler가 `ChatRoomAccessSupport.loadSendableActiveMember` 경로로 수행한다.
-
-## room event 수신 예시
-
-```json
-{
-  "eventId": "uuid",
+  "eventId": "018f0000-0000-7000-8000-000000000901",
   "schemaVersion": 1,
   "type": "MESSAGE_SENT",
-  "tenantId": "uuid",
-  "chatRoomId": "uuid",
+  "tenantId": "018f0000-0000-7000-8000-000000000101",
+  "chatRoomId": "018f0000-0000-7000-8000-000000000301",
   "sequence": 42,
-  "aggregateVersion": 7,
+  "aggregateVersion": 0,
+  "occurredAt": "2026-04-29T00:00:00Z",
   "payload": {
-    "messageId": "uuid",
-    "chatRoomId": "uuid",
+    "messageId": "018f0000-0000-7000-8000-000000000102",
+    "chatRoomId": "018f0000-0000-7000-8000-000000000301",
     "sequence": 42,
-    "senderId": "uuid",
-    "clientMessageId": "uuid",
+    "senderId": "018f0000-0000-7000-8000-000000000201",
+    "clientMessageId": "018f0000-0000-7000-8000-000000000001",
     "content": "hello",
     "createdAt": "2026-04-29T00:00:00Z"
-  },
-  "occurredAt": "2026-04-29T00:00:00Z"
+  }
 }
 ```
 
-room event는 application listener가 after-commit event를 realtime payload로 변환한 결과다. 상세 흐름은 [Pabal 이벤트 발행과 트랜잭션 경계](../architecture/event-and-transaction-boundary.md)에서 본다.
+`type`에 따라 `payload`가 달라진다. 모든 payload에 `chatRoomId`와 `sequence`가 들어 있다.
 
-## typing event 수신 예시
+| `type` | 나머지 payload 필드 | `sequence`의 의미 |
+| --- | --- | --- |
+| `MESSAGE_SENT` | `messageId`, `senderId`, `clientMessageId`, `content`, `createdAt` | 새 메시지의 순번 |
+| `MESSAGE_EDITED` | `messageId`, `content`, `updatedAt` | 수정한 메시지의 순번 |
+| `MESSAGE_DELETED` | `messageId`, `deletedAt` | 삭제한 메시지의 순번 |
+| `MESSAGE_READ` | `userId`, `lastReadMessageId`, `readAt` | 읽은 위치 |
+| `MEMBER_JOINED` | `userId`, `joinedAt` | 참여할 때 마지막 메시지의 순번 |
+| `MEMBER_LEFT` | `userId`, `leftAt` | 나갈 때 마지막 메시지의 순번 |
+
+`aggregateVersion`은 변경한 메시지나 멤버의 version이다. 같은 메시지의 수정과 삭제 중 무엇이 더 최신인지 비교할 때 쓴다.
+
+## 입력 중 상태
 
 ```json
 {
-  "userId": "uuid",
+  "userId": "018f0000-0000-7000-8000-000000000201",
   "status": "STARTED",
   "occurredAt": "2026-04-29T00:00:00Z"
 }
 ```
 
-## user control revocation 예시
+`status`는 `STARTED`나 `STOPPED`다. 저장하지 않으므로 나중에 구독한 client는 이전 상태를 알 수 없다.
+
+## 구독 해제 알림
+
+방을 나간 사용자에게 보낸다. 나간 사용자는 자신의 `MEMBER_LEFT` event를 room topic으로 받지 않으므로 이 알림으로 구독을 해제한다.
 
 ```json
 {
-  "tenantId": "uuid",
-  "chatRoomId": "uuid",
+  "tenantId": "018f0000-0000-7000-8000-000000000101",
+  "chatRoomId": "018f0000-0000-7000-8000-000000000301",
   "revokedAt": "2026-04-29T00:10:00Z"
 }
 ```
 
-## 클라이언트 체크리스트
+## Client가 처리해야 할 것
 
-- CONNECT에 bearer token을 포함한다.
-- room topic subscribe 전에 해당 room member인지 확인한다.
-- typing payload의 `tenantId`는 JWT tenant와 같은 값을 보낸다.
-- user control queue를 구독해 강제 구독 해제 이벤트를 처리한다.
-- `RoomEventEnvelope.type` 기준으로 payload를 분기한다.
-- `eventId`로 중복 수신을 제거하고, `sequence`로 out-of-order와 gap을 판단한다.
+- 같은 `eventId`를 두 번 받으면 한 번만 처리한다.
+- `MESSAGE_SENT`의 `sequence`가 건너뛰면 메시지 목록 API로 빠진 메시지를 조회한다.
+- 다시 연결한 뒤에는 메시지 목록을 조회한다. 연결이 끊긴 동안의 event는 다시 보내지 않는다.
+- 모르는 `type`은 무시한다.

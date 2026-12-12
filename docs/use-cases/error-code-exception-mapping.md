@@ -1,109 +1,76 @@
----
-tags:
-  - pabal
-  - error
-  - exception
----
+# 오류 코드
 
-# Pabal 에러 코드와 예외 매핑표
+오류 코드는 `{context 3자}{HTTP 상태}{번호}` 형식이다. 예외와 코드는 각 context의 `ErrorCode` enum이 연결한다. 응답 형식은 [HTTP API](http-api-and-error-mapping.md#오류-응답)에 있다.
 
-> 상위 문서: [Pabal 상세 설계 허브](../design/design-hub.md)
-> 관련 문서: [Pabal HTTP API 예시와 오류 매핑](http-api-and-error-mapping.md), [Pabal Command-Query 유스케이스 카탈로그](command-query-catalog.md), [Pabal 테스트 전략](../testing/testing-strategy.md)
+## 공통
 
-## 공통 에러
+| 코드 | HTTP | 발생하는 경우 |
+| --- | --- | --- |
+| `CMN002` | 400 | 입력 검증 실패, `InvalidInputException` |
+| `CMN003` | 401 | refresh token이 유효하지 않음 |
+| `CMN004` | 403 | `AccessDeniedException` |
+| `CMN005` | 404 | 없는 경로 |
+| `HTTP409` | 409 | version 충돌, domain 예외로 바꾸지 않은 DB 제약 위반 |
+| `HTTP{상태}` | 그 밖의 상태 | 지원하지 않는 method(`HTTP405`) 같은 프레임워크 오류 |
+| `CMN500001` | 500 | 처리하지 않은 예외 |
 
-Layer: Common
+Spring Security filter가 거부한 요청은 이 형식을 쓰지 않는다. access token이 없거나 잘못되면 body 없이 `401`을 반환한다.
 
-| Code | Name | HTTP | 대표 원인 |
-| --- | --- | --- | --- |
-| `CMN001` | `INTERNAL_SERVER_ERROR` | 500 | 공통 내부 오류 |
-| `CMN002` | `INVALID_INPUT` | 400 | validation 실패, `InvalidInputException` |
-| `CMN003` | `UNAUTHORIZED` | 401 | 인증 필요 |
-| `CMN004` | `FORBIDDEN` | 403 | `AccessDeniedException` |
-| `CMN005` | `NOT_FOUND` | 404 | 공통 리소스 없음 |
-| `CMN500001` | internal normalized | 500 | 예상하지 못한 exception |
+## Messenger
 
-`GlobalExceptionHandler`는 validation detail을 `ApiErrorDetail(field, reason)`으로 변환한다.
+| 코드 | 이름 | 예외 |
+| --- | --- | --- |
+| `MSG400001` | `INVALID_REPLY_TARGET` | `InvalidReplyTargetException` |
+| `MSG400002` | `ROOM_CANNOT_BE_DELETED` | `RoomCannotBeDeletedException` |
+| `MSG400003` | `INVALID_ROOM_STATUS` | `RoomMustBePendingDeletionException` |
+| `MSG400004` | `INVALID_ROOM_STATUS_TRANSITION` | `InvalidRoomStatusTransitionException` |
+| `MSG400005` | `MESSAGE_ALREADY_DELETED` | `MessageAlreadyDeletedException` |
+| `MSG400006` | `INVALID_DIRECT_CHAT_PARTICIPANTS` | `InvalidDirectChatParticipantsException` |
+| `MSG403001` | `MEMBER_NOT_IN_ROOM` | `MemberNotInRoomException` |
+| `MSG403002` | `MEMBER_NOT_ACTIVE` | `MemberNotActiveException` |
+| `MSG403003` | `MESSAGE_EDIT_FORBIDDEN` | `MessageEditForbiddenException` |
+| `MSG403004` | `ROOM_DELETE_FORBIDDEN` | `UnauthorizedRoomDeletionException` |
+| `MSG403005` | `MESSAGE_DELETE_FORBIDDEN` | `MessageDeleteForbiddenException` |
+| `MSG403006` | `ROOM_OPERATION_NOT_ALLOWED` | `RoomOperationNotAllowedException` |
+| `MSG403007` | `ROOM_JOIN_FORBIDDEN` | `RoomJoinForbiddenException` |
+| `MSG403008` | `CHANNEL_PERMISSION_DENIED` | `ChannelPermissionDeniedException` |
+| `MSG403009` | `ROOM_INVITE_PERMISSION_DENIED` | `RoomInvitePermissionDeniedException` |
+| `MSG403010` | `ROOM_PARTICIPANT_NOT_INVITABLE` | `RoomParticipantNotInvitableException` |
+| `MSG404001` | `CHAT_ROOM_NOT_FOUND` | `ChatRoomNotFoundException` |
+| `MSG404002` | `MESSAGE_NOT_FOUND` | `MessageNotFoundException` |
+| `MSG404003` | `MEMBER_NOT_FOUND` | `MemberNotFoundException` |
+| `MSG404004` | `DIRECT_CHAT_MAPPING_NOT_FOUND` | `DirectChatMappingNotFoundException` |
+| `MSG409001` | `DUPLICATE_MESSAGE` | `DuplicateMessageException` |
+| `MSG409002` | `DUPLICATE_DIRECT_MAPPING` | `DuplicateDirectChatMappingException` |
+| `MSG409003` | `DUPLICATE_CHANNEL_NAME` | `DuplicateChannelNameException` |
+| `MSG409004` | `MEMBER_ALREADY_ACTIVE` | `MemberAlreadyActiveException` |
 
-## Messenger 도메인 에러
+`MSG409001`과 `MSG409002`는 handler가 처리하므로 보통 client에 나가지 않는다. 중복 요청에는 기존 메시지나 대화방을 반환한다.
 
-Layer: Domain / Application
+## Tenant
 
-| Code | Name | HTTP | 대표 예외 |
-| --- | --- | --- | --- |
-| `MSG400001` | `INVALID_REPLY_TARGET` | 400 | `InvalidReplyTargetException` |
-| `MSG400002` | `ROOM_CANNOT_BE_DELETED` | 400 | `RoomCannotBeDeletedException` |
-| `MSG400003` | `INVALID_ROOM_STATUS` | 400 | `RoomMustBePendingDeletionException` |
-| `MSG400004` | `INVALID_ROOM_STATUS_TRANSITION` | 400 | `InvalidRoomStatusTransitionException` |
-| `MSG400005` | `MESSAGE_ALREADY_DELETED` | 400 | `MessageAlreadyDeletedException` |
-| `MSG400006` | `INVALID_DIRECT_CHAT_PARTICIPANTS` | 400 | `InvalidDirectChatParticipantsException` |
-| `MSG404001` | `CHAT_ROOM_NOT_FOUND` | 404 | `ChatRoomNotFoundException` |
-| `MSG404002` | `MESSAGE_NOT_FOUND` | 404 | `MessageNotFoundException` |
-| `MSG404003` | `MEMBER_NOT_FOUND` | 404 | `MemberNotFoundException` |
-| `MSG404004` | `DIRECT_CHAT_MAPPING_NOT_FOUND` | 404 | `DirectChatMappingNotFoundException` |
-| `MSG403001` | `MEMBER_NOT_IN_ROOM` | 403 | `MemberNotInRoomException` |
-| `MSG403002` | `MEMBER_NOT_ACTIVE` | 403 | `MemberNotActiveException` |
-| `MSG403003` | `MESSAGE_EDIT_FORBIDDEN` | 403 | `MessageEditForbiddenException` |
-| `MSG403004` | `ROOM_DELETE_FORBIDDEN` | 403 | `UnauthorizedRoomDeletionException` |
-| `MSG403005` | `MESSAGE_DELETE_FORBIDDEN` | 403 | `MessageDeleteForbiddenException` |
-| `MSG403006` | `ROOM_OPERATION_NOT_ALLOWED` | 403 | `RoomOperationNotAllowedException` |
-| `MSG403007` | `ROOM_JOIN_FORBIDDEN` | 403 | `RoomJoinForbiddenException` |
-| `MSG403008` | `CHANNEL_PERMISSION_DENIED` | 403 | `ChannelPermissionDeniedException` |
-| `MSG403009` | `ROOM_INVITE_PERMISSION_DENIED` | 403 | `RoomInvitePermissionDeniedException` |
-| `MSG403010` | `ROOM_PARTICIPANT_NOT_INVITABLE` | 403 | `RoomParticipantNotInvitableException` |
-| `MSG409001` | `DUPLICATE_MESSAGE` | 409 | `DuplicateMessageException` |
-| `MSG409002` | `DUPLICATE_DIRECT_MAPPING` | 409 | `DuplicateDirectChatMappingException` |
-| `MSG409003` | `DUPLICATE_CHANNEL_NAME` | 409 | `DuplicateChannelNameException` |
-| `MSG409004` | `MEMBER_ALREADY_ACTIVE` | 409 | `MemberAlreadyActiveException` |
+| 코드 | 이름 | 예외 |
+| --- | --- | --- |
+| `TNT403001` | `TENANT_REGISTRATION_ACCESS_DENIED` | `TenantRegistrationAccessDeniedException` |
+| `TNT404001` | `TENANT_NOT_FOUND` | `TenantNotFoundException` |
+| `TNT404002` | `TENANT_REGISTRATION_NOT_FOUND` | `TenantRegistrationNotFoundException` |
+| `TNT409001` | `TENANT_DOMAIN_ALREADY_REGISTERED` | `TenantDomainAlreadyRegisteredException` |
+| `TNT409002` | `TENANT_DOMAIN_VERIFICATION_FAILED` | `TenantDomainVerificationFailedException` |
+| `TNT409003` | `TENANT_REGISTRATION_NOT_PENDING` | `TenantRegistrationNotPendingException` |
+| `TNT410001` | `TENANT_REGISTRATION_EXPIRED` | `TenantRegistrationExpiredException` |
 
-## User 도메인 에러
+## User
 
-Layer: Domain / Application
+| 코드 | 이름 | 예외 |
+| --- | --- | --- |
+| `USR404001` | `USER_NOT_FOUND` | `UserNotFoundException` |
+| `USR409001` | `DUPLICATE_USER` | `DuplicateUserException` |
+| `USR409002` | `USER_ALREADY_DISABLED` | `UserAlreadyDisabledException` |
 
-| Code | Name | HTTP | 대표 예외 |
-| --- | --- | --- | --- |
-| `USR404001` | `USER_NOT_FOUND` | 404 | `UserNotFoundException` |
-| `USR409001` | `DUPLICATE_USER` | 409 | `DuplicateUserException` |
-| `USR409002` | `USER_ALREADY_DISABLED` | 409 | `UserAlreadyDisabledException` |
+## Workspace
 
-## Tenant 도메인 에러
-
-Layer: Domain / Application
-
-| Code | Name | HTTP | 대표 예외 |
-| --- | --- | --- | --- |
-| `TNT404001` | `TENANT_NOT_FOUND` | 404 | `TenantNotFoundException` |
-| `TNT404002` | `TENANT_REGISTRATION_NOT_FOUND` | 404 | `TenantRegistrationNotFoundException` |
-| `TNT403001` | `TENANT_REGISTRATION_ACCESS_DENIED` | 403 | `TenantRegistrationAccessDeniedException` |
-| `TNT409001` | `TENANT_DOMAIN_ALREADY_REGISTERED` | 409 | `TenantDomainAlreadyRegisteredException` |
-| `TNT409002` | `TENANT_DOMAIN_VERIFICATION_FAILED` | 409 | `TenantDomainVerificationFailedException` |
-| `TNT409003` | `TENANT_REGISTRATION_NOT_PENDING` | 409 | `TenantRegistrationNotPendingException` |
-| `TNT410001` | `TENANT_REGISTRATION_EXPIRED` | 410 | `TenantRegistrationExpiredException` |
-
-## Workspace 도메인 에러
-
-Layer: Domain / Application
-
-| Code | Name | HTTP | 대표 예외 |
-| --- | --- | --- | --- |
-| `WSP404001` | `WORKSPACE_NOT_FOUND` | 404 | `WorkspaceNotFoundException` |
-| `WSP409001` | `WORKSPACE_MEMBER_LEAVE_NOT_ALLOWED` | 409 | `WorkspaceMemberLeaveNotAllowedException` |
-| `WSP409002` | `WORKSPACE_MEMBER_ROLE_CHANGE_NOT_ALLOWED` | 409 | `WorkspaceMemberRoleChangeNotAllowedException` |
-
-## 기술 예외 정규화
-
-| Exception | HTTP | Code | 설명 |
-| --- | --- | --- | --- |
-| `AccessDeniedException` | 403 | `CMN004` | HTTP principal 누락, STOMP tenant mismatch 등 |
-| `ObjectOptimisticLockingFailureException` | 409 | `CMN` conflict descriptor | version mismatch |
-| `DataIntegrityViolationException` | 409 | `CMN` conflict descriptor | DB unique/check 제약 실패 |
-| `MethodArgumentNotValidException` | 400 | `CMN002` | request body validation 실패 |
-| `HandlerMethodValidationException` | 400 | `CMN002` | path/query parameter validation 실패 |
-| `ConstraintViolationException` | 400 | `CMN002` | constraint violation |
-
-## 구현상 포인트
-
-- `DuplicateMessageException`은 `MessageWriteRepositoryImpl`에서 `uq_message_client_id` 위반을 감지해 던진다.
-- 정상적인 중복 재시도는 handler에서 기존 메시지를 조회해 `duplicated=true`로 응답한다.
-- `DuplicateDirectChatMappingException`은 direct room concurrent create race를 흡수하기 위한 재조회 흐름에서 사용된다.
-- domain exception은 public payload를 가질 수 있으며, `GlobalExceptionHandler` 로그에는 내부 payload가 남는다.
+| 코드 | 이름 | 예외 |
+| --- | --- | --- |
+| `WSP404001` | `WORKSPACE_NOT_FOUND` | `WorkspaceNotFoundException` |
+| `WSP409001` | `WORKSPACE_MEMBER_LEAVE_NOT_ALLOWED` | `WorkspaceMemberLeaveNotAllowedException` |
+| `WSP409002` | `WORKSPACE_MEMBER_ROLE_CHANGE_NOT_ALLOWED` | `WorkspaceMemberRoleChangeNotAllowedException` |
