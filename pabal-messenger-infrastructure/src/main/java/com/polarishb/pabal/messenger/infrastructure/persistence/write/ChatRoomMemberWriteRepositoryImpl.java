@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.UUID;
 
 @Repository
 @RequiredArgsConstructor
@@ -64,7 +65,14 @@ public class ChatRoomMemberWriteRepositoryImpl implements ChatRoomMemberWriteRep
         );
 
         entity.apply(nextState);
+        jpaRepository.flush();
 
         return ChatRoomMemberPersistenceMapper.toPersisted(entity.toState());
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean lockActiveMember(UUID tenantId, UUID chatRoomId, UUID userId) {
+        return jpaRepository.lockActiveMember(tenantId, chatRoomId, userId).isPresent();
     }
 }

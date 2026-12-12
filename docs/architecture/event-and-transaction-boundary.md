@@ -87,6 +87,8 @@ SendMessageCommandHandler.handle
 
 `MessageSendSupport`는 application boundary의 interface다. 실제 구현인 infrastructure `MessageSendSupportAdapter.send`가 `@Transactional(propagation = Propagation.REQUIRES_NEW)`를 사용한다. 따라서 message sequence 할당, message 저장, last message snapshot 갱신, after-commit event 등록은 이 transaction 경계 안에서 묶인다.
 
+사전 권한 검사와 쓰기 사이에 탈퇴나 방 삭제 예약이 커밋될 수 있으므로 `send`는 쓰기 transaction 안에서 다시 확인한다. 순번 할당 `UPDATE`가 방 행을 잠그며 상태가 `ACTIVE`인지 확인하고, 이어서 sender의 활성 멤버 행을 `FOR SHARE`로 잠근다. 따라서 탈퇴는 진행 중인 전송이 끝난 뒤에 커밋되거나, 먼저 커밋되면 전송이 거부된다.
+
 `SendMessageCommandHandler`와 `SendReplyCommandHandler`는 자체 transaction을 열지 않는다. 바깥 transaction이 열린 채 `REQUIRES_NEW`로 진입하면 전송 1건이 DB connection 2개를 동시에 점유해, pool 크기만큼의 동시 전송에서 connection 대기 교착이 생기기 때문이다. 권한/중복 사전 조회는 각자 connection을 반환하고, 쓰기는 `send`의 단독 transaction에서만 일어난다. 이 동작은 `MessageSendConnectionUsageIntegrationTest`(pool size 1)가 보호한다.
 
 ## 이벤트와 listener 매핑

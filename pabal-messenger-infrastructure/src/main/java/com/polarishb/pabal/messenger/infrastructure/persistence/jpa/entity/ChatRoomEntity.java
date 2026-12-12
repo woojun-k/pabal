@@ -49,11 +49,14 @@ public class ChatRoomEntity extends DeletableEntity {
 
     private Instant scheduledDeletionAt;
 
+    // lastMessage* 컬럼은 ChatRoomSequenceRepository만 갱신한다. JPA가 함께 쓰면 동시에 커밋된 전송을 이전 값으로 덮어쓴다.
+    @Column(updatable = false)
     private UUID lastMessageId;
 
-    @Column(nullable = false)
+    @Column(nullable = false, updatable = false)
     private Long lastMessageSequence;
 
+    @Column(updatable = false)
     private Instant lastMessageAt;
 
     @Version
@@ -115,13 +118,6 @@ public class ChatRoomEntity extends DeletableEntity {
         this.name = state.name();
         this.status = state.status();
         this.scheduledDeletionAt = state.scheduledDeletionAt();
-
-        Long incomingSequence = state.lastMessageSequence();
-        if (incomingSequence != null && (this.lastMessageSequence == null || incomingSequence >= this.lastMessageSequence)) {
-            this.lastMessageId = state.lastMessageId();
-            this.lastMessageSequence = incomingSequence;
-            this.lastMessageAt = state.lastMessageAt();
-        }
 
         Optional.ofNullable(state.channelSettings())
                 .ifPresent(settings -> {

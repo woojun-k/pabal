@@ -3,6 +3,7 @@ package com.polarishb.pabal.messenger.infrastructure.application;
 import com.polarishb.pabal.common.event.DomainEventPublisher;
 import com.polarishb.pabal.messenger.application.command.SendableCommand;
 import com.polarishb.pabal.messenger.application.command.output.SendMessageResult;
+import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMemberWriteRepository;
 import com.polarishb.pabal.messenger.application.port.out.persistence.MessageReadRepository;
 import com.polarishb.pabal.messenger.application.port.out.persistence.MessageWriteRepository;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomSequenceRepository;
@@ -12,6 +13,7 @@ import com.polarishb.pabal.messenger.contract.persistence.message.MessagePersist
 import com.polarishb.pabal.messenger.contract.persistence.message.MessageState;
 import com.polarishb.pabal.messenger.domain.event.MessageSentEvent;
 import com.polarishb.pabal.messenger.domain.exception.InvalidReplyTargetException;
+import com.polarishb.pabal.messenger.domain.exception.MemberNotActiveException;
 import com.polarishb.pabal.messenger.domain.exception.MessageNotFoundException;
 import com.polarishb.pabal.messenger.domain.model.Message;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +31,7 @@ public class MessageSendSupportAdapter implements MessageSendSupport {
     private final MessageReadRepository messageReadRepository;
     private final MessageWriteRepository messageWriteRepository;
     private final ChatRoomSequenceRepository chatRoomSequenceRepository;
+    private final ChatRoomMemberWriteRepository chatRoomMemberWriteRepository;
     private final DomainEventPublisher eventPublisher;
 
     @Override
@@ -67,6 +70,13 @@ public class MessageSendSupportAdapter implements MessageSendSupport {
                 persistedChatRoom.state().tenantId(),
                 persistedChatRoom.state().id()
         );
+        if (!chatRoomMemberWriteRepository.lockActiveMember(
+                message.getTenantId(),
+                message.getChatRoomId(),
+                message.getSenderId()
+        )) {
+            throw new MemberNotActiveException(message.getSenderId());
+        }
         Message sequenced = message.assignSequence(sequence);
 
         MessageState saved = messageWriteRepository.append(MessagePersistenceMapper.toDraft(sequenced));

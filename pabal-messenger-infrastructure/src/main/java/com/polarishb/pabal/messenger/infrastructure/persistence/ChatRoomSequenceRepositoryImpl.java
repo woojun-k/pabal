@@ -1,6 +1,9 @@
 package com.polarishb.pabal.messenger.infrastructure.persistence;
 
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomSequenceRepository;
+import com.polarishb.pabal.messenger.domain.exception.RoomOperationNotAllowedException;
+import com.polarishb.pabal.messenger.domain.model.type.RoomAccessOperation;
+import com.polarishb.pabal.messenger.domain.model.type.RoomStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -8,8 +11,6 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.UUID;
@@ -23,7 +24,7 @@ public class ChatRoomSequenceRepositoryImpl implements ChatRoomSequenceRepositor
                set last_message_sequence = coalesce(last_message_sequence, 0) + 1
              where tenant_id = :tenantId
                and id = :chatRoomId
-         returning last_message_sequence
+         returning last_message_sequence, status
         """;
 
     private static final String UPDATE_LAST_MESSAGE_SNAPSHOT_SQL = """
@@ -45,17 +46,25 @@ public class ChatRoomSequenceRepositoryImpl implements ChatRoomSequenceRepositor
                 .addValue("tenantId", tenantId)
                 .addValue("chatRoomId", chatRoomId);
 
-        Long sequence = jdbcTemplate.query(
+        AllocatedSequence allocated = jdbcTemplate.query(
                 ALLOCATE_NEXT_SEQUENCE_SQL,
                 parameters,
-                rs -> rs.next() ? readSequence(rs) : null
+                rs -> rs.next()
+                        ? new AllocatedSequence(
+                                rs.getLong("last_message_sequence"),
+                                RoomStatus.valueOf(rs.getString("status"))
+                        )
+                        : null
         );
 
-        if (sequence == null) {
+        if (allocated == null) {
             throw new IllegalStateException("Failed to allocate message sequence for room: " + chatRoomId);
         }
+        if (allocated.roomStatus() != RoomStatus.ACTIVE) {
+            throw new RoomOperationNotAllowedException(chatRoomId, allocated.roomStatus(), RoomAccessOperation.SEND);
+        }
 
-        return sequence;
+        return allocated.value();
     }
 
     @Override
@@ -77,8 +86,7 @@ public class ChatRoomSequenceRepositoryImpl implements ChatRoomSequenceRepositor
         jdbcTemplate.update(UPDATE_LAST_MESSAGE_SNAPSHOT_SQL, parameters);
     }
 
-    private long readSequence(ResultSet rs) throws SQLException {
-        return rs.getLong("last_message_sequence");
+    private record AllocatedSequence(long value, RoomStatus roomStatus) {
     }
 
 }

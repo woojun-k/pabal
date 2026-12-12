@@ -50,14 +50,14 @@ When: `updateLastRead(...)`와 `wouldAdvanceLastReadCursorTo(sequence)`를 각�
 Then: `updateLastRead`는 `lastReadAt`/`lastReadMessageId`를 갱신한 새 instance를 반환하고(persist), `wouldAdvanceLastReadCursorTo`는 false를 반환(이벤트 미발행) — 두 메서드는 중복이 아니라 의도적으로 다른 질문에 답하는 것으로 판단됨
 Related: [Pabal 도메인 모델 상세](../domain/messenger-domain-model.md)
 
-## ChatRoom/Message equal-sequence guard boundary
+## Message equal-sequence guard
 
 Layer: Domain
-Target: `ChatRoom.updateLastMessage`, `Message.assignSequence`, `ChatRoomTest`, `MessageTest`
-Purpose: 두 aggregate의 sequence guard가 서로 다른 경계(`>` vs `>=`)를 갖는 것이 의도된 설계임을 characterization test로 고정
-Given: 기존 `lastMessageSequence`/`sequence`와 같은 값의 인자
-When: `ChatRoom.updateLastMessage(...)` 또는 `Message.assignSequence(...)` 호출
-Then: `ChatRoom.updateLastMessage`는 같은 sequence에도 last-message snapshot pointer를 갱신하고(`>` guard), `Message.assignSequence`는 같은 sequence면 no-op을 반환(`>=` guard) — sequence는 한 번 정해지면 불변이라는 `Message` invariant와 계속 전진하는 pointer라는 `ChatRoom` 역할 차이에서 기인하며 공유 정책으로 추출하지 않음
+Target: `Message.assignSequence`, `MessageTest`
+Purpose: 한 번 할당된 message sequence가 바뀌지 않음을 고정
+Given: 기존 `sequence`와 같은 값의 인자
+When: `Message.assignSequence(...)` 호출
+Then: 같은 sequence면 원래 instance를 반환한다(`>=` guard). sequence는 한 번 정해지면 불변이다.
 Related: [Pabal 도메인 모델 상세](../domain/messenger-domain-model.md)
 
 ## TenantRegistration verify-only handler stops at DOMAIN_VERIFIED

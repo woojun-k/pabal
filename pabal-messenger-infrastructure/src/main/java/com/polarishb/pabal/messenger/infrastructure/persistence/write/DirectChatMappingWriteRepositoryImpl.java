@@ -54,6 +54,7 @@ public class DirectChatMappingWriteRepositoryImpl implements DirectChatMappingWr
         );
 
         entity.apply(nextState);
+        jpaRepository.flush();
 
         return DirectChatMappingPersistenceMapper.toPersisted(entity.toState());
     }

@@ -56,6 +56,7 @@ public class MessageWriteRepositoryImpl implements MessageWriteRepository {
         );
 
         entity.apply(nextState);
+        jpaRepository.flush();
 
         return entity.toState();
     }

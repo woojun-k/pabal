@@ -149,30 +149,6 @@ public class ChatRoom {
         );
     }
 
-    public ChatRoom updateLastMessage(UUID messageId, long messageSequence, Instant messageAt) {
-
-        if (this.lastMessageSequence != null && this.lastMessageSequence > messageSequence) {
-            return this;
-        }
-
-        return new ChatRoom(
-                id,
-                type,
-                name,
-                createdBy,
-                tenantId,
-                channelSettings,
-                status,
-                scheduledDeletionAt,
-                messageId,
-                messageSequence,
-                messageAt,
-                createdAt,
-                messageAt,
-                deletedAt
-        );
-    }
-
     public static ChatRoom createDirect(String nameOrNull, UUID createdBy, UUID tenantId, Instant createdAt) {
         return create(RoomType.DIRECT, new OptionalName(nameOrNull), createdBy, tenantId, null, createdAt);
     }

@@ -59,6 +59,7 @@ public class ChatRoomWriteRepositoryImpl implements ChatRoomWriteRepository {
         );
 
         entity.apply(nextState);
+        jpaRepository.flush();
 
         return ChatRoomPersistenceMapper.toPersisted(entity.toState());
     }

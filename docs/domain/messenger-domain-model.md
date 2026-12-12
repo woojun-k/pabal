@@ -39,7 +39,7 @@ Layer: Domain
 - channel room만 deletion schedule과 immediate deletion 대상이다.
 - `scheduleForDeletion`은 기본 30일 retention을 적용한다.
 - `deleteImmediately`는 `PENDING_DELETION` 상태에서만 가능하며 `DELETED` 전이 시 `deletedAt`을 설정한다.
-- `updateLastMessage`는 기존 `lastMessageSequence`보다 작은 sequence만 거부한다(`>` guard). 즉 같은 sequence로의 호출은 last-message snapshot pointer를 갱신하는 no-op이 아니라 최신 값으로 다시 반영된다. 이는 `Message.assignSequence`의 `>=` guard와 의도적으로 다른 경계이며(아래 Message 참고), 두 경계 모두 `ChatRoomTest`/`MessageTest`의 characterization test로 고정되어 있다.
+- last-message pointer는 domain 전이가 아니라 전송 transaction의 `ChatRoomSequenceRepository`가 DB 최신 값을 기준으로 갱신한다.
 
 ### ChatRoomMember
 
@@ -128,7 +128,7 @@ Layer: Domain
 핵심 규칙:
 
 - `create`와 `createReply`는 `MessageType.USER`, `MessageStatus.ACTIVE`로 메시지를 만든다.
-- `assignSequence`는 이미 `sequence`가 있고 그 값이 인자 이상(`>=`)이면 원래 instance를 그대로 반환하는 no-op이다. 한 번 정해진 sequence는 불변이므로 같은 값 재할당도 no-op으로 처리한다. `ChatRoom.updateLastMessage`의 `>` guard(같은 sequence는 pointer를 갱신)와는 의도적으로 다른 경계다.
+- `assignSequence`는 이미 `sequence`가 있고 그 값이 인자 이상(`>=`)이면 원래 instance를 그대로 반환하는 no-op이다. 한 번 정해진 sequence는 불변이므로 같은 값 재할당도 no-op으로 처리한다.
 - `edit`은 삭제된 메시지에 허용되지 않는다.
 - `delete`는 이미 삭제된 메시지에 허용되지 않는다.
 - `snapshot()`은 persistence contract 변환의 입력으로 사용된다.

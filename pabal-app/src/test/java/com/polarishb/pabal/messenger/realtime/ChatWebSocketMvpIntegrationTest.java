@@ -192,6 +192,41 @@ class ChatWebSocketMvpIntegrationTest {
     }
 
     @Test
+    void edit_and_delete_events_carry_the_stored_message_version() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID chatRoomId = UUID.randomUUID();
+        UUID senderId = UUID.randomUUID();
+        insertActiveRoomWithMembers(tenantId, chatRoomId, senderId, UUID.randomUUID());
+
+        StompTestClient client = stompClient();
+        StompSession session = null;
+        try {
+            session = connect(client.client(), tokenFor(senderId, tenantId));
+            BlockingQueue<Map<String, Object>> events = new LinkedBlockingQueue<>();
+            String roomEventsTopic = roomEventsTopic(tenantId, chatRoomId);
+            session.subscribe(roomEventsTopic, mapFrameHandler(events));
+            awaitSubscriptionCount(roomEventsTopic, 1);
+
+            sendMessage(session, tenantId, chatRoomId, UUID.randomUUID(), "original");
+            Map<String, Object> sent = awaitRoomEvent(events, "MESSAGE_SENT", tenantId, chatRoomId);
+            UUID messageId = UUID.fromString(payload(sent).get("messageId").toString());
+            long sentVersion = aggregateVersion(sent);
+
+            editMessage(session, tenantId, chatRoomId, messageId, "edited");
+            assertThat(aggregateVersion(awaitRoomEvent(events, "MESSAGE_EDITED", tenantId, chatRoomId)))
+                    .isEqualTo(sentVersion + 1);
+
+            deleteMessage(session, tenantId, chatRoomId, messageId);
+            assertThat(aggregateVersion(awaitRoomEvent(events, "MESSAGE_DELETED", tenantId, chatRoomId)))
+                    .isEqualTo(sentVersion + 2)
+                    .isEqualTo(storedMessageVersion(messageId));
+        } finally {
+            disconnect(session);
+            client.close();
+        }
+    }
+
+    @Test
     void stomp_non_member_send_does_not_broadcast_or_persist_message() throws Exception {
         UUID tenantId = UUID.randomUUID();
         UUID chatRoomId = UUID.randomUUID();
@@ -764,6 +799,21 @@ class ChatWebSocketMvpIntegrationTest {
                 .DELETE()
                 .build();
         return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private long storedMessageVersion(UUID messageId) throws Exception {
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement("SELECT version FROM message WHERE id = ?")) {
+            statement.setObject(1, messageId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                assertThat(resultSet.next()).isTrue();
+                return resultSet.getLong(1);
+            }
+        }
+    }
+
+    private long aggregateVersion(Map<String, Object> event) {
+        return ((Number) event.get("aggregateVersion")).longValue();
     }
 
     private HttpResponse<String> authenticatedPost(String path, String body, String accessToken) throws Exception {

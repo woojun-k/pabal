@@ -62,7 +62,7 @@ ChatCommandController
 - `tenantId`, `userId`는 `PabalPrincipal`에서 추출한다.
 - `ChatRoomAccessSupport.loadSendableActiveMember`는 room active member 여부와 별도로 `RoomParticipantDirectoryPort.existsActiveTenantMember`를 통해 sender가 user module의 active tenant user인지 확인한다.
 - 중복 전송은 `clientMessageId` 기반으로 흡수한다.
-- 메시지 sequence는 `ChatRoomSequenceRepositoryImpl`이 `chat_room.last_message_sequence`를 증가시켜 할당한다.
+- 메시지 sequence는 `ChatRoomSequenceRepositoryImpl`이 `chat_room.last_message_sequence`를 증가시켜 할당한다. `chat_room.last_message_*` column은 이 repository만 갱신하며 JPA entity에서는 `updatable = false`다.
 - application은 `MessageSendSupport` interface만 의존하고, 실제 `REQUIRES_NEW` transaction은 infrastructure의 `MessageSendSupportAdapter`가 가진다.
 - room event는 transaction commit 이후 listener를 통해 전송된다.
 
