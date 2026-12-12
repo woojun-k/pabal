@@ -17,8 +17,10 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
+import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -64,9 +66,9 @@ class RefreshTokenFamilyRevocationTransactionTest {
             assertThat(store.committed(replacementTokenId).revokedAt()).isEqualTo(NOW);
             assertThat(transactionManager.events).containsExactly(
                     "begin tx-1",
+                    "rollback tx-1",
                     "begin tx-2",
-                    "commit tx-2",
-                    "rollback tx-1"
+                    "commit tx-2"
             );
         });
     }
@@ -134,12 +136,17 @@ class RefreshTokenFamilyRevocationTransactionTest {
 
     @Configuration
     @EnableTransactionManagement
-    @Import({RefreshTokenService.class, RefreshTokenFamilyRevocationService.class})
+    @Import(RefreshTokenService.class)
     static class TransactionalRefreshTokenContext {
 
         @Bean
         RecordingTransactionManager transactionManager() {
             return new RecordingTransactionManager();
+        }
+
+        @Bean
+        TransactionOperations transactionOperations(RecordingTransactionManager transactionManager) {
+            return new TransactionTemplate(transactionManager);
         }
 
         @Bean

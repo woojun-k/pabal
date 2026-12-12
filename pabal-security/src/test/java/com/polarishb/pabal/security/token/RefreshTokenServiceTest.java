@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -190,7 +191,7 @@ class RefreshTokenServiceTest {
     }
 
     @Test
-    void refresh_returns_request_id_cached_token_pair_without_store_lookup() {
+    void refresh_returns_request_id_cached_token_pair_while_it_is_still_active() {
         InMemoryRefreshTokenStore store = new InMemoryRefreshTokenStore();
         FakeJwtEncoder encoder = new FakeJwtEncoder();
         RefreshTokenService service = service(encoder, store);
@@ -201,13 +202,31 @@ class RefreshTokenServiceTest {
                 JwtAuthorityClaims.empty()
         );
         IssuedTokenPair second = service.refresh(first.refreshToken(), "request-1");
-        int findCalls = store.findByTokenHashCalls;
 
         IssuedTokenPair replayed = service.refresh(first.refreshToken(), "request-1");
 
         assertThat(replayed).isEqualTo(second);
-        assertThat(store.findByTokenHashCalls).isEqualTo(findCalls);
         assertThat(encoder.issuedClaims).hasSize(2);
+    }
+
+    @Test
+    void refresh_does_not_replay_revoked_token_pair_by_request_id_or_grace_period() {
+        InMemoryRefreshTokenStore store = new InMemoryRefreshTokenStore();
+        RefreshTokenService service = service(new FakeJwtEncoder(), store);
+        IssuedTokenPair first = service.issueTokenPair(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "subject",
+                JwtAuthorityClaims.empty()
+        );
+        IssuedTokenPair second = service.refresh(first.refreshToken(), "request-1");
+
+        service.revoke(second.refreshToken());
+
+        assertThatThrownBy(() -> service.refresh(first.refreshToken(), "request-1"))
+                .isInstanceOf(InvalidRefreshTokenException.class);
+        assertThatThrownBy(() -> service.refresh(first.refreshToken()))
+                .isInstanceOf(InvalidRefreshTokenException.class);
     }
 
     @Test
@@ -469,9 +488,9 @@ class RefreshTokenServiceTest {
                 replayProperties,
                 encoder,
                 store,
-                new RefreshTokenFamilyRevocationService(store),
                 replayCache,
-                clockPort
+                clockPort,
+                TransactionOperations.withoutTransaction()
         );
     }
 

@@ -15,6 +15,7 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.security.SecureRandom;
 import java.time.Duration;
@@ -43,9 +44,9 @@ public class RefreshTokenService {
     private final RefreshTokenReplayProperties replayProperties;
     private final JwtEncoder jwtEncoder;
     private final RefreshTokenStore refreshTokenStore;
-    private final RefreshTokenFamilyRevocationService familyRevocationService;
     private final RefreshTokenReplayCache replayCache;
     private final ClockPort clockPort;
+    private final TransactionOperations transactions;
 
     @Transactional
     public IssuedTokenPair issueTokenPair(
@@ -66,17 +67,28 @@ public class RefreshTokenService {
         return toTokenPair(accessToken, refreshToken);
     }
 
-    @Transactional
     public IssuedTokenPair refresh(String rawRefreshToken) {
         return refresh(rawRefreshToken, null);
     }
 
-    @Transactional
     public IssuedTokenPair refresh(String rawRefreshToken, String requestId) {
+        try {
+            return transactions.execute(status -> rotate(rawRefreshToken, requestId));
+        } catch (RefreshTokenReuseException reuse) {
+            // 회전 트랜잭션이 롤백되며 커넥션을 반납한 뒤 폐기한다. 중첩하면 풀이 포화됐을 때 폐기가 실패한다.
+            transactions.executeWithoutResult(
+                    status -> refreshTokenStore.revokeTokenFamily(reuse.reusedTokenId(), clockPort.now())
+            );
+            throw reuse;
+        }
+    }
+
+    private IssuedTokenPair rotate(String rawRefreshToken, String requestId) {
         String tokenHash = hash(rawRefreshToken);
         Optional<String> normalizedRequestId = normalizeRequestId(requestId);
         Optional<IssuedTokenPair> requestReplay = normalizedRequestId
-                .flatMap(id -> replayCache.findByRequest(tokenHash, id));
+                .flatMap(id -> replayCache.findByRequest(tokenHash, id))
+                .filter(replay -> isReplayable(replay, clockPort.now()));
         if (requestReplay.isPresent()) {
             return requestReplay.get();
         }
@@ -90,8 +102,12 @@ public class RefreshTokenService {
             if (graceReplay.isPresent()) {
                 return graceReplay.get();
             }
-            revokeReusedTokenFamily(current, now);
-            throw new InvalidRefreshTokenException("Refresh token is expired or revoked");
+            String message = "Refresh token is expired or revoked";
+            // Naturally expired tokens are not treated as token reuse compromise.
+            if (current.revokedAt() != null && current.replacedByTokenId() != null) {
+                throw new RefreshTokenReuseException(current.id(), message);
+            }
+            throw new InvalidRefreshTokenException(message);
         }
 
         RefreshTokenIssue next = issueRefreshToken(
@@ -115,8 +131,7 @@ public class RefreshTokenService {
             if (graceReplay.isPresent()) {
                 return graceReplay.get();
             }
-            revokeRefreshTokenFamily(current.id(), now);
-            throw new InvalidRefreshTokenException("Refresh token was already used");
+            throw new RefreshTokenReuseException(current.id(), "Refresh token was already used");
         }
 
         AccessTokenIssue accessToken = issueAccessToken(
@@ -268,9 +283,19 @@ public class RefreshTokenService {
             return Optional.empty();
         }
         IssuedTokenPair replay = replayCache.findByUsedToken(token.id())
+                .filter(cached -> isReplayable(cached, now))
                 .orElseThrow(() -> new InvalidRefreshTokenException("Refresh token replay is not available"));
         cacheRequestReplay(refreshTokenHash, requestId, replay);
         return Optional.of(replay);
+    }
+
+    /**
+     * 캐시는 커밋 전에 기록되므로 힌트일 뿐이다. 롤백됐거나 이후 폐기된 토큰을 돌려주지 않도록 DB에서 유효성을 확인한다.
+     */
+    private boolean isReplayable(IssuedTokenPair replay, Instant now) {
+        return refreshTokenStore.findByTokenHash(hash(replay.refreshToken()))
+                .filter(token -> token.isActive(now))
+                .isPresent();
     }
 
     private boolean isGraceReplayAllowed(RefreshTokenRecord token, Instant now) {
@@ -309,21 +334,6 @@ public class RefreshTokenService {
             refreshTokenStore.revoke(tokenId, null, revokedAt);
         } catch (RuntimeException ex) {
             log.warn("Failed to revoke pre-issued refresh token after refresh rotation failure", ex);
-        }
-    }
-
-    private void revokeReusedTokenFamily(RefreshTokenRecord current, Instant revokedAt) {
-        // Naturally expired tokens are not treated as token reuse compromise.
-        if (current.revokedAt() != null && current.replacedByTokenId() != null) {
-            revokeRefreshTokenFamily(current.id(), revokedAt);
-        }
-    }
-
-    private void revokeRefreshTokenFamily(UUID rootTokenId, Instant revokedAt) {
-        try {
-            familyRevocationService.revokeTokenFamily(rootTokenId, revokedAt);
-        } catch (RuntimeException ex) {
-            log.warn("Failed to revoke refresh token family after refresh token reuse detection", ex);
         }
     }
 

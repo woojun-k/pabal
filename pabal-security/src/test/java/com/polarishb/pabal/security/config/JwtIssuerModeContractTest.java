@@ -19,7 +19,6 @@ import com.polarishb.pabal.security.token.JdbcRefreshTokenStore;
 import com.polarishb.pabal.security.token.JwtAuthorityClaims;
 import com.polarishb.pabal.security.token.RedisRefreshTokenReplayCache;
 import com.polarishb.pabal.security.token.RefreshTokenController;
-import com.polarishb.pabal.security.token.RefreshTokenFamilyRevocationService;
 import com.polarishb.pabal.security.token.RefreshTokenIssuanceCondition;
 import com.polarishb.pabal.security.token.RefreshTokenRecord;
 import com.polarishb.pabal.security.token.RefreshTokenReplayCache;
@@ -55,6 +54,7 @@ import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
@@ -146,7 +146,6 @@ class JwtIssuerModeContractTest {
                     .doesNotHaveBean(JwtEncoder.class)
                     .doesNotHaveBean(RefreshTokenService.class)
                     .doesNotHaveBean(RefreshTokenController.class)
-                    .doesNotHaveBean(RefreshTokenFamilyRevocationService.class)
                     .doesNotHaveBean(JdbcRefreshTokenStore.class)
                     .doesNotHaveBean(RedisRefreshTokenReplayCache.class)
                     .doesNotHaveBean(LocalDevTokenController.class)
@@ -288,7 +287,6 @@ class JwtIssuerModeContractTest {
                             .hasSingleBean(JwtDecoder.class)
                             .hasSingleBean(RefreshTokenService.class)
                             .hasSingleBean(RefreshTokenController.class)
-                            .hasSingleBean(RefreshTokenFamilyRevocationService.class)
                             .hasSingleBean(JdbcRefreshTokenStore.class)
                             .hasSingleBean(RedisRefreshTokenReplayCache.class)
                             .doesNotHaveBean(IssuerJwtDecoderConfig.class)
@@ -571,6 +569,11 @@ class JwtIssuerModeContractTest {
     @Configuration
     @Conditional(RefreshTokenIssuanceCondition.class)
     static class InMemoryTokenStorageContext {
+
+        @Bean
+        TransactionOperations transactionOperations() {
+            return TransactionOperations.withoutTransaction();
+        }
 
         @Bean
         @Primary

@@ -12,6 +12,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
 import java.nio.charset.StandardCharsets;
@@ -45,6 +47,9 @@ class RefreshTokenIssuerIntegrationTest {
     @Autowired
     private DataSource dataSource;
 
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
     @Test
     void test_profile_uses_internal_issuer_so_issued_access_token_is_accepted_by_resource_server_decoder() {
         UUID userId = UUID.randomUUID();
@@ -71,6 +76,24 @@ class RefreshTokenIssuerIntegrationTest {
         assertThat(revokedAt(rotated.refreshToken())).isNotNull();
         assertThatThrownBy(() -> refreshTokenService.refresh(rotated.refreshToken()))
                 .isInstanceOf(InvalidRefreshTokenException.class);
+    }
+
+    @Test
+    void retry_after_rolled_back_rotation_issues_token_that_exists_in_store() {
+        UUID userId = UUID.randomUUID();
+        IssuedTokenPair original = refreshTokenService.issueTokenPair(userId, UUID.randomUUID(), userId.toString(), noClaims());
+        String requestId = UUID.randomUUID().toString();
+        IssuedTokenPair rolledBack = new TransactionTemplate(transactionManager).execute(status -> {
+            IssuedTokenPair rotated = refreshTokenService.refresh(original.refreshToken(), requestId);
+            status.setRollbackOnly();
+            return rotated;
+        });
+
+        IssuedTokenPair retried = refreshTokenService.refresh(original.refreshToken(), requestId);
+
+        assertThat(retried.refreshToken()).isNotEqualTo(rolledBack.refreshToken());
+        assertThat(refreshTokenService.refresh(original.refreshToken(), requestId)).isEqualTo(retried);
+        assertThat(refreshTokenService.refresh(retried.refreshToken()).refreshToken()).isNotBlank();
     }
 
     @Test

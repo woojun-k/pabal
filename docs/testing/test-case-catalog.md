@@ -184,7 +184,7 @@ Related: [Pabal 보안과 JWT Claim 설계](../security/jwt-claim-design.md), [A
 ## Refresh token family revocation transaction boundary
 
 Layer: Security / App
-Target: `RefreshTokenService`, `RefreshTokenFamilyRevocationService`, `JdbcRefreshTokenStore`
+Target: `RefreshTokenService`, `JdbcRefreshTokenStore`
 Purpose: 재사용 감지로 refresh transaction이 rollback되어도 token family revoke가 유지되는지 검증
 Given: grace period를 지난 used refresh token과 replacement token, 또는 rotation 중 concurrent use가 감지되는 token
 When: `RefreshTokenService.refresh`가 `InvalidRefreshTokenException`으로 실패

@@ -210,7 +210,6 @@ Code:
 - `JdbcRefreshTokenStore`
 - `RedisRefreshTokenReplayCache`
 - `RefreshTokenController`
-- `RefreshTokenFamilyRevocationService`
 - `UserRefreshTokenRevoker`
 - `V9__security_refresh_tokens.sql`
 

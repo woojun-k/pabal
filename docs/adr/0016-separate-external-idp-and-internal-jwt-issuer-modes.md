@@ -16,7 +16,7 @@ Pabal은 Spring Security OAuth2 Resource Server로 외부 IdP가 발급한 JWT�
 
 `local`이 아닌 모든 profile(`test`, `prod`)은 `pabal.security.jwt.internal-issuer.enabled` 하나로 같은 분기를 사용한다.
 
-- `false`(prod 기본값)는 external IdP resource-server mode다. `IssuerJwtDecoderConfig`가 issuer location 기반 `JwtDecoder`를 만들고 discovery에 실패하면 startup에서 실패한다. Pabal-managed `RefreshTokenController`, `RefreshTokenService`, refresh token store/replay cache, family revocation service는 등록하지 않는다. `SecurityConfig`도 token endpoint를 `permitAll`하지 않는다.
+- `false`(prod 기본값)는 external IdP resource-server mode다. `IssuerJwtDecoderConfig`가 issuer location 기반 `JwtDecoder`를 만들고 discovery에 실패하면 startup에서 실패한다. Pabal-managed `RefreshTokenController`, `RefreshTokenService`, refresh token store/replay cache는 등록하지 않는다. `SecurityConfig`도 token endpoint를 `permitAll`하지 않는다.
 - `true`(test 기본값)는 internal issuer mode다. `InternalJwtIssuerConfig`가 signing material로 matching `JwtEncoder`와 `JwtDecoder`를 만들고, `RefreshTokenIssuanceCondition`이 refresh/revoke endpoint와 service를 등록한다. Signing material이 없거나, 32 bytes 미만이거나, 잘못된 base64이거나, 문서 예시 placeholder이거나, `kid`가 중복되면 startup/configuration 단계에서 실패한다.
 - Internal issuer key rotation은 `kid`로 처리한다. 현재 `signing-key-id`/`signing-material`로만 서명하고, `previous-verification-keys`는 검증에만 쓴다.
 
