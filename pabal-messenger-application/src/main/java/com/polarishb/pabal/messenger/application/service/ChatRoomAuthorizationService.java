@@ -77,22 +77,26 @@ public class ChatRoomAuthorizationService {
             MessengerPermission ownPermission,
             MessengerPermission anyPermission
     ) {
-        MessengerPermission requiredPermission = room.getCreatedBy().equals(requesterId)
-                ? ownPermission
-                : anyPermission;
-        PermissionCheck check = PermissionCheck.room(
+        boolean creator = room.getCreatedBy().equals(requesterId);
+        if (creator && hasRoomPermission(room, requesterId, ownPermission)) {
+            return;
+        }
+        if (hasRoomPermission(room, requesterId, anyPermission)) {
+            return;
+        }
+
+        MessengerPermission requiredPermission = creator ? ownPermission : anyPermission;
+        throw new UnauthorizedRoomDeletionException(requesterId, room.getId(), requiredPermission.value());
+    }
+
+    private boolean hasRoomPermission(ChatRoom room, UUID requesterId, MessengerPermission permission) {
+        return permissionPort.hasPermission(PermissionCheck.room(
                 room.getTenantId(),
                 requesterId,
                 workspaceIdOf(room),
                 room.getId(),
-                requiredPermission
-        );
-
-        if (permissionPort.hasPermission(check)) {
-            return;
-        }
-
-        throw new UnauthorizedRoomDeletionException(requesterId, room.getId(), requiredPermission.value());
+                permission
+        ));
     }
 
     private UUID workspaceIdOf(ChatRoom room) {

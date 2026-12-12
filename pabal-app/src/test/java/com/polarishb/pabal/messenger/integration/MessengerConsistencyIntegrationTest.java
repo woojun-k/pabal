@@ -2,9 +2,11 @@ package com.polarishb.pabal.messenger.integration;
 
 import com.polarishb.pabal.messenger.application.command.handler.JoinRoomCommandHandler;
 import com.polarishb.pabal.messenger.application.command.handler.LeaveRoomCommandHandler;
+import com.polarishb.pabal.messenger.application.command.handler.ScheduleRoomDeletionCommandHandler;
 import com.polarishb.pabal.messenger.application.command.handler.SendMessageCommandHandler;
 import com.polarishb.pabal.messenger.application.command.input.JoinRoomCommand;
 import com.polarishb.pabal.messenger.application.command.input.LeaveRoomCommand;
+import com.polarishb.pabal.messenger.application.command.input.ScheduleRoomDeletionCommand;
 import com.polarishb.pabal.messenger.application.command.input.SendMessageCommand;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomRepository;
 import com.polarishb.pabal.messenger.application.query.handler.ListMessagesHandler;
@@ -17,6 +19,9 @@ import com.polarishb.pabal.messenger.domain.exception.MemberNotActiveException;
 import com.polarishb.pabal.messenger.domain.exception.RoomJoinForbiddenException;
 import com.polarishb.pabal.messenger.domain.exception.RoomOperationNotAllowedException;
 import com.polarishb.pabal.messenger.domain.model.Message;
+import com.polarishb.pabal.security.authentication.PabalPrincipal;
+import com.polarishb.pabal.security.context.CurrentAuthentication;
+import com.polarishb.pabal.security.context.CurrentAuthenticationScope;
 import com.polarishb.pabal.support.PabalSpringBootIntegrationTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,6 +31,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -54,6 +60,11 @@ class MessengerConsistencyIntegrationTest {
     private ListMessagesHandler listMessages;
     @Autowired
     private ListRoomsHandler listRooms;
+
+    @Autowired
+    private ScheduleRoomDeletionCommandHandler scheduleRoomDeletion;
+    @Autowired
+    private CurrentAuthenticationScope authenticationScope;
 
     private final UUID tenantId = UUID.randomUUID();
     private final UUID workspaceId = UUID.randomUUID();
@@ -141,6 +152,20 @@ class MessengerConsistencyIntegrationTest {
     }
 
     @Test
+    void workspace_owner_can_schedule_deletion_of_own_channel() {
+        jdbc.update("update workspace_member set role = 'OWNER' where tenant_id = ? and user_id = ?", tenantId, memberId);
+        CurrentAuthentication owner = new CurrentAuthentication(
+                new PabalPrincipal(memberId, tenantId, "owner"),
+                Set.of()
+        );
+
+        authenticationScope.run(owner, () ->
+                scheduleRoomDeletion.handle(new ScheduleRoomDeletionCommand(tenantId, channelId, memberId)));
+
+        assertThat(channelStatus()).isEqualTo("PENDING_DELETION");
+    }
+
+    @Test
     void public_channel_join_requires_active_workspace_membership() {
         UUID outsiderId = UUID.randomUUID();
         insertTenantUser(outsiderId);
@@ -199,6 +224,10 @@ class MessengerConsistencyIntegrationTest {
 
     private long lastMessageSequence() {
         return jdbc.queryForObject("select last_message_sequence from chat_room where id = ?", Long.class, channelId);
+    }
+
+    private String channelStatus() {
+        return jdbc.queryForObject("select status from chat_room where id = ?", String.class, channelId);
     }
 
     private void insertTenantUser(UUID userId) {

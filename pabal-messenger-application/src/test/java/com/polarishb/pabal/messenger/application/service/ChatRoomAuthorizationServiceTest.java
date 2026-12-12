@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -48,6 +49,35 @@ class ChatRoomAuthorizationServiceTest {
         ArgumentCaptor<PermissionCheck> checkCaptor = ArgumentCaptor.forClass(PermissionCheck.class);
         verify(permissionPort).hasPermission(checkCaptor.capture());
         assertThat(checkCaptor.getValue().permission()).isEqualTo(MessengerPermission.CHANNEL_DELETE_SCHEDULE_OWN);
+    }
+
+    @Test
+    void creator_with_only_any_permission_can_delete_own_channel() {
+        UUID requesterId = uuid(1);
+        ChatRoom room = channel(uuid(100), uuid(200), uuid(300), requesterId);
+        when(permissionPort.hasPermission(org.mockito.ArgumentMatchers.any(PermissionCheck.class)))
+                .thenAnswer(call -> {
+                    MessengerPermission permission = (MessengerPermission) call.getArgument(0, PermissionCheck.class).permission();
+                    return permission == MessengerPermission.CHANNEL_DELETE_SCHEDULE_ANY
+                            || permission == MessengerPermission.CHANNEL_DELETE_EXECUTE_ANY;
+                });
+
+        assertThatCode(() -> {
+            authorizationService.validateCanScheduleRoomDeletion(room, requesterId);
+            authorizationService.validateCanImmediatelyDeleteRoom(room, requesterId);
+        }).doesNotThrowAnyException();
+    }
+
+    @Test
+    void non_creator_with_only_own_permission_cannot_delete_channel() {
+        UUID requesterId = uuid(2);
+        ChatRoom room = channel(uuid(100), uuid(200), uuid(300), uuid(1));
+        when(permissionPort.hasPermission(org.mockito.ArgumentMatchers.any(PermissionCheck.class)))
+                .thenAnswer(call -> call.getArgument(0, PermissionCheck.class).permission()
+                        == MessengerPermission.CHANNEL_DELETE_EXECUTE_OWN);
+
+        assertThatThrownBy(() -> authorizationService.validateCanImmediatelyDeleteRoom(room, requesterId))
+                .isInstanceOf(UnauthorizedRoomDeletionException.class);
     }
 
     @Test
