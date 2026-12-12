@@ -127,6 +127,71 @@ class ChatWebSocketMvpIntegrationTest {
     }
 
     @Test
+    void stomp_event_frame_carries_the_subscribed_destination() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID chatRoomId = UUID.randomUUID();
+        UUID senderId = UUID.randomUUID();
+        UUID receiverId = UUID.randomUUID();
+        insertActiveRoomWithMembers(tenantId, chatRoomId, senderId, receiverId);
+
+        StompTestClient client = stompClient();
+        StompSession session = null;
+
+        try {
+            session = connect(client.client(), tokenFor(senderId, tenantId));
+            BlockingQueue<String> destinations = new LinkedBlockingQueue<>();
+            String roomEventsTopic = roomEventsTopic(tenantId, chatRoomId);
+            session.subscribe(roomEventsTopic, destinationFrameHandler(destinations));
+            awaitSubscriptionCount(roomEventsTopic, 1);
+
+            sendMessage(session, tenantId, chatRoomId, UUID.randomUUID(), "destination check");
+
+            assertThat(destinations.poll(10, TimeUnit.SECONDS)).isEqualTo(roomEventsTopic);
+        } finally {
+            disconnect(session);
+            client.close();
+        }
+    }
+
+    @Test
+    void leaving_member_receives_subscription_revocation_on_user_control_queue() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID chatRoomId = UUID.randomUUID();
+        UUID remainingId = UUID.randomUUID();
+        UUID leavingId = UUID.randomUUID();
+        insertActiveRoomWithMembers(tenantId, chatRoomId, remainingId, leavingId);
+
+        StompTestClient remainingClient = stompClient();
+        StompTestClient leavingClient = stompClient();
+        StompSession remainingSession = null;
+        StompSession leavingSession = null;
+
+        try {
+            String leavingToken = tokenFor(leavingId, tenantId);
+            remainingSession = connect(remainingClient.client(), tokenFor(remainingId, tenantId));
+            leavingSession = connect(leavingClient.client(), leavingToken);
+            BlockingQueue<Map<String, Object>> remainingControl = new LinkedBlockingQueue<>();
+            BlockingQueue<Map<String, Object>> leavingControl = new LinkedBlockingQueue<>();
+            remainingSession.subscribe("/user/queue/chat.control", mapFrameHandler(remainingControl));
+            leavingSession.subscribe("/user/queue/chat.control", mapFrameHandler(leavingControl));
+            awaitSubscriptionCount("/user/queue/chat.control", 2);
+
+            assertThat(authenticatedDelete("/api/v1/chat-rooms/" + chatRoomId + "/members/me", leavingToken).statusCode())
+                    .isEqualTo(204);
+
+            Map<String, Object> revocation = leavingControl.poll(10, TimeUnit.SECONDS);
+            assertThat(revocation).isNotNull();
+            assertThat(revocation.get("chatRoomId")).isEqualTo(chatRoomId.toString());
+            assertNoRoomEvent(remainingControl);
+        } finally {
+            disconnect(leavingSession);
+            disconnect(remainingSession);
+            leavingClient.close();
+            remainingClient.close();
+        }
+    }
+
+    @Test
     void stomp_non_member_send_does_not_broadcast_or_persist_message() throws Exception {
         UUID tenantId = UUID.randomUUID();
         UUID chatRoomId = UUID.randomUUID();
@@ -415,6 +480,50 @@ class ChatWebSocketMvpIntegrationTest {
     }
 
     @Test
+    void subscribing_with_broker_side_destination_does_not_bypass_room_authorization() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID chatRoomId = UUID.randomUUID();
+        UUID senderId = UUID.randomUUID();
+        UUID receiverId = UUID.randomUUID();
+        UUID nonMemberId = UUID.randomUUID();
+        insertActiveRoomWithMembers(tenantId, chatRoomId, senderId, receiverId);
+        insertActiveTenantUser(tenantId, nonMemberId, "Non Member");
+        String roomEventsTopic = roomEventsTopic(tenantId, chatRoomId);
+        List<String> brokerSideDestinations = List.of(
+                "/topic/tenants." + tenantId + ".chat-rooms." + chatRoomId + ".events",
+                "/topic/tenants.#",
+                "/topic/#",
+                "/exchange/amq.topic/#"
+        );
+
+        StompTestClient memberClient = stompClient();
+        StompTestClient nonMemberClient = stompClient();
+        StompSession memberSession = null;
+
+        try {
+            memberSession = connect(memberClient.client(), tokenFor(senderId, tenantId));
+            BlockingQueue<Map<String, Object>> memberEvents = new LinkedBlockingQueue<>();
+            BlockingQueue<Map<String, Object>> leakedEvents = new LinkedBlockingQueue<>();
+            memberSession.subscribe(roomEventsTopic, mapFrameHandler(memberEvents));
+            awaitSubscriptionCount(roomEventsTopic, 1);
+
+            for (String destination : brokerSideDestinations) {
+                connect(nonMemberClient.client(), tokenFor(nonMemberId, tenantId))
+                        .subscribe(destination, mapFrameHandler(leakedEvents));
+                assertSubscriptionCountRemains(destination, 0);
+            }
+            sendMessage(memberSession, tenantId, chatRoomId, UUID.randomUUID(), "members only");
+
+            awaitRoomEvent(memberEvents, "MESSAGE_SENT", tenantId, chatRoomId);
+            assertNoRoomEvent(leakedEvents);
+        } finally {
+            disconnect(memberSession);
+            memberClient.close();
+            nonMemberClient.close();
+        }
+    }
+
+    @Test
     void stomp_member_subscribe_is_rejected_when_room_cannot_subscribe() throws Exception {
         UUID tenantId = UUID.randomUUID();
         UUID chatRoomId = UUID.randomUUID();
@@ -439,7 +548,7 @@ class ChatWebSocketMvpIntegrationTest {
         }
     }
 
-    private void awaitSubscriptionCount(String destination, int expectedCount) {
+    void awaitSubscriptionCount(String destination, int expectedCount) {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         while (System.nanoTime() < deadline) {
             if (subscriptionCount(destination) >= expectedCount) {
@@ -498,6 +607,20 @@ class ChatWebSocketMvpIntegrationTest {
                 new StompSessionHandlerAdapter() {
                 }
         ).get(5, TimeUnit.SECONDS);
+    }
+
+    private StompFrameHandler destinationFrameHandler(BlockingQueue<String> destinations) {
+        return new StompFrameHandler() {
+            @Override
+            public Type getPayloadType(StompHeaders headers) {
+                return Map.class;
+            }
+
+            @Override
+            public void handleFrame(StompHeaders headers, Object payload) {
+                destinations.offer(headers.getDestination());
+            }
+        };
     }
 
     private StompFrameHandler mapFrameHandler(BlockingQueue<Map<String, Object>> queue) {
@@ -631,6 +754,14 @@ class ChatWebSocketMvpIntegrationTest {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
                 .GET()
+                .build();
+        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> authenticatedDelete(String path, String accessToken) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .DELETE()
                 .build();
         return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
     }

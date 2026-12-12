@@ -42,6 +42,15 @@ Layer: Infrastructure
 
 relay 사용 시 host, port, login/passcode, virtual host, heartbeat 값을 `pabal.websocket.relay.*`로 설정한다. `pabal.websocket.relay.ssl.enabled`의 기본값은 `true`이고, 사설 CA를 쓰면 `pabal.websocket.relay.ssl.bundle`에 Spring Boot SSL bundle 이름을 지정한다.
 
+relay 대상 broker는 RabbitMQ(`rabbitmq_stomp` plugin)다. RabbitMQ는 topic 이름 안의 `/`를 거부하고 `/queue/...`에 세션이 끝나도 남는 durable queue를 만들기 때문에, `RabbitMqStompCodec`이 relay TCP 연결에서만 destination을 바꾼다.
+
+| 애플리케이션/클라이언트 | RabbitMQ |
+| --- | --- |
+| `/topic/tenants/{tenantId}/chat-rooms/{chatRoomId}/events` | `/topic/tenants.{tenantId}.chat-rooms.{chatRoomId}.events` |
+| `/queue/chat.control-user{sessionId}` | `/exchange/amq.direct/chat.control-user{sessionId}` |
+
+client와 구독 인가는 항상 왼쪽 형식만 본다. topic 경로 segment에는 `.`을 넣지 않는다(되돌릴 때 `/`와 구분할 수 없다). `ChatWebSocketRabbitMqRelayIntegrationTest`가 실제 RabbitMQ로 이 동작을 검증한다.
+
 ## 인증 설정
 
 Layer: Security / Infrastructure

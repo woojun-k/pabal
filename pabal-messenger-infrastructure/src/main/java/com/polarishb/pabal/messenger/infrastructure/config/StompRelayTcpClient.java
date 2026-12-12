@@ -5,7 +5,6 @@ import io.netty.handler.ssl.SslContextBuilder;
 import org.springframework.boot.ssl.SslBundle;
 import org.springframework.boot.ssl.SslBundles;
 import org.springframework.boot.ssl.SslOptions;
-import org.springframework.messaging.simp.stomp.StompReactorNettyCodec;
 import org.springframework.messaging.tcp.TcpOperations;
 import org.springframework.messaging.tcp.reactor.ReactorNettyTcpClient;
 import org.springframework.util.StringUtils;
@@ -24,7 +23,7 @@ final class StompRelayTcpClient {
             SslContext sslContext = sslContext(relay.ssl().bundle(), sslBundles);
             client = client.secure(spec -> spec.sslContext(sslContext));
         }
-        return new ReactorNettyTcpClient<>(client, new StompReactorNettyCodec());
+        return new ReactorNettyTcpClient<>(client, new RabbitMqStompCodec());
     }
 
     private static SslContext sslContext(String bundleName, SslBundles sslBundles) {
