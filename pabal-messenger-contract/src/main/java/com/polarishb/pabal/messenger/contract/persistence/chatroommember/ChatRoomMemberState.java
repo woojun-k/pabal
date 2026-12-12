@@ -54,4 +54,8 @@ public record ChatRoomMemberState(
                 updatedAt
         );
     }
+
+    public long lastReadSequenceOrZero() {
+        return lastReadSequence != null ? lastReadSequence : 0L;
+    }
 }

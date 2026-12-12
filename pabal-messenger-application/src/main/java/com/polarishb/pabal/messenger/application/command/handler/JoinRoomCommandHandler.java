@@ -37,9 +37,7 @@ public class JoinRoomCommandHandler implements CommandHandler<JoinRoomCommand, V
         );
         Instant now = clockPort.now();
 
-        long baselineSequence = persistedChatRoom.state().lastMessageSequence() != null
-                ? persistedChatRoom.state().lastMessageSequence()
-                : 0L;
+        long baselineSequence = persistedChatRoom.state().lastMessageSequenceOrZero();
 
         Optional<PersistedChatRoomMember> existMember = chatRoomMemberRepository.findByTenantIdAndChatRoomIdAndUserId(command.tenantId(), command.chatRoomId(), command.userId());
         PersistedChatRoomMember persistedMember;

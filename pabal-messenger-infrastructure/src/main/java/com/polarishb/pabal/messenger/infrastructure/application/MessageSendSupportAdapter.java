@@ -10,7 +10,6 @@ import com.polarishb.pabal.messenger.application.service.MessageSendSupport;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.PersistedChatRoom;
 import com.polarishb.pabal.messenger.contract.persistence.message.MessagePersistenceMapper;
 import com.polarishb.pabal.messenger.contract.persistence.message.MessageState;
-import com.polarishb.pabal.messenger.contract.persistence.message.PersistedMessage;
 import com.polarishb.pabal.messenger.domain.event.MessageSentEvent;
 import com.polarishb.pabal.messenger.domain.exception.InvalidReplyTargetException;
 import com.polarishb.pabal.messenger.domain.exception.MessageNotFoundException;
@@ -70,7 +69,7 @@ public class MessageSendSupportAdapter implements MessageSendSupport {
         );
         Message sequenced = message.assignSequence(sequence);
 
-        MessageState saved = messageWriteRepository.append(draft(sequenced));
+        MessageState saved = messageWriteRepository.append(MessagePersistenceMapper.toDraft(sequenced));
 
         chatRoomSequenceRepository.updateLastMessageSnapshot(
                 saved.tenantId(),
@@ -99,28 +98,21 @@ public class MessageSendSupportAdapter implements MessageSendSupport {
 
     @Override
     public SendMessageResult toDuplicateResult(MessageState message) {
-        return new SendMessageResult(
-                message.id(),
-                message.sequence(),
-                message.clientMessageId(),
-                message.createdAt(),
-                true
-        );
+        return toResult(message, true);
     }
 
     @Override
     public SendMessageResult toSentResult(MessageState message) {
+        return toResult(message, false);
+    }
+
+    private SendMessageResult toResult(MessageState message, boolean duplicated) {
         return new SendMessageResult(
                 message.id(),
                 message.sequence(),
                 message.clientMessageId(),
                 message.createdAt(),
-                false
+                duplicated
         );
-    }
-
-    private PersistedMessage draft(Message message) {
-        MessageState state = MessagePersistenceMapper.toState(message, null);
-        return new PersistedMessage(message, state);
     }
 }

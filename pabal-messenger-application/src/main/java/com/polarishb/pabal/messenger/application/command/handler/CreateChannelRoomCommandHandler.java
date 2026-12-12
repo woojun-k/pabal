@@ -69,7 +69,7 @@ public class CreateChannelRoomCommandHandler implements CommandHandler<CreateCha
                 command.requesterId(),
                 participantIds,
                 now,
-                saved.state().lastMessageSequence() != null ? saved.state().lastMessageSequence() : 0L
+                saved.state().lastMessageSequenceOrZero()
         );
 
         return new CreateRoomResult(saved.state().id(), saved.state().name());

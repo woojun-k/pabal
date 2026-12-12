@@ -63,7 +63,7 @@ public class ActivateTenantRegistrationCommandHandler
 
         Tenant tenant = Tenant.create(registration.getTenantName().value(), now);
         PersistedTenant savedTenant = tenantRepository.append(
-                new PersistedTenant(tenant, TenantPersistenceMapper.toState(tenant, null))
+                TenantPersistenceMapper.toDraft(tenant)
         );
 
         TenantRegistration activatedRegistration = registration.activate(savedTenant.state().id(), now);

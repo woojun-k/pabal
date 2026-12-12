@@ -40,9 +40,7 @@ public class LeaveRoomCommandHandler implements CommandHandler<LeaveRoomCommand,
         PersistedChatRoomMember updatedMember = chatRoomMemberRepository.update(
                 persistedMember.withMember(leftMember)
         );
-        long sequence = access.room().state().lastMessageSequence() != null
-                ? access.room().state().lastMessageSequence()
-                : 0L;
+        long sequence = access.room().state().lastMessageSequenceOrZero();
 
         MemberLeftEvent event = new MemberLeftEvent(
                 command.tenantId(),

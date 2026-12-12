@@ -17,4 +17,8 @@ public final class ChatRoomPersistenceMapper {
     public static PersistedChatRoom toPersisted(ChatRoomState state) {
         return new PersistedChatRoom(toDomain(state), state);
     }
+
+    public static PersistedChatRoom toDraft(ChatRoom chatRoom) {
+        return new PersistedChatRoom(chatRoom, toState(chatRoom, null));
+    }
 }

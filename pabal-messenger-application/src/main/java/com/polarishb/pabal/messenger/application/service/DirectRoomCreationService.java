@@ -3,14 +3,9 @@ package com.polarishb.pabal.messenger.application.service;
 import com.polarishb.pabal.messenger.application.command.input.GetOrCreateDirectRoomCommand;
 import com.polarishb.pabal.messenger.application.port.out.time.ClockPort;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.ChatRoomPersistenceMapper;
-import com.polarishb.pabal.messenger.contract.persistence.chatroom.ChatRoomState;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.PersistedChatRoom;
 import com.polarishb.pabal.messenger.contract.persistence.chatroommember.ChatRoomMemberPersistenceMapper;
-import com.polarishb.pabal.messenger.contract.persistence.chatroommember.ChatRoomMemberState;
-import com.polarishb.pabal.messenger.contract.persistence.chatroommember.PersistedChatRoomMember;
 import com.polarishb.pabal.messenger.contract.persistence.directchatmapping.DirectChatMappingPersistenceMapper;
-import com.polarishb.pabal.messenger.contract.persistence.directchatmapping.DirectChatMappingState;
-import com.polarishb.pabal.messenger.contract.persistence.directchatmapping.PersistedDirectChatMapping;
 import com.polarishb.pabal.messenger.domain.model.ChatRoom;
 import com.polarishb.pabal.messenger.domain.model.ChatRoomMember;
 import com.polarishb.pabal.messenger.domain.model.DirectChatMapping;
@@ -51,12 +46,10 @@ public class DirectRoomCreationService {
                 command.tenantId(),
                 now
         );
-        PersistedChatRoom savedRoom = chatRoomRepository.append(draft(chatRoom));
+        PersistedChatRoom savedRoom = chatRoomRepository.append(ChatRoomPersistenceMapper.toDraft(chatRoom));
 
         UUID chatRoomId = savedRoom.state().id();
-        long initialLastReadSequence = savedRoom.state().lastMessageSequence() != null
-                ? savedRoom.state().lastMessageSequence()
-                : 0L;
+        long initialLastReadSequence = savedRoom.state().lastMessageSequenceOrZero();
 
         ChatRoomMember member1 = ChatRoomMember.join(
                 command.tenantId(),
@@ -73,8 +66,8 @@ public class DirectRoomCreationService {
                 initialLastReadSequence
         );
 
-        chatRoomMemberRepository.append(draft(member1));
-        chatRoomMemberRepository.append(draft(member2));
+        chatRoomMemberRepository.append(ChatRoomMemberPersistenceMapper.toDraft(member1));
+        chatRoomMemberRepository.append(ChatRoomMemberPersistenceMapper.toDraft(member2));
 
         DirectChatMapping mapping = DirectChatMapping.create(
                 command.tenantId(),
@@ -84,24 +77,9 @@ public class DirectRoomCreationService {
                 now
         );
 
-        directChatMappingRepository.append(draft(mapping));
+        directChatMappingRepository.append(DirectChatMappingPersistenceMapper.toDraft(mapping));
         directChatMappingRepository.flush();
 
         return chatRoomId;
-    }
-
-    private PersistedChatRoom draft(ChatRoom room) {
-        ChatRoomState state = ChatRoomPersistenceMapper.toState(room, null);
-        return new PersistedChatRoom(room, state);
-    }
-
-    private PersistedChatRoomMember draft(ChatRoomMember member) {
-        ChatRoomMemberState state = ChatRoomMemberPersistenceMapper.toState(member, null);
-        return new PersistedChatRoomMember(member, state);
-    }
-
-    private PersistedDirectChatMapping draft(DirectChatMapping mapping) {
-        DirectChatMappingState state = DirectChatMappingPersistenceMapper.toState(mapping, null);
-        return new PersistedDirectChatMapping(mapping, state);
     }
 }

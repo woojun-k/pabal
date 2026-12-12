@@ -41,7 +41,7 @@ public class CreateWorkspaceCommandHandler implements CommandHandler<CreateWorks
         Instant now = clockPort.now();
         Workspace workspace = Workspace.create(command.tenantId(), command.name(), command.ownerId(), now);
         PersistedWorkspace savedWorkspace = workspaceRepository.append(
-                new PersistedWorkspace(workspace, WorkspacePersistenceMapper.toState(workspace, null))
+                WorkspacePersistenceMapper.toDraft(workspace)
         );
 
         WorkspaceMember owner = WorkspaceMember.joinOwner(
@@ -51,7 +51,7 @@ public class CreateWorkspaceCommandHandler implements CommandHandler<CreateWorks
                 now
         );
         PersistedWorkspaceMember savedOwner = workspaceMemberRepository.append(
-                new PersistedWorkspaceMember(owner, WorkspaceMemberPersistenceMapper.toState(owner, null))
+                WorkspaceMemberPersistenceMapper.toDraft(owner)
         );
 
         return new CreateWorkspaceResult(

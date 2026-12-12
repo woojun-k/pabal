@@ -55,7 +55,7 @@ public class CreateGroupRoomCommandHandler implements CommandHandler<CreateGroup
                 command.requesterId(),
                 participantIds,
                 now,
-                saved.state().lastMessageSequence() != null ? saved.state().lastMessageSequence() : 0L
+                saved.state().lastMessageSequenceOrZero()
         );
 
         return new CreateRoomResult(saved.state().id(), roomName);

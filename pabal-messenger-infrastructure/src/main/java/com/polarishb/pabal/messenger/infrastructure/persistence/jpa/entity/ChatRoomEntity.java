@@ -78,7 +78,7 @@ public class ChatRoomEntity extends DeletableEntity {
         entity.status = state.status();
         entity.scheduledDeletionAt = state.scheduledDeletionAt();
         entity.lastMessageId = state.lastMessageId();
-        entity.lastMessageSequence = state.lastMessageSequence() != null ? state.lastMessageSequence() : 0L;
+        entity.lastMessageSequence = state.lastMessageSequenceOrZero();
         entity.lastMessageAt = state.lastMessageAt();
         
         entity.setCreatedAt(state.createdAt());

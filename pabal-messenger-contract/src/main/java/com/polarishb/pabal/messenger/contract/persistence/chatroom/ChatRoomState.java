@@ -136,4 +136,8 @@ public record ChatRoomState(
                 deletedAt
         );
     }
+
+    public long lastMessageSequenceOrZero() {
+        return lastMessageSequence != null ? lastMessageSequence : 0L;
+    }
 }

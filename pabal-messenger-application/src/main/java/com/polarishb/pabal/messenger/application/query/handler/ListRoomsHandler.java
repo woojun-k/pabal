@@ -58,9 +58,7 @@ public class ListRoomsHandler implements QueryHandler<ListRoomsQuery, List<RoomD
         Map<UUID, Long> lastReadSequenceByRoomId = memberships.stream()
                 .collect(Collectors.toMap(
                         ChatRoomMemberState::chatRoomId,
-                        member -> member.lastReadSequence() != null
-                                ? member.lastReadSequence()
-                                : 0L,
+                        ChatRoomMemberState::lastReadSequenceOrZero,
                         Math::max
                 ));
 

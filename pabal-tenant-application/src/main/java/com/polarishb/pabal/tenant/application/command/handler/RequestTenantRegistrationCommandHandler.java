@@ -56,10 +56,7 @@ public class RequestTenantRegistrationCommandHandler implements CommandHandler<R
                 now.plus(Duration.ofMillis(verificationWindowMs))
         );
         PersistedTenantRegistration saved = tenantRegistrationRepository.append(
-                new PersistedTenantRegistration(
-                        registration,
-                        TenantRegistrationPersistenceMapper.toState(registration, null)
-                )
+                TenantRegistrationPersistenceMapper.toDraft(registration)
         );
 
         return toResult(saved.registration());
