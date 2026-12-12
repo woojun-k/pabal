@@ -6,8 +6,8 @@ import com.polarishb.pabal.tenant.application.command.output.VerifyTenantDomainR
 import com.polarishb.pabal.tenant.application.port.out.dns.DnsTxtLookupPort;
 import com.polarishb.pabal.tenant.application.port.out.persistence.TenantRegistrationRepository;
 import com.polarishb.pabal.tenant.application.port.out.time.ClockPort;
+import com.polarishb.pabal.tenant.application.service.TenantDomainOwnership;
 import com.polarishb.pabal.tenant.contract.persistence.PersistedTenantRegistration;
-import com.polarishb.pabal.tenant.domain.exception.TenantDomainVerificationFailedException;
 import com.polarishb.pabal.tenant.domain.exception.TenantRegistrationNotFoundException;
 import com.polarishb.pabal.tenant.domain.model.TenantRegistration;
 import org.springframework.beans.factory.annotation.Value;
@@ -16,7 +16,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Set;
 
 @Component
 public class VerifyTenantDomainCommandHandler implements CommandHandler<VerifyTenantDomainCommand, VerifyTenantDomainResult> {
@@ -48,13 +47,7 @@ public class VerifyTenantDomainCommandHandler implements CommandHandler<VerifyTe
         Instant now = clockPort.now();
         registration.validateVerificationAllowed(now);
 
-        Set<String> txtRecords = dnsTxtLookupPort.lookupTxtRecords(registration.verificationDnsName());
-        if (txtRecords.stream().noneMatch(registration::matchesTxtValue)) {
-            throw new TenantDomainVerificationFailedException(
-                    registration.getDomainName(),
-                    registration.verificationDnsName()
-            );
-        }
+        TenantDomainOwnership.requireVerificationRecord(registration, dnsTxtLookupPort);
 
         TenantRegistration verifiedRegistration = registration.markVerified(now, now.plus(Duration.ofMillis(activationWindowMs)));
         TenantRegistration savedRegistration = tenantRegistrationRepository.update(

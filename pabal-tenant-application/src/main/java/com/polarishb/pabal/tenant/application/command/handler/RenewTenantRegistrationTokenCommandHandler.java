@@ -64,16 +64,6 @@ public class RenewTenantRegistrationTokenCommandHandler implements CommandHandle
                 persistedRegistration.withRegistration(renewedRegistration)
         ).registration();
 
-        return new TenantRegistrationResult(
-                saved.getId(),
-                saved.getTenantName().value(),
-                saved.getDomainName().value(),
-                saved.getStatus().name(),
-                saved.verificationDnsName(),
-                saved.verificationTxtValue(),
-                saved.getVerificationExpiresAt(),
-                saved.getActivationExpiresAt(),
-                saved.getCreatedAt()
-        );
+        return TenantRegistrationResult.from(saved);
     }
 }

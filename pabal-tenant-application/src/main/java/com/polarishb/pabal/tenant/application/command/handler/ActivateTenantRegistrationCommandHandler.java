@@ -9,34 +9,15 @@ import com.polarishb.pabal.tenant.application.port.out.time.ClockPort;
 import com.polarishb.pabal.tenant.contract.persistence.PersistedTenant;
 import com.polarishb.pabal.tenant.contract.persistence.PersistedTenantRegistration;
 import com.polarishb.pabal.tenant.contract.persistence.TenantPersistenceMapper;
-import com.polarishb.pabal.tenant.domain.exception.TenantRegistrationExpiredException;
 import com.polarishb.pabal.tenant.domain.exception.TenantRegistrationNotFoundException;
-import com.polarishb.pabal.tenant.domain.exception.TenantRegistrationNotPendingException;
 import com.polarishb.pabal.tenant.domain.model.Tenant;
 import com.polarishb.pabal.tenant.domain.model.TenantRegistration;
-import com.polarishb.pabal.tenant.domain.model.type.TenantRegistrationStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.UUID;
 
-/**
- * Activation phase of the two-phase verify/activate split. Locks the
- * registration via {@code findByIdForUpdate}, transitions DOMAIN_VERIFIED (window open)
- * -> ACTIVATED via {@link TenantRegistration#activate(UUID, Instant)}, creates exactly
- * one {@code Tenant}, and links its id to the registration.
- *
- * <p>No {@code Tenant} row may be persisted for a failed activation. Because
- * {@code activate} needs a {@code tenantId} argument before it can validate the
- * transition, the handler mirrors {@code activate}'s own status/window preconditions
- * read-only (via existing {@code getStatus()}/{@code getActivationExpiresAt()} accessors -
- * the same read-then-decide pattern {@code RenewTenantRegistrationTokenCommandHandler}
- * already uses) to fail fast before touching {@link TenantRepository}. The actual state
- * transition is still performed exclusively by {@code activate}, which re-validates the
- * same invariants, so no transition ever bypasses the domain method.
- */
 @Component
 @RequiredArgsConstructor
 public class ActivateTenantRegistrationCommandHandler
@@ -54,12 +35,8 @@ public class ActivateTenantRegistrationCommandHandler
         TenantRegistration registration = persistedRegistration.registration();
 
         Instant now = clockPort.now();
-        if (registration.getStatus() != TenantRegistrationStatus.DOMAIN_VERIFIED) {
-            throw new TenantRegistrationNotPendingException(registration.getId(), registration.getStatus());
-        }
-        if (!now.isBefore(registration.getActivationExpiresAt())) {
-            throw new TenantRegistrationExpiredException(registration.getId(), registration.getActivationExpiresAt());
-        }
+        // activate()는 tenantId가 있어야 호출할 수 있다. 실패할 활성화가 Tenant row를 만들지 않도록 먼저 검증한다.
+        registration.validateActivationAllowed(now);
 
         Tenant tenant = Tenant.create(registration.getTenantName().value(), now);
         PersistedTenant savedTenant = tenantRepository.append(

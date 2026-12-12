@@ -59,20 +59,6 @@ public class RequestTenantRegistrationCommandHandler implements CommandHandler<R
                 TenantRegistrationPersistenceMapper.toDraft(registration)
         );
 
-        return toResult(saved.registration());
-    }
-
-    private TenantRegistrationResult toResult(TenantRegistration registration) {
-        return new TenantRegistrationResult(
-                registration.getId(),
-                registration.getTenantName().value(),
-                registration.getDomainName().value(),
-                registration.getStatus().name(),
-                registration.verificationDnsName(),
-                registration.verificationTxtValue(),
-                registration.getVerificationExpiresAt(),
-                registration.getActivationExpiresAt(),
-                registration.getCreatedAt()
-        );
+        return TenantRegistrationResult.from(saved.registration());
     }
 }

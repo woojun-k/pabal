@@ -126,15 +126,14 @@ public class TenantRegistration {
         ensurePending(now);
     }
 
-    /**
-     * Read-only guard for the explicit single-registration reverification flow: lets
-     * {@code ReverifyTenantRegistrationCommandHandler} reject a wrong-status registration
-     * before performing any DNS lookup, without mutating state (the actual transition is
-     * still driven exclusively by {@link #reverify(Instant, Instant)}).
-     */
     public void validateReverificationAllowed() {
-        if (status != TenantRegistrationStatus.REVERIFICATION_REQUIRED) {
-            throw new TenantRegistrationNotPendingException(id, status);
+        requireStatus(TenantRegistrationStatus.REVERIFICATION_REQUIRED);
+    }
+
+    public void validateActivationAllowed(Instant now) {
+        requireStatus(TenantRegistrationStatus.DOMAIN_VERIFIED);
+        if (!now.isBefore(activationExpiresAt)) {
+            throw new TenantRegistrationExpiredException(id, activationExpiresAt);
         }
     }
 
@@ -188,12 +187,8 @@ public class TenantRegistration {
 
     public TenantRegistration requireReverification(Instant now) {
         Objects.requireNonNull(now, "now must not be null");
-        if (status != TenantRegistrationStatus.DOMAIN_VERIFIED) {
-            throw new TenantRegistrationNotPendingException(id, status);
-        }
-        // Calling this before the activation window lapses is a caller/scheduler bug
-        // (e.g. sweeping too early), not a domain error tied to a TenantErrorCode -
-        // hence a plain IllegalStateException rather than a TenantException subtype.
+        requireStatus(TenantRegistrationStatus.DOMAIN_VERIFIED);
+        // 기한 전에 호출하는 것은 사용자 오류가 아니라 스케줄러 버그이므로 TenantException으로 노출하지 않는다.
         if (now.isBefore(activationExpiresAt)) {
             throw new IllegalStateException("activation window is still open; reverification is not required");
         }
@@ -217,9 +212,7 @@ public class TenantRegistration {
     public TenantRegistration reverify(Instant reverifiedAt, Instant activationExpiresAt) {
         Objects.requireNonNull(reverifiedAt, "reverifiedAt must not be null");
         Objects.requireNonNull(activationExpiresAt, "activationExpiresAt must not be null");
-        if (status != TenantRegistrationStatus.REVERIFICATION_REQUIRED) {
-            throw new TenantRegistrationNotPendingException(id, status);
-        }
+        requireStatus(TenantRegistrationStatus.REVERIFICATION_REQUIRED);
         if (!activationExpiresAt.isAfter(reverifiedAt)) {
             throw new IllegalArgumentException("activationExpiresAt must be after reverifiedAt");
         }
@@ -241,14 +234,9 @@ public class TenantRegistration {
     }
 
     public TenantRegistration activate(UUID tenantId, Instant activatedAt) {
-        if (status != TenantRegistrationStatus.DOMAIN_VERIFIED) {
-            throw new TenantRegistrationNotPendingException(id, status);
-        }
         UUID activatedTenantId = Objects.requireNonNull(tenantId, "tenantId must not be null");
         Instant transitionAt = Objects.requireNonNull(activatedAt, "activatedAt must not be null");
-        if (!transitionAt.isBefore(activationExpiresAt)) {
-            throw new TenantRegistrationExpiredException(id, activationExpiresAt);
-        }
+        validateActivationAllowed(transitionAt);
 
         return new TenantRegistration(
                 id,
@@ -296,11 +284,15 @@ public class TenantRegistration {
                 || status == TenantRegistrationStatus.ACTIVATED;
     }
 
-    private void ensurePending(Instant now) {
-        Objects.requireNonNull(now, "now must not be null");
-        if (status != TenantRegistrationStatus.PENDING_VERIFICATION) {
+    private void requireStatus(TenantRegistrationStatus required) {
+        if (status != required) {
             throw new TenantRegistrationNotPendingException(id, status);
         }
+    }
+
+    private void ensurePending(Instant now) {
+        Objects.requireNonNull(now, "now must not be null");
+        requireStatus(TenantRegistrationStatus.PENDING_VERIFICATION);
         if (!now.isBefore(verificationExpiresAt)) {
             throw new TenantRegistrationExpiredException(id, verificationExpiresAt);
         }

@@ -12,8 +12,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
-
 @Slf4j
 @Component
 public class TenantRegistrationExpirationScheduler {
@@ -38,14 +36,6 @@ public class TenantRegistrationExpirationScheduler {
         this.reverificationGraceMs = reverificationGraceMs;
     }
 
-    /**
-     * Expires lapsed PENDING_VERIFICATION registrations, then bulk-expires
-     * REVERIFICATION_REQUIRED rows whose
-     * {@code activationExpiresAt + reverification-grace-ms <= now} via
-     * {@link TenantRegistrationRepository#expireLapsedReverificationRegistrations(Instant, long)}.
-     * DOMAIN_VERIFIED rows are untouched here - they must lapse to REVERIFICATION_REQUIRED
-     * through {@link #reverifyLapsedRegistrations()} first.
-     */
     @Scheduled(fixedDelayString = "${pabal.tenant.registration.expiration-sweep-delay-ms:600000}")
     @Transactional
     public void expirePendingRegistrations() {
