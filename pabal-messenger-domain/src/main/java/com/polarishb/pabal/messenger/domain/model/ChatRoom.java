@@ -28,8 +28,6 @@ import java.util.UUID;
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 public class ChatRoom {
 
-    private static final int DEFAULT_RETENTION_DAYS = 30;
-
     @EqualsAndHashCode.Include
     private final UUID id;
     private final RoomType type;
@@ -208,10 +206,6 @@ public class ChatRoom {
         if (this.status != RoomStatus.ACTIVE) {
             throw new RoomOperationNotAllowedException(this.id, this.status, operation);
         }
-    }
-
-    public ChatRoom scheduleForDeletion(Instant now) {
-        return scheduleForDeletion(now, DEFAULT_RETENTION_DAYS);
     }
 
     public ChatRoom scheduleForDeletion(Instant now, int retentionDays) {

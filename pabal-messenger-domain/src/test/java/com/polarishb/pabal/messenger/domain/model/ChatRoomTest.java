@@ -159,7 +159,7 @@ class ChatRoomTest {
                 "team room",
                 createdAt
         );
-        ChatRoom deleted = room.scheduleForDeletion(scheduledAt).deleteImmediately(deletedAt);
+        ChatRoom deleted = room.scheduleForDeletion(scheduledAt, 30).deleteImmediately(deletedAt);
 
         assertThat(deleted.getStatus()).isEqualTo(RoomStatus.DELETED);
         assertThat(deleted.getScheduledDeletionAt()).isNull();
@@ -180,7 +180,7 @@ class ChatRoomTest {
                 createdAt
         );
 
-        ChatRoom pending = room.scheduleForDeletion(createdAt.plusSeconds(60));
+        ChatRoom pending = room.scheduleForDeletion(createdAt.plusSeconds(60), 30);
 
         assertThat(pending.canSend()).isFalse();
         assertThat(pending.canRead()).isFalse();
@@ -207,10 +207,10 @@ class ChatRoomTest {
         );
 
         ChatRoom deleted = room
-                .scheduleForDeletion(createdAt.plusSeconds(60))
+                .scheduleForDeletion(createdAt.plusSeconds(60), 30)
                 .deleteImmediately(createdAt.plusSeconds(120));
 
-        assertThatThrownBy(() -> deleted.scheduleForDeletion(createdAt.plusSeconds(180)))
+        assertThatThrownBy(() -> deleted.scheduleForDeletion(createdAt.plusSeconds(180), 30))
                 .isInstanceOf(InvalidRoomStatusTransitionException.class);
 
         assertThat(deleted.getStatus()).isEqualTo(RoomStatus.DELETED);
@@ -230,9 +230,9 @@ class ChatRoomTest {
                 createdAt
         );
 
-        ChatRoom pending = room.scheduleForDeletion(createdAt.plusSeconds(60));
+        ChatRoom pending = room.scheduleForDeletion(createdAt.plusSeconds(60), 30);
 
-        assertThatThrownBy(() -> pending.scheduleForDeletion(createdAt.plusSeconds(120)))
+        assertThatThrownBy(() -> pending.scheduleForDeletion(createdAt.plusSeconds(120), 30))
                 .isInstanceOf(InvalidRoomStatusTransitionException.class);
 
         assertThat(pending.getStatus()).isEqualTo(RoomStatus.PENDING_DELETION);

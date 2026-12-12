@@ -19,6 +19,9 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.util.List;
+
 @Repository
 @RequiredArgsConstructor
 public class ChatRoomWriteRepositoryImpl implements ChatRoomWriteRepository {
@@ -62,6 +65,15 @@ public class ChatRoomWriteRepositoryImpl implements ChatRoomWriteRepository {
         jpaRepository.flush();
 
         return ChatRoomPersistenceMapper.toPersisted(entity.toState());
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<PersistedChatRoom> lockDueForDeletion(Instant now, int limit) {
+        return jpaRepository.lockDueForDeletion(now, limit).stream()
+                .map(ChatRoomEntity::toState)
+                .map(ChatRoomPersistenceMapper::toPersisted)
+                .toList();
     }
 
     private RuntimeException translateAppendViolation(ChatRoomState state, DataIntegrityViolationException cause) {

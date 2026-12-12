@@ -1,9 +1,11 @@
 package com.polarishb.pabal.messenger.integration;
 
+import com.polarishb.pabal.messenger.application.command.handler.DeleteDueRoomsCommandHandler;
 import com.polarishb.pabal.messenger.application.command.handler.JoinRoomCommandHandler;
 import com.polarishb.pabal.messenger.application.command.handler.LeaveRoomCommandHandler;
 import com.polarishb.pabal.messenger.application.command.handler.ScheduleRoomDeletionCommandHandler;
 import com.polarishb.pabal.messenger.application.command.handler.SendMessageCommandHandler;
+import com.polarishb.pabal.messenger.application.command.input.DeleteDueRoomsCommand;
 import com.polarishb.pabal.messenger.application.command.input.JoinRoomCommand;
 import com.polarishb.pabal.messenger.application.command.input.LeaveRoomCommand;
 import com.polarishb.pabal.messenger.application.command.input.ScheduleRoomDeletionCommand;
@@ -30,6 +32,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
@@ -61,6 +64,8 @@ class MessengerConsistencyIntegrationTest {
     @Autowired
     private ListRoomsHandler listRooms;
 
+    @Autowired
+    private DeleteDueRoomsCommandHandler deleteDueRooms;
     @Autowired
     private ScheduleRoomDeletionCommandHandler scheduleRoomDeletion;
     @Autowired
@@ -100,7 +105,7 @@ class MessengerConsistencyIntegrationTest {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             PersistedChatRoom stale = rooms.findByTenantIdAndId(tenantId, channelId).orElseThrow();
             CompletableFuture.runAsync(() -> send(memberId)).join();
-            rooms.update(stale.withChatRoom(stale.chatRoom().scheduleForDeletion(Instant.now())));
+            rooms.update(stale.withChatRoom(stale.chatRoom().scheduleForDeletion(Instant.now(), 30)));
         });
 
         PersistedChatRoom room = rooms.findByTenantIdAndId(tenantId, channelId).orElseThrow();
@@ -125,7 +130,7 @@ class MessengerConsistencyIntegrationTest {
     void message_write_is_rejected_when_room_was_scheduled_for_deletion_after_access_check() {
         PersistedChatRoom checkedRoom = rooms.findByTenantIdAndId(tenantId, channelId).orElseThrow();
         new TransactionTemplate(transactionManager).executeWithoutResult(status ->
-                rooms.update(checkedRoom.withChatRoom(checkedRoom.chatRoom().scheduleForDeletion(Instant.now()))));
+                rooms.update(checkedRoom.withChatRoom(checkedRoom.chatRoom().scheduleForDeletion(Instant.now(), 30))));
 
         assertThatThrownBy(() -> messageSendSupport.send(checkedRoom, newMessage(memberId)))
                 .isInstanceOf(RoomOperationNotAllowedException.class);
@@ -149,6 +154,31 @@ class MessengerConsistencyIntegrationTest {
 
         assertThatThrownBy(() -> write.get(10, TimeUnit.SECONDS)).hasCauseInstanceOf(MemberNotActiveException.class);
         assertThat(messageCount()).isZero();
+    }
+
+    @Test
+    void channel_is_deleted_only_after_its_scheduled_deletion_time() {
+        scheduleDeletionAt(Instant.now().plusSeconds(3600));
+        deleteDueRooms.handle(new DeleteDueRoomsCommand(100));
+        assertThat(channelStatus()).isEqualTo("PENDING_DELETION");
+
+        scheduleDeletionAt(Instant.now().minusSeconds(1));
+        deleteDueRooms.handle(new DeleteDueRoomsCommand(100));
+        assertThat(channelStatus()).isEqualTo("DELETED");
+    }
+
+    @Test
+    void due_channel_locked_by_another_transaction_is_skipped() {
+        scheduleDeletionAt(Instant.now().minusSeconds(1));
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbc.queryForObject("select id from chat_room where id = ? for update", UUID.class, channelId);
+            CompletableFuture.runAsync(() -> deleteDueRooms.handle(new DeleteDueRoomsCommand(100)))
+                    .orTimeout(10, TimeUnit.SECONDS)
+                    .join();
+        });
+
+        assertThat(channelStatus()).isEqualTo("PENDING_DELETION");
     }
 
     @Test
@@ -224,6 +254,14 @@ class MessengerConsistencyIntegrationTest {
 
     private long lastMessageSequence() {
         return jdbc.queryForObject("select last_message_sequence from chat_room where id = ?", Long.class, channelId);
+    }
+
+    private void scheduleDeletionAt(Instant scheduledAt) {
+        jdbc.update(
+                "update chat_room set status = 'PENDING_DELETION', scheduled_deletion_at = ? where id = ?",
+                Timestamp.from(scheduledAt),
+                channelId
+        );
     }
 
     private String channelStatus() {

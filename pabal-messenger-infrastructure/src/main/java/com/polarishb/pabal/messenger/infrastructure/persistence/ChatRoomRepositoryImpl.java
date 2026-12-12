@@ -9,6 +9,8 @@ import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomWr
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -27,6 +29,11 @@ public class ChatRoomRepositoryImpl implements ChatRoomRepository {
     @Override
     public PersistedChatRoom update(PersistedChatRoom chatRoom) {
         return writeRepository.update(chatRoom);
+    }
+
+    @Override
+    public List<PersistedChatRoom> lockDueForDeletion(Instant now, int limit) {
+        return writeRepository.lockDueForDeletion(now, limit);
     }
 
     @Override
