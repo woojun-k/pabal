@@ -458,7 +458,9 @@ Room topic 구독은 `RoomSubscriptionAuthorizationManager`가 다음 조건을 
 - STOMP principal 인증 여부
 - destination tenant와 JWT tenant 일치 여부
 - room 존재 여부와 `canSubscribe()` 상태
-- active membership 여부
+- active membership과 참여 자격(active tenant user, channel이면 active workspace member) 여부
+
+구독 이후 탈퇴하거나 비활성화된 사용자에게는 `RoomDeliveryInterceptor`가 room event 전달을 중단합니다.
 
 발행되는 room event type:
 

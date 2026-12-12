@@ -1,13 +1,20 @@
 package com.polarishb.pabal.messenger.integration;
 
+import com.polarishb.pabal.messenger.application.command.handler.JoinRoomCommandHandler;
 import com.polarishb.pabal.messenger.application.command.handler.LeaveRoomCommandHandler;
 import com.polarishb.pabal.messenger.application.command.handler.SendMessageCommandHandler;
+import com.polarishb.pabal.messenger.application.command.input.JoinRoomCommand;
 import com.polarishb.pabal.messenger.application.command.input.LeaveRoomCommand;
 import com.polarishb.pabal.messenger.application.command.input.SendMessageCommand;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomRepository;
+import com.polarishb.pabal.messenger.application.query.handler.ListMessagesHandler;
+import com.polarishb.pabal.messenger.application.query.handler.ListRoomsHandler;
+import com.polarishb.pabal.messenger.application.query.input.ListMessagesQuery;
+import com.polarishb.pabal.messenger.application.query.input.ListRoomsQuery;
 import com.polarishb.pabal.messenger.application.service.MessageSendSupport;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.PersistedChatRoom;
 import com.polarishb.pabal.messenger.domain.exception.MemberNotActiveException;
+import com.polarishb.pabal.messenger.domain.exception.RoomJoinForbiddenException;
 import com.polarishb.pabal.messenger.domain.exception.RoomOperationNotAllowedException;
 import com.polarishb.pabal.messenger.domain.model.Message;
 import com.polarishb.pabal.support.PabalSpringBootIntegrationTest;
@@ -41,6 +48,12 @@ class MessengerConsistencyIntegrationTest {
     private SendMessageCommandHandler sendMessage;
     @Autowired
     private LeaveRoomCommandHandler leaveRoom;
+    @Autowired
+    private JoinRoomCommandHandler joinRoom;
+    @Autowired
+    private ListMessagesHandler listMessages;
+    @Autowired
+    private ListRoomsHandler listRooms;
 
     private final UUID tenantId = UUID.randomUUID();
     private final UUID workspaceId = UUID.randomUUID();
@@ -127,10 +140,53 @@ class MessengerConsistencyIntegrationTest {
         assertThat(messageCount()).isZero();
     }
 
+    @Test
+    void public_channel_join_requires_active_workspace_membership() {
+        UUID outsiderId = UUID.randomUUID();
+        insertTenantUser(outsiderId);
+
+        assertThatThrownBy(() -> joinRoom.handle(new JoinRoomCommand(tenantId, channelId, outsiderId)))
+                .isInstanceOf(RoomJoinForbiddenException.class);
+
+        insertWorkspaceMember(outsiderId);
+        joinRoom.handle(new JoinRoomCommand(tenantId, channelId, outsiderId));
+        assertThat(send(outsiderId)).isEqualTo(1L);
+    }
+
+    @Test
+    void channel_access_ends_with_workspace_membership_but_member_can_still_leave() {
+        jdbc.update("""
+                update workspace_member set status = 'LEFT', left_at = now()
+                 where tenant_id = ? and workspace_id = ? and user_id = ?
+                """, tenantId, workspaceId, memberId);
+
+        assertThatThrownBy(() -> send(memberId)).isInstanceOf(MemberNotActiveException.class);
+        assertThatThrownBy(() -> list(memberId)).isInstanceOf(MemberNotActiveException.class);
+        assertThat(listRooms.handle(new ListRoomsQuery(tenantId, memberId))).isEmpty();
+        assertThat(listRooms.handle(new ListRoomsQuery(tenantId, otherMemberId))).hasSize(1);
+
+        leaveRoom.handle(new LeaveRoomCommand(tenantId, channelId, memberId));
+    }
+
+    @Test
+    void disabled_tenant_user_cannot_read_rooms_or_messages() {
+        send(memberId);
+        jdbc.update("update tenant_user set status = 'DISABLED' where tenant_id = ? and id = ?", tenantId, memberId);
+
+        assertThatThrownBy(() -> list(memberId)).isInstanceOf(MemberNotActiveException.class);
+        assertThatThrownBy(() -> listRooms.handle(new ListRoomsQuery(tenantId, memberId)))
+                .isInstanceOf(MemberNotActiveException.class);
+        list(otherMemberId);
+    }
+
     private long send(UUID senderId) {
         return sendMessage.handle(
                 new SendMessageCommand(tenantId, senderId, channelId, UUID.randomUUID(), "content")
         ).sequence();
+    }
+
+    private void list(UUID userId) {
+        assertThat(listMessages.handle(new ListMessagesQuery(tenantId, channelId, userId, null, 10))).isNotNull();
     }
 
     private Message newMessage(UUID senderId) {

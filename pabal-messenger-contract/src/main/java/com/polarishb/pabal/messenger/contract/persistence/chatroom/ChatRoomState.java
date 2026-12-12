@@ -105,4 +105,8 @@ public record ChatRoomState(
     public long lastMessageSequenceOrZero() {
         return lastMessageSequence != null ? lastMessageSequence : 0L;
     }
+
+    public UUID workspaceIdOrNull() {
+        return channelSettings != null ? channelSettings.workspaceId() : null;
+    }
 }

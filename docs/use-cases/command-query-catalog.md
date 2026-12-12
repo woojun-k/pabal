@@ -130,7 +130,7 @@ Application/API: 진짜 two-phase 흐름이 도입되었다.
 
 - Send/typing: `ChatRoomAccessSupport.loadSendableActiveMember`
 - Read/query: `ChatRoomReadAccessSupport.loadReadableActiveMember`
-- Join: `ChatRoomAccessSupport.loadJoinableRoom` (`ACTIVE` public channel self-join only)
+- Join: `ChatRoomAccessSupport.loadJoinableRoom` (`ACTIVE` public channel self-join only, active workspace member only)
 - Leave: `ChatRoomAccessSupport.loadLeavableMember`
 - Edit/delete message: message sender 검증 전에 `chatRoomId` 포함 조회와 `ChatRoomAccessSupport.loadSendableActiveMember`를 다시 통과한다.
 - Channel create/delete: `ChatRoomAuthorizationService`가 `PermissionPort`에 fine-grained permission을 질의한다.

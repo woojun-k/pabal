@@ -19,6 +19,7 @@ dependencies {
     implementation(libs.spring.security.messaging)
     implementation(libs.spring.boot.starter.oauth2.resource.server)
     implementation(libs.micrometer.core)
+    implementation(libs.caffeine)
     implementation(libs.reactor.netty.core)
 
     runtimeOnly(libs.postgresql)

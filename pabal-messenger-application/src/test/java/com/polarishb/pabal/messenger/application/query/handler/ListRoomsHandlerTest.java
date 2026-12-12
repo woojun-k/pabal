@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.application.query.handler;
 
+import com.polarishb.pabal.messenger.application.port.out.identity.RoomParticipantDirectoryPort;
 import com.polarishb.pabal.messenger.application.query.input.ListRoomsQuery;
 import com.polarishb.pabal.messenger.application.query.output.RoomDto;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.ChatRoomState;
@@ -35,6 +36,9 @@ class ListRoomsHandlerTest {
     @Mock
     private MessageReadRepository messageReadRepository;
 
+    @Mock
+    private RoomParticipantDirectoryPort participantDirectoryPort;
+
     @InjectMocks
     private ListRoomsHandler listRoomsHandler;
 
@@ -52,6 +56,7 @@ class ListRoomsHandlerTest {
         ChatRoomState newerRoom = room(tenantId, newerRoomId, "newer", 11L, base.plusSeconds(30));
         ChatRoomState olderRoom = room(tenantId, olderRoomId, "older", 9L, base.minusSeconds(30));
 
+        when(participantDirectoryPort.existsActiveTenantMember(tenantId, userId)).thenReturn(true);
         when(chatRoomMemberReadRepository.findAllActiveByTenantIdAndUserId(tenantId, userId))
                 .thenReturn(List.of(olderMembership, newerMembership));
         when(chatRoomReadRepository.findAllByTenantIdAndIds(tenantId, List.of(olderRoomId, newerRoomId)))

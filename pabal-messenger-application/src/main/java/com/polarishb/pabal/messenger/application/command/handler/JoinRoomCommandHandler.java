@@ -31,7 +31,8 @@ public class JoinRoomCommandHandler implements CommandHandler<JoinRoomCommand, V
     public Void handle(JoinRoomCommand command) {
         PersistedChatRoom persistedChatRoom = chatRoomAccessSupport.loadJoinableRoom(
                 command.tenantId(),
-                command.chatRoomId()
+                command.chatRoomId(),
+                command.userId()
         );
         Instant now = clockPort.now();
 

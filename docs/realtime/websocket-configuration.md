@@ -95,6 +95,14 @@ Code:
 - `/app/chat.typing.start`
 - `/app/chat.typing.stop`
 
+### 구독 이후 접근 회수
+
+구독은 한 번만 인가된다. 이후 탈퇴하거나 비활성화된 사용자에게 방 event가 계속 전달되지 않도록 `RoomDeliveryInterceptor`가 room topic frame을 client로 보내기 직전에 자격을 다시 확인하고, 자격이 없으면 frame을 버린다.
+
+- 허용 결과는 `pabal.websocket.room-access.recheck-interval`(기본 `5s`) 동안 cache한다. 거부 결과는 cache하지 않으므로 다시 참여하면 바로 전달된다.
+- event를 처리한 instance의 탈퇴는 즉시 반영된다. 다른 instance에서 일어난 탈퇴, tenant user 비활성화, workspace 탈퇴는 이 주기 안에 반영된다.
+- 탈퇴한 사용자는 자신의 `MEMBER_LEFT` event를 room topic으로 받지 않는다. `/user/queue/chat.control`의 revocation payload로 확인한다.
+
 ## 포트 및 어댑터
 
 Layer: Application / Infrastructure

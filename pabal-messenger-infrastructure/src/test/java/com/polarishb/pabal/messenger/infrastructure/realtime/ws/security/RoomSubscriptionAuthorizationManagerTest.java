@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.infrastructure.realtime.ws.security;
 
+import com.polarishb.pabal.messenger.application.port.out.identity.RoomParticipantDirectoryPort;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMemberReadRepository;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomReadRepository;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.ChatRoomState;
@@ -32,6 +33,7 @@ class RoomSubscriptionAuthorizationManagerTest {
 
     private final ChatRoomReadRepository chatRoomReadRepository = mock(ChatRoomReadRepository.class);
     private final ChatRoomMemberReadRepository chatRoomMemberReadRepository = mock(ChatRoomMemberReadRepository.class);
+    private final RoomParticipantDirectoryPort participantDirectoryPort = mock(RoomParticipantDirectoryPort.class);
 
     private RoomSubscriptionAuthorizationManager manager;
 
@@ -39,7 +41,7 @@ class RoomSubscriptionAuthorizationManagerTest {
     void setUp() {
         manager = new RoomSubscriptionAuthorizationManager(
                 chatRoomReadRepository,
-                chatRoomMemberReadRepository
+                new RoomMemberAccess(chatRoomMemberReadRepository, participantDirectoryPort)
         );
     }
 
@@ -52,6 +54,7 @@ class RoomSubscriptionAuthorizationManagerTest {
                 .thenReturn(Optional.of(room(tenantId, chatRoomId, RoomStatus.ACTIVE)));
         when(chatRoomMemberReadRepository.findByTenantIdAndChatRoomIdAndUserId(tenantId, chatRoomId, userId))
                 .thenReturn(Optional.of(member(tenantId, chatRoomId, userId, true)));
+        when(participantDirectoryPort.isEligibleParticipant(tenantId, null, userId)).thenReturn(true);
 
         AuthorizationResult result = authorize(
                 authentication(tenantId, userId),
@@ -59,6 +62,25 @@ class RoomSubscriptionAuthorizationManagerTest {
         );
 
         assertThat(result.isGranted()).isTrue();
+    }
+
+    @Test
+    void authorize_denies_room_member_who_is_no_longer_an_eligible_participant() {
+        UUID tenantId = UUID.randomUUID();
+        UUID chatRoomId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        when(chatRoomReadRepository.findByTenantIdAndId(tenantId, chatRoomId))
+                .thenReturn(Optional.of(room(tenantId, chatRoomId, RoomStatus.ACTIVE)));
+        when(chatRoomMemberReadRepository.findByTenantIdAndChatRoomIdAndUserId(tenantId, chatRoomId, userId))
+                .thenReturn(Optional.of(member(tenantId, chatRoomId, userId, true)));
+        when(participantDirectoryPort.isEligibleParticipant(tenantId, null, userId)).thenReturn(false);
+
+        AuthorizationResult result = authorize(
+                authentication(tenantId, userId),
+                roomEventsTopic(tenantId, chatRoomId)
+        );
+
+        assertThat(result.isGranted()).isFalse();
     }
 
     @Test

@@ -57,13 +57,13 @@ class ChatRoomAccessSupportTest {
                 .thenReturn(Optional.of(room));
         when(chatRoomMemberRepository.findByTenantIdAndChatRoomIdAndUserId(tenantId, chatRoomId, userId))
                 .thenReturn(Optional.of(member));
-        when(participantDirectoryPort.existsActiveTenantMember(tenantId, userId)).thenReturn(true);
+        when(participantDirectoryPort.isEligibleParticipant(tenantId, null, userId)).thenReturn(true);
 
         ChatRoomAccess access = chatRoomAccessSupport.loadSendableActiveMember(tenantId, chatRoomId, userId);
 
         assertThat(access.room()).isEqualTo(room);
         assertThat(access.member()).isEqualTo(member);
-        verify(participantDirectoryPort).existsActiveTenantMember(tenantId, userId);
+        verify(participantDirectoryPort).isEligibleParticipant(tenantId, null, userId);
     }
 
     @Test
@@ -77,7 +77,7 @@ class ChatRoomAccessSupportTest {
                 .thenReturn(Optional.of(activeRoom(tenantId, chatRoomId, userId, now)));
         when(chatRoomMemberRepository.findByTenantIdAndChatRoomIdAndUserId(tenantId, chatRoomId, userId))
                 .thenReturn(Optional.of(activeMember(tenantId, chatRoomId, userId, now)));
-        when(participantDirectoryPort.existsActiveTenantMember(tenantId, userId)).thenReturn(false);
+        when(participantDirectoryPort.isEligibleParticipant(tenantId, null, userId)).thenReturn(false);
 
         assertThatThrownBy(() -> chatRoomAccessSupport.loadSendableActiveMember(tenantId, chatRoomId, userId))
                 .isInstanceOf(MemberNotActiveException.class);

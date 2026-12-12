@@ -19,7 +19,10 @@ import java.util.function.BooleanSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@PabalSpringBootIntegrationTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@PabalSpringBootIntegrationTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "pabal.websocket.room-access.recheck-interval=200ms"
+)
 @DirtiesContext
 class ChatWebSocketRabbitMqRelayIntegrationTest extends ChatWebSocketMvpIntegrationTest {
 

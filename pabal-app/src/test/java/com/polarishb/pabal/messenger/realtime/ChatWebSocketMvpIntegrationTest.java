@@ -40,13 +40,17 @@ import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@PabalSpringBootIntegrationTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@PabalSpringBootIntegrationTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "pabal.websocket.room-access.recheck-interval=200ms"
+)
 class ChatWebSocketMvpIntegrationTest {
 
     private static final String MESSAGE_SEND_DESTINATION = "/app/chat.message.send";
     private static final String MESSAGE_EDIT_DESTINATION = "/app/chat.message.edit";
     private static final String MESSAGE_DELETE_DESTINATION = "/app/chat.message.delete";
     private static final int NO_EVENT_TIMEOUT_SECONDS = 2;
+    static final long ACCESS_RECHECK_MILLIS = 200;
 
     @LocalServerPort
     private int port;
@@ -192,6 +196,51 @@ class ChatWebSocketMvpIntegrationTest {
     }
 
     @Test
+    void left_member_stops_receiving_room_events_on_existing_subscription() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID chatRoomId = UUID.randomUUID();
+        UUID remainingId = UUID.randomUUID();
+        UUID leavingId = UUID.randomUUID();
+        insertActiveRoomWithMembers(tenantId, chatRoomId, remainingId, leavingId);
+
+        assertEventsStopAfter(
+                tenantId,
+                chatRoomId,
+                remainingId,
+                leavingId,
+                () -> assertThat(authenticatedDelete(
+                        "/api/v1/chat-rooms/" + chatRoomId + "/members/me",
+                        tokenFor(leavingId, tenantId)
+                ).statusCode()).isEqualTo(204)
+        );
+    }
+
+    @Test
+    void disabled_user_stops_receiving_events_and_cannot_subscribe_again() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID chatRoomId = UUID.randomUUID();
+        UUID remainingId = UUID.randomUUID();
+        UUID disabledId = UUID.randomUUID();
+        insertActiveRoomWithMembers(tenantId, chatRoomId, remainingId, disabledId);
+
+        assertEventsStopAfter(tenantId, chatRoomId, remainingId, disabledId, () -> {
+            disableUser(tenantId, disabledId);
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(ACCESS_RECHECK_MILLIS * 2));
+        });
+
+        String roomEventsTopic = roomEventsTopic(tenantId, chatRoomId);
+        awaitNoSubscription(roomEventsTopic);
+        StompTestClient client = stompClient();
+        try {
+            connect(client.client(), tokenFor(disabledId, tenantId))
+                    .subscribe(roomEventsTopic, mapFrameHandler(new LinkedBlockingQueue<>()));
+            assertSubscriptionCountRemains(roomEventsTopic, 0);
+        } finally {
+            client.close();
+        }
+    }
+
+    @Test
     void edit_and_delete_events_carry_the_stored_message_version() throws Exception {
         UUID tenantId = UUID.randomUUID();
         UUID chatRoomId = UUID.randomUUID();
@@ -223,6 +272,50 @@ class ChatWebSocketMvpIntegrationTest {
         } finally {
             disconnect(session);
             client.close();
+        }
+    }
+
+    private void assertEventsStopAfter(
+            UUID tenantId,
+            UUID chatRoomId,
+            UUID remainingId,
+            UUID revokedId,
+            ThrowingRunnable revocation
+    ) throws Exception {
+        StompTestClient remainingClient = stompClient();
+        StompTestClient revokedClient = stompClient();
+        StompSession remainingSession = null;
+        StompSession revokedSession = null;
+
+        try {
+            remainingSession = connect(remainingClient.client(), tokenFor(remainingId, tenantId));
+            revokedSession = connect(revokedClient.client(), tokenFor(revokedId, tenantId));
+            BlockingQueue<Map<String, Object>> remainingEvents = new LinkedBlockingQueue<>();
+            BlockingQueue<Map<String, Object>> revokedEvents = new LinkedBlockingQueue<>();
+            String roomEventsTopic = roomEventsTopic(tenantId, chatRoomId);
+            remainingSession.subscribe(roomEventsTopic, mapFrameHandler(remainingEvents));
+            revokedSession.subscribe(roomEventsTopic, mapFrameHandler(revokedEvents));
+            awaitSubscriptionCount(roomEventsTopic, 2);
+            sendMessage(remainingSession, tenantId, chatRoomId, UUID.randomUUID(), "before revocation");
+            awaitRoomEvent(revokedEvents, "MESSAGE_SENT", tenantId, chatRoomId);
+
+            revocation.run();
+            remainingEvents.clear();
+            revokedEvents.clear();
+            sendMessage(remainingSession, tenantId, chatRoomId, UUID.randomUUID(), "after revocation");
+
+            Map<String, Object> delivered;
+            do {
+                delivered = remainingEvents.poll(10, TimeUnit.SECONDS);
+                assertThat(delivered).as("event for remaining member").isNotNull();
+            } while (!"MESSAGE_SENT".equals(delivered.get("type")));
+            assertThat(payload(delivered)).containsEntry("content", "after revocation");
+            assertNoRoomEvent(revokedEvents);
+        } finally {
+            disconnect(revokedSession);
+            disconnect(remainingSession);
+            revokedClient.close();
+            remainingClient.close();
         }
     }
 
@@ -597,6 +690,14 @@ class ChatWebSocketMvpIntegrationTest {
                 .isGreaterThanOrEqualTo(expectedCount);
     }
 
+    private void awaitNoSubscription(String destination) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (subscriptionCount(destination) > 0) {
+            assertThat(System.nanoTime()).as("sessions of %s closed", destination).isLessThan(deadline);
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(25));
+        }
+    }
+
     private long subscriptionCount(String destination) {
         return simpUserRegistry.findSubscriptions(subscription -> destination.equals(subscription.getDestination()))
                 .size();
@@ -801,6 +902,16 @@ class ChatWebSocketMvpIntegrationTest {
         return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
     }
 
+    private void disableUser(UUID tenantId, UUID userId) throws Exception {
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "UPDATE tenant_user SET status = 'DISABLED' WHERE tenant_id = ? AND id = ?")) {
+            statement.setObject(1, tenantId);
+            statement.setObject(2, userId);
+            assertThat(statement.executeUpdate()).isEqualTo(1);
+        }
+    }
+
     private long storedMessageVersion(UUID messageId) throws Exception {
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement("SELECT version FROM message WHERE id = ?")) {
@@ -814,6 +925,11 @@ class ChatWebSocketMvpIntegrationTest {
 
     private long aggregateVersion(Map<String, Object> event) {
         return ((Number) event.get("aggregateVersion")).longValue();
+    }
+
+    @FunctionalInterface
+    private interface ThrowingRunnable {
+        void run() throws Exception;
     }
 
     private HttpResponse<String> authenticatedPost(String path, String body, String accessToken) throws Exception {

@@ -5,6 +5,7 @@ import com.polarishb.pabal.messenger.contract.realtime.RoomSubscriptionRevokedRe
 import com.polarishb.pabal.messenger.contract.realtime.RoomEventEnvelope;
 import com.polarishb.pabal.messenger.contract.realtime.TypingEventPayload;
 import com.polarishb.pabal.messenger.infrastructure.realtime.ws.security.RealtimePrincipal;
+import com.polarishb.pabal.messenger.infrastructure.realtime.ws.security.RoomDeliveryAccess;
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
@@ -16,6 +17,7 @@ import java.util.UUID;
 public class StompChatRealtimeAdapter implements ChatRealtimePort {
 
     private final SimpMessagingTemplate messagingTemplate;
+    private final RoomDeliveryAccess roomDeliveryAccess;
 
     @Override
     public void publishRoomEvent(RoomEventEnvelope event) {
@@ -36,6 +38,7 @@ public class StompChatRealtimeAdapter implements ChatRealtimePort {
             UUID userId,
             RoomSubscriptionRevokedRealtimePayload payload
     ) {
+        roomDeliveryAccess.revoke(new RoomTopic(tenantId, payload.chatRoomId()), userId);
         messagingTemplate.convertAndSendToUser(
                 RealtimePrincipal.destinationUserName(tenantId, userId),
                 ChatRealtimeDestinations.userControlDestination(),

@@ -23,6 +23,12 @@ public class MemberLeftEventListener {
                 event.chatRoomId(),
                 event.leftAt()
         );
+        chatRealtimePort.publishSubscriptionRevocation(
+                event.tenantId(),
+                event.userId(),
+                revocationPayload
+        );
+
         MemberLeftRealtimePayload payload = new MemberLeftRealtimePayload(
                 event.userId(),
                 event.chatRoomId(),
@@ -40,12 +46,6 @@ public class MemberLeftEventListener {
                         event.leftAt(),
                         payload
                 )
-        );
-
-        chatRealtimePort.publishSubscriptionRevocation(
-                event.tenantId(),
-                event.userId(),
-                revocationPayload
         );
     }
 }

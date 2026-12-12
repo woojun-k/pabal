@@ -45,8 +45,8 @@ Layer: Application
 | 목적 | 코드 | 검증 |
 | --- | --- | --- |
 | send/typing | `ChatRoomAccessSupport.loadSendableActiveMember` | room send 가능, active member |
-| read/query | `ChatRoomReadAccessSupport.loadReadableActiveMember` | room read 가능, active member |
-| join | `ChatRoomAccessSupport.loadJoinableRoom`, `RoomMembershipPolicy` | `ACTIVE` public channel self-join만 허용 |
+| read/query | `ChatRoomReadAccessSupport.loadReadableActiveMember` | room read 가능, active member, 참여 자격 |
+| join | `ChatRoomAccessSupport.loadJoinableRoom`, `RoomMembershipPolicy` | `ACTIVE` public channel self-join만 허용, 해당 workspace의 active member만 가능 |
 | leave | `ChatRoomAccessSupport.loadLeavableMember` | active member |
 | edit/delete message | `EditMessageCommandHandler`, `DeleteMessageCommandHandler` | `chatRoomId` 포함 message 조회, active member와 sendable room 재검증, requester sender 확인 |
 | channel create | `ChatRoomAuthorizationService` | `messenger:channel:create` permission |
@@ -140,7 +140,9 @@ Code: `RoomSubscriptionAuthorizationManager`
 3. destination pattern 파싱
 4. destination tenant와 principal tenant 비교
 5. room 존재와 `canSubscribe()` 확인
-6. active membership 확인
+6. active membership과 참여 자격(active tenant user, channel이면 active workspace member) 확인
+
+구독 이후의 접근 회수는 [Websocket 설정](../realtime/websocket-configuration.md)의 `RoomDeliveryInterceptor`가 담당한다.
 
 CONNECT 단계에서는 `StompConnectAuthenticationInterceptor`가 JWT 인증 결과를 `StompAuthenticationToken`으로 감싸 `accessor.setUser(...)`에 넣는다. 이 wrapper는 principal은 `PabalPrincipal`로 유지하고, `/user` destination routing에 필요한 user name만 `RealtimePrincipal.destinationUserName(tenantId, userId)` 규칙으로 제공한다.
 

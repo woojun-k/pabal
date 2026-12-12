@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.application.service;
 
+import com.polarishb.pabal.messenger.application.port.out.identity.RoomParticipantDirectoryPort;
 import com.polarishb.pabal.messenger.application.service.context.ChatRoomReadAccess;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.ChatRoomState;
 import com.polarishb.pabal.messenger.contract.persistence.chatroommember.ChatRoomMemberState;
@@ -23,6 +24,7 @@ public class ChatRoomReadAccessSupport {
 
     private final ChatRoomReadRepository chatRoomReadRepository;
     private final ChatRoomMemberReadRepository chatRoomMemberReadRepository;
+    private final RoomParticipantDirectoryPort participantDirectoryPort;
 
     @Transactional(readOnly = true)
     public ChatRoomReadAccess loadReadableActiveMember(
@@ -44,6 +46,9 @@ public class ChatRoomReadAccessSupport {
         ).orElseThrow(() -> new MemberNotInRoomException(userId));
 
         if (member.leftAt() != null) {
+            throw new MemberNotActiveException(userId);
+        }
+        if (!participantDirectoryPort.isEligibleParticipant(tenantId, room.workspaceIdOrNull(), userId)) {
             throw new MemberNotActiveException(userId);
         }
 

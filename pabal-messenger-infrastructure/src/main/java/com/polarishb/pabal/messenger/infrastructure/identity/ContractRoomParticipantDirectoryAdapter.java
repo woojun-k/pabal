@@ -25,6 +25,12 @@ public class ContractRoomParticipantDirectoryAdapter implements RoomParticipantD
     }
 
     @Override
+    public boolean isEligibleParticipant(UUID tenantId, UUID workspaceId, UUID userId) {
+        return existsActiveTenantMember(tenantId, userId)
+                && (workspaceId == null || workspaceContract.existsActiveMember(tenantId, workspaceId, userId));
+    }
+
+    @Override
     public Set<UUID> findTenantMemberIds(UUID tenantId, Set<UUID> userIds) {
         Set<UUID> requestedUserIds = normalize(userIds);
         if (requestedUserIds.isEmpty()) {

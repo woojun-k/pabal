@@ -80,6 +80,8 @@ class JoinRoomCommandHandlerTest {
 
         when(chatRoomRepository.findByTenantIdAndId(tenantId, chatRoomId))
                 .thenReturn(Optional.of(room));
+        when(participantDirectoryPort.isEligibleParticipant(tenantId, room.state().workspaceIdOrNull(), userId))
+                .thenReturn(true);
         when(clockPort.now()).thenReturn(now);
         when(chatRoomMemberRepository.findByTenantIdAndChatRoomIdAndUserId(tenantId, chatRoomId, userId))
                 .thenReturn(Optional.empty());

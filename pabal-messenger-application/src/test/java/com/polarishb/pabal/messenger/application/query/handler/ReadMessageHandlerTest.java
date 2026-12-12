@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.application.query.handler;
 
+import com.polarishb.pabal.messenger.application.port.out.identity.RoomParticipantDirectoryPort;
 import com.polarishb.pabal.messenger.application.query.input.ReadMessageQuery;
 import com.polarishb.pabal.messenger.application.query.mapper.MessageQueryMapper;
 import com.polarishb.pabal.messenger.application.query.output.MessageDto;
@@ -31,6 +32,9 @@ import static org.mockito.Mockito.when;
 class ReadMessageHandlerTest {
 
     @Mock
+    private RoomParticipantDirectoryPort participantDirectoryPort;
+
+    @Mock
     private ChatRoomReadRepository chatRoomReadRepository;
 
     @Mock
@@ -45,7 +49,8 @@ class ReadMessageHandlerTest {
     void setUp() {
         ChatRoomReadAccessSupport chatRoomReadAccessSupport = new ChatRoomReadAccessSupport(
                 chatRoomReadRepository,
-                chatRoomMemberReadRepository
+                chatRoomMemberReadRepository,
+                participantDirectoryPort
         );
         readMessageHandler = new ReadMessageHandler(
                 messageReadRepository,
@@ -115,6 +120,7 @@ class ReadMessageHandlerTest {
 
         when(chatRoomReadRepository.findByTenantIdAndId(tenantId, chatRoomId))
                 .thenReturn(Optional.of(room));
+        when(participantDirectoryPort.isEligibleParticipant(tenantId, null, userId)).thenReturn(true);
         when(chatRoomMemberReadRepository.findByTenantIdAndChatRoomIdAndUserId(tenantId, chatRoomId, userId))
                 .thenReturn(Optional.of(member));
         when(messageReadRepository.findByTenantIdAndChatRoomIdAndId(tenantId, chatRoomId, messageId))
