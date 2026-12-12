@@ -50,7 +50,7 @@ class RoomMembershipPolicyTest {
 
     @Test
     void active_non_channel_type_rejects_self_join() {
-        ChatRoom directRoom = ChatRoom.createDirect(null, UUID.randomUUID(), UUID.randomUUID(), CREATED_AT);
+        ChatRoom directRoom = ChatRoom.createDirect(UUID.randomUUID(), UUID.randomUUID(), CREATED_AT);
         ChatRoom groupRoom = ChatRoom.createGroup("team", UUID.randomUUID(), UUID.randomUUID(), CREATED_AT);
 
         assertThat(RoomMembershipPolicy.canSelfJoin(directRoom)).isFalse();

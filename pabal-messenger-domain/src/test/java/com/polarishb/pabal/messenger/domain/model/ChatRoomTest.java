@@ -116,7 +116,7 @@ class ChatRoomTest {
     @Test
     void direct_and_group_rooms_reject_room_id_only_self_join() {
         Instant createdAt = Instant.parse("2026-04-02T00:00:00Z");
-        ChatRoom directRoom = ChatRoom.createDirect(null, UUID.randomUUID(), UUID.randomUUID(), createdAt);
+        ChatRoom directRoom = ChatRoom.createDirect(UUID.randomUUID(), UUID.randomUUID(), createdAt);
         ChatRoom groupRoom = ChatRoom.createGroup("team", UUID.randomUUID(), UUID.randomUUID(), createdAt);
 
         assertThat(directRoom.canJoin()).isFalse();

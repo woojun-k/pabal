@@ -149,8 +149,8 @@ public class ChatRoom {
         );
     }
 
-    public static ChatRoom createDirect(String nameOrNull, UUID createdBy, UUID tenantId, Instant createdAt) {
-        return create(RoomType.DIRECT, new OptionalName(nameOrNull), createdBy, tenantId, null, createdAt);
+    public static ChatRoom createDirect(UUID createdBy, UUID tenantId, Instant createdAt) {
+        return create(RoomType.DIRECT, new OptionalName(null), createdBy, tenantId, null, createdAt);
     }
 
     public static ChatRoom createGroup(String nameOrNull, UUID createdBy, UUID tenantId, Instant createdAt) {

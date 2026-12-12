@@ -9,8 +9,7 @@ import java.util.UUID;
 public record GetOrCreateDirectRoomCommand(
     UUID tenantId,
     UUID requesterId,
-    UUID participantId,
-    String roomName
+    UUID participantId
 ) implements Command {
 
     public GetOrCreateDirectRoomCommand {

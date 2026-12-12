@@ -175,8 +175,7 @@ public class ChatCommandMapper {
         return new GetOrCreateDirectRoomCommand(
                 principal.tenantId(),
                 principal.userId(),
-                request.participantId(),
-                request.roomName()
+                request.participantId()
         );
     }
 

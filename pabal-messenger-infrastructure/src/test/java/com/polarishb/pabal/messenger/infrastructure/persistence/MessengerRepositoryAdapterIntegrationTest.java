@@ -97,7 +97,7 @@ class MessengerRepositoryAdapterIntegrationTest extends AbstractPostgresDataJpaT
                 now
         );
 
-        PersistedChatRoom directRoom = saveRoom(ChatRoom.createDirect(null, ownerId, tenantId, now));
+        PersistedChatRoom directRoom = saveRoom(ChatRoom.createDirect(ownerId, tenantId, now));
         DirectChatMapping mapping = DirectChatMapping.create(
                 tenantId,
                 directRoom.state().id(),

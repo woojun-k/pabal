@@ -41,7 +41,6 @@ public class DirectRoomCreationService {
         Instant now = clockPort.now();
 
         ChatRoom chatRoom = ChatRoom.createDirect(
-                command.roomName(),
                 command.requesterId(),
                 command.tenantId(),
                 now
