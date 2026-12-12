@@ -15,15 +15,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/**
- * Contract under test: split {@code expiresAt} into {@code verificationExpiresAt} /
- * {@code activationExpiresAt}, and refine status into
- * {PENDING_VERIFICATION, DOMAIN_VERIFIED, REVERIFICATION_REQUIRED, ACTIVATED, EXPIRED}.
- *
- * <p>Existing assertions against the old single-{@code expiresAt} / {@code VERIFIED}
- * shape have been rewritten to the new contract shape; they previously encoded behavior
- * this contract deliberately supersedes.
- */
 class TenantRegistrationTest {
 
     private static final String TOKEN = "abcdefghijklmnopqrstuvwxyzABCDEF";
@@ -110,8 +101,6 @@ class TenantRegistrationTest {
         assertThat(renewed.getUpdatedAt()).isEqualTo(now.plusSeconds(10));
     }
 
-    // --- markVerified ---------------------------------------------------
-
     @Test
     void markVerified_transitions_pending_to_domain_verified_and_sets_activationExpiresAt() {
         Instant now = Instant.parse("2026-06-19T00:00:00Z");
@@ -189,8 +178,6 @@ class TenantRegistrationTest {
         assertThatThrownBy(() -> verified.markVerified(verifiedAt.plusSeconds(2), verifiedAt.plusSeconds(3700)))
                 .isInstanceOf(TenantRegistrationNotPendingException.class);
     }
-
-    // --- requireReverification -------------------------------------------
 
     @Test
     void requireReverification_transitions_lapsed_domain_verified_to_reverification_required() {
@@ -271,8 +258,6 @@ class TenantRegistrationTest {
                 .isInstanceOf(TenantRegistrationNotPendingException.class);
     }
 
-    // --- reverify ---------------------------------------------------------
-
     @Test
     void reverify_transitions_reverification_required_back_to_domain_verified_with_refreshed_activationExpiresAt() {
         Instant now = Instant.parse("2026-06-19T00:00:00Z");
@@ -343,8 +328,6 @@ class TenantRegistrationTest {
         assertThatThrownBy(() -> registration.reverify(now.plusSeconds(1), now.plusSeconds(3601)))
                 .isInstanceOf(TenantRegistrationNotPendingException.class);
     }
-
-    // --- activate -----------------------------------------------------------
 
     @Test
     void activate_from_domain_verified_before_activationExpiresAt_sets_tenant_id_and_activated_status() {
@@ -447,8 +430,6 @@ class TenantRegistrationTest {
                 .isInstanceOf(TenantRegistrationNotPendingException.class);
     }
 
-    // --- expire -------------------------------------------------------------
-
     @Test
     void expire_transitions_pending_verification_to_expired() {
         Instant now = Instant.parse("2026-06-19T00:00:00Z");
@@ -504,8 +485,6 @@ class TenantRegistrationTest {
         assertThat(expired.getStatus()).isEqualTo(TenantRegistrationStatus.EXPIRED);
     }
 
-    // --- isOpen ---------------------------------------------------------------
-
     @Test
     void isOpen_is_true_for_pending_domainVerified_reverificationRequired_and_activated() {
         Instant now = Instant.parse("2026-06-19T00:00:00Z");
@@ -544,8 +523,6 @@ class TenantRegistrationTest {
 
         assertThat(expired.isOpen()).isFalse();
     }
-
-    // --- snapshot / reconstitute round-trip -------------------------------------
 
     @Test
     void snapshot_and_reconstitute_round_trip_both_expiry_fields() {

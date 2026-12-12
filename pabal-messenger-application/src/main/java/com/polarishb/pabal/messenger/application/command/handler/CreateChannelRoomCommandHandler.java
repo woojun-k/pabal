@@ -45,14 +45,12 @@ public class CreateChannelRoomCommandHandler implements CommandHandler<CreateCha
 
         Instant now = clockPort.now();
 
-        // 채널 이름 중복 검증 (워크스페이스 내에서 유니크해야 함)
         creationSupport.validateChannelNameUniqueness(
                 command.tenantId(),
                 command.workspaceId(),
                 new ChannelName(command.channelName())
         );
 
-        // 채팅방 생성
         ChatRoom chatRoom = ChatRoom.createChannel(
                 command.channelName(),
                 command.requesterId(),
@@ -63,10 +61,8 @@ public class CreateChannelRoomCommandHandler implements CommandHandler<CreateCha
                 now
         );
 
-        // 저장
         PersistedChatRoom saved = creationSupport.saveRoom(chatRoom);
 
-        // 생성자 멤버 추가
         creationSupport.addMembers(
                 command.tenantId(),
                 saved.state().id(),

@@ -36,12 +36,10 @@ public class CreateGroupRoomCommandHandler implements CommandHandler<CreateGroup
 
         Instant now = clockPort.now();
 
-        // 방 이름 결정
         String roomName = (command.roomName() != null)
                 ? command.roomName()
                 : RoomNameFormatter.formatGroupRoomName(command.requesterId(), participantIds);
 
-        // ChatRoom 생성
         ChatRoom chatRoom = ChatRoom.createGroup(
                 roomName,
                 command.requesterId(),
@@ -51,7 +49,6 @@ public class CreateGroupRoomCommandHandler implements CommandHandler<CreateGroup
 
         PersistedChatRoom saved = creationSupport.saveRoom(chatRoom);
 
-        // 멤버 추가 (requester + participants)
         creationSupport.addMembers(
                 command.tenantId(),
                 saved.state().id(),

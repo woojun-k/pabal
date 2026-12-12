@@ -90,11 +90,6 @@ class TenantRegistrationQueryControllerTest {
         assertThat(queryCaptor.getValue().registrationId()).isEqualTo(registrationId);
     }
 
-    /**
-     * Contract: GET .../{id} passes all five status strings through verbatim, including
-     * DOMAIN_VERIFIED and REVERIFICATION_REQUIRED (previously-unreachable statuses at
-     * this endpoint boundary before the two-phase split).
-     */
     @Test
     void getTenantRegistration_passes_domain_verified_and_reverification_required_statuses_verbatim() throws Exception {
         UUID registrationId = UUID.randomUUID();

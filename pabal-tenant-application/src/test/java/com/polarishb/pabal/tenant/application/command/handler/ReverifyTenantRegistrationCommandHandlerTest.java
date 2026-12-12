@@ -26,15 +26,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
-/**
- * Contract under test (single-registration explicit reverification):
- * {@code ReverifyTenantRegistrationCommandHandler} loads the registration through
- * {@code findByIdForUpdate}, validates the registration status BEFORE performing any DNS
- * lookup (zero {@code DnsTxtLookupPort} invocations on a status-guard failure), then on a
- * matching DNS TXT re-check transitions {@code REVERIFICATION_REQUIRED} ->
- * {@code DOMAIN_VERIFIED} via {@code TenantRegistration.reverify(now, now +
- * activation-window)} using the registration's existing verification token.
- */
 class ReverifyTenantRegistrationCommandHandlerTest {
 
     private static final Instant REQUESTED_AT = Instant.parse("2026-06-19T00:00:00Z");
@@ -104,12 +95,6 @@ class ReverifyTenantRegistrationCommandHandlerTest {
         verify(tenantRegistrationRepository, never()).update(any(PersistedTenantRegistration.class));
     }
 
-    /**
-     * Security/invariant negative test: status must be validated BEFORE any DNS lookup.
-     * A registration that is not REVERIFICATION_REQUIRED (e.g. still PENDING_VERIFICATION)
-     * must be rejected with zero DnsTxtLookupPort invocations - this would fail if the
-     * status guard were implemented after the DNS call.
-     */
     @Test
     void handle_rejects_registration_not_in_reverification_required_status_with_zero_dns_lookups() {
         UUID registrationId = UUID.randomUUID();
@@ -162,10 +147,6 @@ class ReverifyTenantRegistrationCommandHandlerTest {
         verify(tenantRegistrationRepository, never()).update(any(PersistedTenantRegistration.class));
     }
 
-    /**
-     * Contract: reverification DNS TXT mismatch/absence -> TenantDomainVerificationFailedException
-     * (409 TNT409002), registration unchanged (no update persisted).
-     */
     @Test
     void handle_rejects_mismatching_dns_txt_without_updating_the_registration() {
         UUID registrationId = UUID.randomUUID();

@@ -50,14 +50,11 @@ public final class UuidV7 {
             int prevRandA = (int) (prev & RAND_A_MASK_12);
 
             if (ts > prevTs) {
-                // 시간이 흘렀으면 새로운 랜덤 시드
                 randA = RNG.nextInt(1 << 12);
             } else {
-                // 동일 밀리초거나 클락 롤백 시 시퀀스 증가
                 ts = prevTs;
                 randA = (prevRandA + 1) & RAND_A_MASK_12;
 
-                // 시퀀스 오버플로 시 다음 ms까지 대기
                 if (randA == 0) {
                     long deadline = System.nanoTime() + SPIN_DEADLINE_NANOS;
                     int spinCount = 0;
@@ -141,10 +138,6 @@ public final class UuidV7 {
         if (msbCmp != 0) return msbCmp;
         return Long.compareUnsigned(left.getLeastSignificantBits(), right.getLeastSignificantBits());
     }
-
-    // ---------------------------------------------------------------------
-    // 테스트 전용
-    // ---------------------------------------------------------------------
 
     /** 밀리초 시간 소스를 교체한다. 테스트 종료 시 반드시 {@link #resetForTest()} 로 복구할 것. */
     static void overrideClockForTest(LongSupplier source) {

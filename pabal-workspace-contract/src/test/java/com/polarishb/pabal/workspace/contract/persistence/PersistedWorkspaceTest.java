@@ -12,15 +12,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/**
- * Contract: PersistedWorkspace's compact constructor performs null checks (existing
- * behavior) followed by identity cross-field validation: workspace.getId() must equal
- * state.id() and workspace.getTenantId() must equal state.tenantId() (Objects.equals,
- * null-safe). Validation covers identity fields only — mutable fields (name, status,
- * updatedAt) are not compared, so a transitioned domain object rebinds without
- * throwing. withWorkspace(next) re-validates identity and preserves the original state
- * instance on success.
- */
 class PersistedWorkspaceTest {
 
     private static final UUID WORKSPACE_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");

@@ -21,24 +21,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
-/**
- * Contract under test (reverification sweep):
- *
- * <ul>
- *   <li>{@code now} is obtained from {@code ClockPort.now()}, never from
- *       {@code Instant.now()}.</li>
- *   <li>Candidates come from {@code TenantRegistrationRepository.findLapsedDomainVerifiedIds(now, limit)}.</li>
- *   <li>Each candidate is locked ({@code findByIdForUpdate}) and transitioned
- *       <em>only through the domain method</em> {@code requireReverification(now)} - no
- *       bulk JPQL update bypassing the domain.</li>
- *   <li>The handler returns the count of rows actually transitioned to
- *       {@code REVERIFICATION_REQUIRED}.</li>
- *   <li>Per-row resilience: if a candidate row concurrently changed so that
- *       {@code requireReverification} is no longer valid (e.g. status is no longer
- *       DOMAIN_VERIFIED, throwing {@code TenantRegistrationNotPendingException}), that row
- *       is skipped, not counted, and does not abort the remaining sweep.</li>
- * </ul>
- */
 class ReverifyLapsedTenantRegistrationsCommandHandlerTest {
 
     private static final Instant NOW = Instant.parse("2026-06-19T00:00:00Z");
@@ -111,12 +93,6 @@ class ReverifyLapsedTenantRegistrationsCommandHandlerTest {
         verify(tenantRegistrationRepository, never()).update(any(PersistedTenantRegistration.class));
     }
 
-    /**
-     * Negative/resilience test: a row that changed concurrently (no longer
-     * DOMAIN_VERIFIED) must not abort the sweep and must not be counted as transitioned.
-     * This is the security/concurrency invariant this contract explicitly requires:
-     * "resilient to per-row failure".
-     */
     @Test
     void handle_skips_candidate_row_that_is_no_longer_domain_verified_without_aborting_the_sweep() {
         UUID staleId = UUID.randomUUID();
@@ -143,12 +119,6 @@ class ReverifyLapsedTenantRegistrationsCommandHandlerTest {
         assertThat(captor.getValue().state().id()).isEqualTo(healthyId);
     }
 
-    /**
-     * Negative/resilience test: if the activation window was actually still open when
-     * the row is (re-)examined (a scheduler/query mismatch), {@code requireReverification}
-     * throws {@code IllegalStateException} per the domain contract; the sweep must not
-     * abort and must not count that row.
-     */
     @Test
     void handle_skips_candidate_row_whose_activation_window_is_no_longer_lapsed_without_aborting_the_sweep() {
         UUID notYetLapsedId = UUID.randomUUID();
@@ -171,15 +141,6 @@ class ReverifyLapsedTenantRegistrationsCommandHandlerTest {
         verify(tenantRegistrationRepository, times(1)).update(any(PersistedTenantRegistration.class));
     }
 
-    /**
-     * Static/behavioral proof that the transition goes through the domain, not a bulk
-     * update: the persisted registration handed to {@code update} carries the domain
-     * object whose status transition can only have come from
-     * {@code TenantRegistration.requireReverification}, since a row starting as
-     * DOMAIN_VERIFIED with an already-lapsed status (simulated here as already
-     * NOT DOMAIN_VERIFIED) is rejected with {@code TenantRegistrationNotPendingException}
-     * rather than silently coerced to REVERIFICATION_REQUIRED.
-     */
     @Test
     void handle_rejects_non_domain_verified_row_via_domain_exception_rather_than_forcing_status() {
         UUID pendingId = UUID.randomUUID();

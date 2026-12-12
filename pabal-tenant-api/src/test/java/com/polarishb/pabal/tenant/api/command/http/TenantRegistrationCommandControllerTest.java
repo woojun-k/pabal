@@ -202,10 +202,6 @@ class TenantRegistrationCommandControllerTest {
         );
     }
 
-    /**
-     * Contract: POST .../activation on an open-window DOMAIN_VERIFIED registration
-     * returns 200 with status = "ACTIVATED" and a non-null tenantId.
-     */
     @Test
     void activateTenantRegistration_returns_200_with_activated_status_and_tenant_id() throws Exception {
         UUID registrationId = UUID.randomUUID();
@@ -237,18 +233,6 @@ class TenantRegistrationCommandControllerTest {
         assertThat(commandCaptor.getValue().registrationId()).isEqualTo(registrationId);
     }
 
-    /**
-     * Contract: activation failure mapping - unknown id -> TenantRegistrationNotFoundException
-     * (TenantErrorCode.TENANT_REGISTRATION_NOT_FOUND: code=TNT404002, httpStatus=404).
-     *
-     * <p>This module (pabal-tenant-api) does not depend on pabal-web, so
-     * GlobalExceptionHandler is not wired here; the generic GlobalException ->
-     * ApiError/HTTP-status mapping is covered by pabal-web's own
-     * GlobalExceptionHandlerTest. This test verifies the controller lets the
-     * domain/application exception propagate unmodified (not swallowed, not translated
-     * to a different exception type) and that TenantErrorCode carries the contract's
-     * code/status for that exception.
-     */
     @Test
     void activateTenantRegistration_propagates_not_found_exception_with_TNT404002_and_404() throws Exception {
         UUID registrationId = UUID.randomUUID();
@@ -266,11 +250,6 @@ class TenantRegistrationCommandControllerTest {
         assertThat(TenantErrorCode.TENANT_REGISTRATION_NOT_FOUND.getHttpStatus()).isEqualTo(404);
     }
 
-    /**
-     * Contract: activation failure mapping - status != DOMAIN_VERIFIED -> 409 TNT409003.
-     * See the not-found test above for why propagation (not GlobalExceptionHandler
-     * response assertions) is this module's test boundary.
-     */
     @Test
     void activateTenantRegistration_propagates_not_pending_exception_with_TNT409003_and_409() throws Exception {
         UUID registrationId = UUID.randomUUID();
@@ -288,10 +267,6 @@ class TenantRegistrationCommandControllerTest {
         assertThat(TenantErrorCode.TENANT_REGISTRATION_NOT_PENDING.getHttpStatus()).isEqualTo(409);
     }
 
-    /**
-     * Contract: activation failure mapping - status = DOMAIN_VERIFIED but window lapsed
-     * -> 410 TNT410001.
-     */
     @Test
     void activateTenantRegistration_propagates_expired_exception_with_TNT410001_and_410() throws Exception {
         UUID registrationId = UUID.randomUUID();
@@ -309,10 +284,6 @@ class TenantRegistrationCommandControllerTest {
         assertThat(TenantErrorCode.TENANT_REGISTRATION_EXPIRED.getHttpStatus()).isEqualTo(410);
     }
 
-    /**
-     * Contract: POST .../reverification on REVERIFICATION_REQUIRED with matching DNS
-     * TXT returns 200 with status = "DOMAIN_VERIFIED" and a new activationExpiresAt.
-     */
     @Test
     void reverifyTenantRegistration_returns_200_with_domain_verified_status_and_new_activation_window() throws Exception {
         UUID registrationId = UUID.randomUUID();
@@ -341,9 +312,6 @@ class TenantRegistrationCommandControllerTest {
         assertThat(commandCaptor.getValue().registrationId()).isEqualTo(registrationId);
     }
 
-    /**
-     * Contract: reverification failure mapping - unknown id -> 404 TNT404002.
-     */
     @Test
     void reverifyTenantRegistration_propagates_not_found_exception_with_TNT404002_and_404() throws Exception {
         UUID registrationId = UUID.randomUUID();
@@ -361,10 +329,6 @@ class TenantRegistrationCommandControllerTest {
         assertThat(TenantErrorCode.TENANT_REGISTRATION_NOT_FOUND.getHttpStatus()).isEqualTo(404);
     }
 
-    /**
-     * Contract: reverification failure mapping - status != REVERIFICATION_REQUIRED ->
-     * 409 TNT409003.
-     */
     @Test
     void reverifyTenantRegistration_propagates_not_pending_exception_with_TNT409003_and_409() throws Exception {
         UUID registrationId = UUID.randomUUID();
@@ -382,9 +346,6 @@ class TenantRegistrationCommandControllerTest {
         assertThat(TenantErrorCode.TENANT_REGISTRATION_NOT_PENDING.getHttpStatus()).isEqualTo(409);
     }
 
-    /**
-     * Contract: reverification DNS TXT mismatch/absence -> 409 TNT409002.
-     */
     @Test
     void reverifyTenantRegistration_propagates_dns_verification_failed_exception_with_TNT409002_and_409() throws Exception {
         UUID registrationId = UUID.randomUUID();

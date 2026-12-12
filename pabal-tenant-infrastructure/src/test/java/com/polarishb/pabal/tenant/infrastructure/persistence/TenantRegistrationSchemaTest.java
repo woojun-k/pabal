@@ -13,18 +13,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/**
- * Contract under test (ADR-0013 tenant registration time/status split):
- *
- * <p>Flyway defines {@code tenant_registration} with {@code verification_expires_at}
- * (NOT NULL), {@code activation_expires_at} (nullable), and the 5 statuses
- * {PENDING_VERIFICATION, DOMAIN_VERIFIED, REVERIFICATION_REQUIRED, ACTIVATED, EXPIRED}
- * with the per-status timestamp invariants specified in the contract.
- *
- * <p>This test exercises the schema directly via JDBC (bypassing the JPA entity/domain
- * layers) so that the DB-level CHECK constraints are the thing under test, independent
- * of whatever the entity mapping currently allows.
- */
 class TenantRegistrationSchemaTest extends AbstractTenantPostgresDataJpaTest {
 
     @Autowired

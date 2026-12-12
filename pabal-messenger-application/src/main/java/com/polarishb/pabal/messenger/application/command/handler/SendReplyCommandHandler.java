@@ -38,25 +38,21 @@ public class SendReplyCommandHandler implements CommandHandler<SendReplyCommand,
                 command.senderId()
         );
 
-        // 답글 로드
         MessageState replyTarget = messageSendSupport.loadReplyTarget(
                 command.tenantId(),
                 command.replyToMessageId()
         );
 
-        // 답글 검증
         messageSendSupport.validateReplyTarget(
                 replyTarget,
                 command.chatRoomId()
         );
 
-        // 중복 검증
         Optional<MessageState> duplicate = messageSendSupport.findDuplicate(command);
         if (duplicate.isPresent()) {
             return messageSendSupport.toDuplicateResult(duplicate.get());
         }
 
-        // 메세지 생성 및 저장
         Message message = Message.createReply(
                 command.tenantId(),
                 command.chatRoomId(),

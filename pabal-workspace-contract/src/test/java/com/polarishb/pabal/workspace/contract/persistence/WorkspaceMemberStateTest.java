@@ -10,15 +10,6 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * Contract: WorkspaceMemberState must declare 11 flat record components in the exact
- * order id, tenantId, workspaceId, userId, role, status, joinedAt, leftAt, createdAt,
- * updatedAt, version (mirroring the flatten-and-validate shape of
- * ChatRoomMemberState/WorkspaceState), expose a (WorkspaceMemberSnapshot, Long)
- * convenience constructor, and reconstruct an equal WorkspaceMemberSnapshot via
- * snapshot(). Flat accessors must be plain record component accessors, not manual
- * delegators to a wrapped snapshot component.
- */
 class WorkspaceMemberStateTest {
 
     private static final UUID ID = UUID.fromString("11111111-1111-1111-1111-111111111111");

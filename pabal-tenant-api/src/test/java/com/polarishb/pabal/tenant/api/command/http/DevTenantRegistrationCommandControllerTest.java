@@ -40,11 +40,6 @@ class DevTenantRegistrationCommandControllerTest {
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
 
-    /**
-     * Contract under test (verify-only split): the dev domain-verification endpoint
-     * surfaces the verify-only result - status = "DOMAIN_VERIFIED", no
-     * tenantId/activatedAt fields, and activationExpiresAt instead.
-     */
     @Test
     void verifyTenantDomain_maps_path_registration_id_to_command_and_returns_domain_verified_response() throws Exception {
         UUID registrationId = UUID.randomUUID();

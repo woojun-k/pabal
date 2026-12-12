@@ -256,10 +256,6 @@ class TenantRegistrationCommandHandlerIntegrationTest extends AbstractTenantPost
         assertThat(found.state().verificationToken()).isEqualTo(TOKEN_ONE);
     }
 
-    /**
-     * Contract: verify is verify-only. It transitions PENDING_VERIFICATION ->
-     * DOMAIN_VERIFIED and creates no Tenant row.
-     */
     @Test
     void verify_checks_dns_txt_and_marks_domain_verified_without_creating_a_tenant() {
         Instant requestedAt = Instant.parse("2026-06-19T00:00:00Z");
@@ -312,11 +308,6 @@ class TenantRegistrationCommandHandlerIntegrationTest extends AbstractTenantPost
         assertThat(found.state().tenantId()).isNull();
     }
 
-    /**
-     * Contract: activation on an open-window DOMAIN_VERIFIED registration returns
-     * ACTIVATED with a non-null tenantId, and persists exactly one Tenant plus the
-     * ACTIVATED registration linked to it.
-     */
     @Test
     void activate_creates_tenant_and_links_registration_after_domain_verified() {
         Instant requestedAt = Instant.parse("2026-06-19T00:00:00Z");
@@ -351,10 +342,6 @@ class TenantRegistrationCommandHandlerIntegrationTest extends AbstractTenantPost
         assertThat(tenantRepository.existsActiveById(activated.tenantId())).isTrue();
     }
 
-    /**
-     * Contract: activation past the activation window -> TenantRegistrationExpiredException,
-     * and no Tenant row is persisted.
-     */
     @Test
     void activate_rejects_registration_past_the_activation_window_and_creates_no_tenant() {
         Instant requestedAt = Instant.parse("2026-06-01T00:00:00Z");
@@ -383,10 +370,6 @@ class TenantRegistrationCommandHandlerIntegrationTest extends AbstractTenantPost
         assertThat(found.state().tenantId()).isNull();
     }
 
-    /**
-     * Contract: activation when status is not DOMAIN_VERIFIED (e.g. still
-     * PENDING_VERIFICATION) -> TenantRegistrationNotPendingException, no Tenant created.
-     */
     @Test
     void activate_rejects_registration_still_pending_verification_and_creates_no_tenant() {
         Instant requestedAt = Instant.parse("2026-06-19T00:00:00Z");
@@ -407,11 +390,6 @@ class TenantRegistrationCommandHandlerIntegrationTest extends AbstractTenantPost
         assertThat(found.state().tenantId()).isNull();
     }
 
-    /**
-     * Contract: reverification on REVERIFICATION_REQUIRED with matching DNS TXT returns
-     * DOMAIN_VERIFIED with a new activationExpiresAt, transitioned via
-     * TenantRegistration.reverify.
-     */
     @Test
     void reverifyRegistration_transitions_lapsed_registration_back_to_domain_verified_with_matching_dns() {
         Instant requestedAt = Instant.parse("2026-06-01T00:00:00Z");
@@ -452,10 +430,6 @@ class TenantRegistrationCommandHandlerIntegrationTest extends AbstractTenantPost
         assertThat(found.state().activationExpiresAt()).isEqualTo(reverifiedAt.plus(Duration.ofDays(7)));
     }
 
-    /**
-     * Contract: reverification when status is not REVERIFICATION_REQUIRED ->
-     * TenantRegistrationNotPendingException, with zero DNS lookups performed.
-     */
     @Test
     void reverifyRegistration_rejects_registration_not_in_reverification_required_status() {
         Instant requestedAt = Instant.parse("2026-06-19T00:00:00Z");
@@ -554,12 +528,6 @@ class TenantRegistrationCommandHandlerIntegrationTest extends AbstractTenantPost
         assertThat(open.state().status()).isEqualTo(TenantRegistrationStatus.PENDING_VERIFICATION);
     }
 
-    /**
-     * Contract: the reverification sweep transitions exactly the lapsed DOMAIN_VERIFIED
-     * rows to REVERIFICATION_REQUIRED through the domain, leaves a non-lapsed
-     * DOMAIN_VERIFIED row and a PENDING_VERIFICATION row untouched, and returns the
-     * transitioned count.
-     */
     @Test
     void reverify_transitions_only_lapsed_domain_verified_rows_in_database() {
         Instant now = Instant.parse("2026-06-19T00:00:00Z");
@@ -609,12 +577,6 @@ class TenantRegistrationCommandHandlerIntegrationTest extends AbstractTenantPost
         assertThat(pending.state().status()).isEqualTo(TenantRegistrationStatus.PENDING_VERIFICATION);
     }
 
-    /**
-     * Contract: the poll scheduler drives the verify-only handler to DOMAIN_VERIFIED
-     * (never ACTIVATED); a subsequent explicit activation call is required to reach
-     * ACTIVATED. The pending-expiry scheduler continues to leave a DOMAIN_VERIFIED/
-     * ACTIVATED row untouched.
-     */
     @Test
     void schedulers_drive_registration_domain_verification_lifecycle_without_activating() {
         Instant requestedAt = Instant.parse("2026-06-19T00:00:00Z");

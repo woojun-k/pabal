@@ -61,12 +61,6 @@ class TenantEntityTimestampMappingTest {
         assertThat(entity.toState().updatedAt()).isEqualTo(UPDATED_AT);
     }
 
-    /**
-     * Contract under test: {@code TenantRegistrationEntity} round-trips both
-     * {@code verificationExpiresAt} and {@code activationExpiresAt} independently of the
-     * base-entity created/updated timestamps. Covers the PENDING_VERIFICATION
-     * (null activation) shape exactly as persisted.
-     */
     @Test
     void tenantRegistration_fromNewState_toState_round_trips_verificationExpiresAt_with_null_activationExpiresAt() {
         Instant verificationExpiresAt = CREATED_AT.plusSeconds(3600);
@@ -92,10 +86,6 @@ class TenantEntityTimestampMappingTest {
         assertThat(entity.toState().activationExpiresAt()).isNull();
     }
 
-    /**
-     * Contract under test: {@code TenantRegistrationEntity} round-trips a non-null
-     * {@code activationExpiresAt} for a DOMAIN_VERIFIED registration.
-     */
     @Test
     void tenantRegistration_fromNewState_toState_round_trips_non_null_activationExpiresAt() {
         Instant verificationExpiresAt = CREATED_AT.plusSeconds(3600);
@@ -124,10 +114,6 @@ class TenantEntityTimestampMappingTest {
         assertThat(entity.toState().status()).isEqualTo(TenantRegistrationStatus.DOMAIN_VERIFIED);
     }
 
-    /**
-     * Contract under test: {@code TenantRegistrationEntity#apply} also preserves both
-     * timestamps on an update-in-place path (mirrors {@code TenantRegistrationRepositoryImpl#update}).
-     */
     @Test
     void tenantRegistration_apply_preserves_both_expiry_fields_on_transition() {
         Instant verificationExpiresAt = CREATED_AT.plusSeconds(3600);

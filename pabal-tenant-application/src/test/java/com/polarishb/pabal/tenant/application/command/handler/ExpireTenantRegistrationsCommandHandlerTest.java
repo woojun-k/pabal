@@ -12,12 +12,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/**
- * Contract under test (grace-window terminal expiry): the expiration sweep also expires
- * lapsed REVERIFICATION_REQUIRED registrations after a grace window
- * (activationExpiresAt + reverification-grace-ms &lt;= now) and returns the aggregate
- * count of pending-expiry plus grace-expiry rows. Time is obtained only via ClockPort.
- */
 class ExpireTenantRegistrationsCommandHandlerTest {
 
     private static final Instant NOW = Instant.parse("2026-06-19T00:00:00Z");

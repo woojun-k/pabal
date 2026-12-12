@@ -16,17 +16,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Sweeps DOMAIN_VERIFIED tenant registrations whose activation
- * window has lapsed and transitions each one to REVERIFICATION_REQUIRED strictly through
- * the domain method {@link TenantRegistration#requireReverification(Instant)} - never via
- * a bulk status UPDATE that bypasses domain invariants.
- *
- * <p>Per-row resilient: a candidate id fetched by {@code findLapsedDomainVerifiedIds} may
- * have concurrently changed status or activation window by the time it's locked and
- * reconstituted (findByIdForUpdate). In that case {@code requireReverification} throws
- * either {@link TenantRegistrationNotPendingException} (status no longer DOMAIN_VERIFIED)
- * or {@link IllegalStateException} (activation window no longer lapsed); both are caught
- * per-row so the row is skipped, not counted, and the sweep continues.
+ * 조회와 잠금 사이에 다른 트랜잭션이 상태나 활성화 기한을 바꿀 수 있다. 그런 행은 도메인이 예외로 거부하므로
+ * 건너뛰고 나머지 sweep을 계속한다.
  */
 @Component
 @RequiredArgsConstructor

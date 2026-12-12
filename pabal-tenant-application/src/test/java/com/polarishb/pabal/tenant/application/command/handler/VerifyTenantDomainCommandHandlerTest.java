@@ -24,15 +24,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
-/**
- * Contract under test (two-phase verify/activate split):
- * {@code VerifyTenantDomainCommandHandler} is verify-only. It performs the DNS
- * TXT lookup, transitions {@code PENDING_VERIFICATION} -> {@code DOMAIN_VERIFIED} via
- * {@code TenantRegistration.markVerified(now, now + activation-window)}, persists
- * exactly one registration update, and stops there - it must not create a
- * {@code Tenant} row; the handler has no {@code TenantRepository} dependency at all.
- * {@code VerifyTenantDomainResult} carries no {@code tenantId}/{@code activatedAt}.
- */
 class VerifyTenantDomainCommandHandlerTest {
 
     private static final Instant REQUESTED_AT = Instant.parse("2026-06-19T00:00:00Z");
@@ -97,11 +88,6 @@ class VerifyTenantDomainCommandHandlerTest {
         assertThat(persistedActivationExpiresAt).isEqualTo(VERIFIED_AT.plusMillis(DEFAULT_ACTIVATION_WINDOW_MS));
     }
 
-    /**
-     * Contract: {@code activation-window-ms} is a configuration property, not a
-     * hardcoded value - a handler constructed with a different window value must use
-     * that value for {@code activationExpiresAt}.
-     */
     @Test
     void handle_uses_the_injected_activation_window_rather_than_a_hardcoded_default() {
         long customActivationWindowMs = java.time.Duration.ofDays(1).toMillis();

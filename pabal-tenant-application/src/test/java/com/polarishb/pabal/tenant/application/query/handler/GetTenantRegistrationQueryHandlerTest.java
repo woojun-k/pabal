@@ -18,14 +18,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/**
- * Contract under test: {@code TenantRegistrationDto} exposes
- * {@code verificationExpiresAt} and {@code activationExpiresAt} separately, with no
- * single {@code expiresAt} field. {@code verificationExpiresAt} is non-null
- * for every registration; {@code activationExpiresAt} is null until DOMAIN_VERIFIED.
- * {@code GET .../{id}} passes all five status strings through verbatim, including
- * DOMAIN_VERIFIED and REVERIFICATION_REQUIRED.
- */
 class GetTenantRegistrationQueryHandlerTest {
 
     private static final Instant CREATED_AT = Instant.parse("2026-06-19T00:00:00Z");
@@ -72,10 +64,6 @@ class GetTenantRegistrationQueryHandlerTest {
         assertThat(dto.activationExpiresAt()).isNull();
     }
 
-    /**
-     * Contract: GET .../{id} passes the DOMAIN_VERIFIED status through verbatim, with a
-     * non-null activationExpiresAt once verified.
-     */
     @Test
     void handle_maps_both_expiry_timestamps_for_domain_verified_registration() {
         UUID registrationId = UUID.randomUUID();
@@ -106,9 +94,6 @@ class GetTenantRegistrationQueryHandlerTest {
         assertThat(dto.activationExpiresAt()).isEqualTo(activationExpiresAt);
     }
 
-    /**
-     * Contract: GET .../{id} passes the REVERIFICATION_REQUIRED status through verbatim.
-     */
     @Test
     void handle_maps_reverification_required_status_verbatim() {
         UUID registrationId = UUID.randomUUID();

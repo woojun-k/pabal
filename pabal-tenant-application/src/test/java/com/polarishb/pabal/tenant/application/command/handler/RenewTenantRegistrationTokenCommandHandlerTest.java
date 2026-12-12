@@ -24,16 +24,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
-/**
- * Contract under test (property-driven verification window): the renew handler's
- * verification-window value comes from
- * {@code pabal.tenant.registration.verification-window-ms} (default {@code 604800000}
- * = 7 days), injected via constructor, not a hardcoded {@code Duration} constant.
- *
- * <p>{@code TenantRegistrationResult} exposes {@code verificationExpiresAt} +
- * {@code activationExpiresAt} (null for a PENDING_VERIFICATION registration); there is
- * no single {@code expiresAt} field on this record.
- */
 class RenewTenantRegistrationTokenCommandHandlerTest {
 
     private static final Instant REQUESTED_AT = Instant.parse("2026-06-19T00:00:00Z");
@@ -93,11 +83,6 @@ class RenewTenantRegistrationTokenCommandHandlerTest {
                 .isEqualTo(RENEWED_AT.plus(VERIFICATION_TTL));
     }
 
-    /**
-     * Contract: {@code verification-window-ms} is a configuration property, not a
-     * hardcoded {@code Duration} constant - a handler constructed with a different
-     * window value must use that value, not the 7-day default.
-     */
     @Test
     void handle_uses_the_injected_verification_window_rather_than_a_hardcoded_default() {
         long customWindowMs = Duration.ofDays(2).toMillis();

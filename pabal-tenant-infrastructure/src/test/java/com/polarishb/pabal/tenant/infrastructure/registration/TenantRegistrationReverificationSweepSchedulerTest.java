@@ -23,12 +23,6 @@ import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * Contract under test: the {@code reverifyLapsedRegistrations()} method on
- * {@link TenantRegistrationExpirationScheduler} invokes the reverification-sweep
- * handler on a configurable fixed delay
- * ({@code pabal.tenant.registration.reverification-sweep-delay-ms}, default 600000).
- */
 @Import({
         ExpireTenantRegistrationsCommandHandler.class,
         ReverifyLapsedTenantRegistrationsCommandHandler.class,
@@ -85,17 +79,6 @@ class TenantRegistrationReverificationSweepSchedulerTest extends AbstractTenantP
         assertThat(found.state().status()).isEqualTo(TenantRegistrationStatus.REVERIFICATION_REQUIRED);
     }
 
-    /**
-     * Contract under test (grace-window terminal expiry): the expiration sweep on
-     * {@code TenantRegistrationExpirationScheduler} transitions a
-     * REVERIFICATION_REQUIRED row whose
-     * {@code activationExpiresAt + reverification-grace-ms <= now} to EXPIRED, while a
-     * REVERIFICATION_REQUIRED row still inside the grace window is untouched. The
-     * default grace is {@code 604800000} ms (7 days), wired here via
-     * {@code pabal.tenant.registration.reverification-grace-ms} on the class-level
-     * {@code @TestPropertySource}. The test runs both scheduled methods and asserts on
-     * the resulting persisted status, independent of which method performs the sweep.
-     */
     @Test
     void expiration_sweep_terminally_expires_reverification_required_rows_past_the_grace_window_but_not_rows_within_it() {
         Instant now = Instant.parse("2026-06-19T00:00:00Z");

@@ -76,11 +76,6 @@ class TenantRegistrationRepositoryImplTest extends AbstractTenantPostgresDataJpa
         assertThat(tenantRegistrationRepository.existsOpenByDomainName(new TenantDomainName("example.com"))).isFalse();
     }
 
-    /**
-     * Contract: {@code expirePendingRegistrations} must not touch DOMAIN_VERIFIED or
-     * REVERIFICATION_REQUIRED rows, even when their activation window has lapsed - those
-     * are the reverification sweep's responsibility, not the pending-expiry sweep's.
-     */
     @Test
     void expirePendingRegistrations_does_not_touch_lapsed_domain_verified_rows() {
         Instant now = Instant.parse("2026-06-19T00:00:00Z");
@@ -122,11 +117,6 @@ class TenantRegistrationRepositoryImplTest extends AbstractTenantPostgresDataJpa
                 .containsExactly(saved.state().id());
     }
 
-    /**
-     * Contract: {@code findPendingVerificationIds} is keyed on {@code verification_expires_at}
-     * (not the removed {@code expires_at}); a row whose verification window has already
-     * lapsed is excluded.
-     */
     @Test
     void findPendingVerificationIds_excludes_rows_whose_verification_window_has_lapsed() {
         Instant now = Instant.parse("2026-06-19T00:00:00Z");
@@ -147,11 +137,6 @@ class TenantRegistrationRepositoryImplTest extends AbstractTenantPostgresDataJpa
         assertThat(tenantRegistrationRepository.findPendingVerificationIds(now, 10)).isEmpty();
     }
 
-    /**
-     * Contract: {@code existsOpenByDomainName} (backed by {@code OPEN_STATUSES}) must
-     * treat DOMAIN_VERIFIED and REVERIFICATION_REQUIRED as open - the removed
-     * {@code VERIFIED} status must no longer appear anywhere in the open-status set.
-     */
     @Test
     void existsOpenByDomainName_treats_domain_verified_as_open() {
         Instant now = Instant.parse("2026-06-19T00:00:00Z");
@@ -184,11 +169,6 @@ class TenantRegistrationRepositoryImplTest extends AbstractTenantPostgresDataJpa
         )).isTrue();
     }
 
-    /**
-     * Contract: the reverification sweep's finder returns only DOMAIN_VERIFIED ids whose
-     * activation window has lapsed (activation_expires_at <= now); a non-lapsed
-     * DOMAIN_VERIFIED row and a PENDING_VERIFICATION row are excluded.
-     */
     @Test
     void findLapsedDomainVerifiedIds_returns_only_lapsed_domain_verified_rows() {
         Instant now = Instant.parse("2026-06-19T00:00:00Z");
@@ -240,12 +220,6 @@ class TenantRegistrationRepositoryImplTest extends AbstractTenantPostgresDataJpa
                 .containsExactly(atBoundary.state().id());
     }
 
-    /**
-     * Contract under test (grace-window terminal expiry): REVERIFICATION_REQUIRED rows
-     * are expired only once
-     * {@code activationExpiresAt + reverification-grace-ms <= now}; a row still inside
-     * the grace window is untouched.
-     */
     @Test
     void expireLapsedReverificationRegistrations_expires_only_rows_past_the_grace_cutoff() {
         Instant now = Instant.parse("2026-06-19T00:00:00Z");
@@ -310,10 +284,6 @@ class TenantRegistrationRepositoryImplTest extends AbstractTenantPostgresDataJpa
         assertThat(found.state().status()).isEqualTo(TenantRegistrationStatus.EXPIRED);
     }
 
-    /**
-     * Contract: DOMAIN_VERIFIED rows never transition directly to EXPIRED via this sweep
-     * - they must go through the existing lapsed sweep to REVERIFICATION_REQUIRED first.
-     */
     @Test
     void expireLapsedReverificationRegistrations_does_not_touch_domain_verified_rows() {
         Instant now = Instant.parse("2026-06-19T00:00:00Z");

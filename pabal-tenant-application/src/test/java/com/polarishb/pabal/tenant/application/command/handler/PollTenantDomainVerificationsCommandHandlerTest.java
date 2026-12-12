@@ -23,14 +23,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
-/**
- * Contract under test: {@code PollTenantDomainVerificationsCommandHandler} never
- * activates - it only drives the verify-only {@code VerifyTenantDomainCommandHandler}
- * per pending id. After a poll run over a matching-DNS pending registration, that
- * registration transitions to {@code DOMAIN_VERIFIED} (not {@code ACTIVATED}), and
- * {@code verifiedCount} reflects transitions to {@code DOMAIN_VERIFIED} - never
- * activations, since this handler has no knowledge of activation at all.
- */
 class PollTenantDomainVerificationsCommandHandlerTest {
 
     private static final Instant NOW = Instant.parse("2026-06-19T00:00:00Z");

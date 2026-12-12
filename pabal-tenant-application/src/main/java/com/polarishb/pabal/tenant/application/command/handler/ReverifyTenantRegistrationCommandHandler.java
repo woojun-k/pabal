@@ -18,16 +18,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Set;
 
-/**
- * Single-registration explicit reverification (distinct from the
- * scheduled {@link ReverifyLapsedTenantRegistrationsCommandHandler} sweep). Loads the
- * registration through {@code findByIdForUpdate}, validates the registration status via
- * the read-only {@code TenantRegistration.validateReverificationAllowed()} guard BEFORE
- * performing any DNS lookup, then on a matching DNS TXT re-check transitions
- * REVERIFICATION_REQUIRED -> DOMAIN_VERIFIED via
- * {@link TenantRegistration#reverify(Instant, Instant)} using the registration's existing
- * verification token.
- */
 @Component
 public class ReverifyTenantRegistrationCommandHandler
         implements CommandHandler<ReverifyTenantRegistrationCommand, ReverifyTenantRegistrationResult> {

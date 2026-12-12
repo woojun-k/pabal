@@ -8,18 +8,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/**
- * Verifies the cross-context integration ports (TenantContract/UserContract/
- * WorkspaceContract and their DTOs) live in the dedicated
- * com.polarishb.pabal.integration.contract[.dto] package (pabal-integration-contract
- * module) and no longer exist under the old com.polarishb.pabal.common.contract[.dto]
- * package (pabal-common module).
- *
- * pabal-app is used as the verification surface because it transitively assembles the
- * production consumers of pabal-integration-contract (pabal-tenant-application,
- * pabal-user-application, pabal-workspace-application, pabal-messenger-infrastructure),
- * making both the new and old FQNs resolvable/unresolvable from a single classpath.
- */
 class IntegrationContractModuleRelocationTest {
 
     private static final String NEW_PACKAGE = "com.polarishb.pabal.integration.contract";

@@ -56,13 +56,11 @@ public class SendMessageCommandHandler implements CommandHandler<SendMessageComm
                 command.senderId()
         );
 
-        // 중복 확인
         Optional<MessageState> duplicate = messageSendSupport.findDuplicate(command);
         if (duplicate.isPresent()) {
             return messageSendSupport.toDuplicateResult(duplicate.get());
         }
 
-        // 메세지 생성 및 저장
         Message message = Message.create(
                 command.tenantId(),
                 command.chatRoomId(),

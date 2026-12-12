@@ -9,12 +9,6 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * Contract under test: {@code TenantRegistrationState} carries both
- * {@code verificationExpiresAt} and {@code activationExpiresAt} (no single
- * {@code expiresAt}), and round-trips through {@code TenantRegistration.snapshot()} /
- * {@code TenantRegistrationPersistenceMapper}.
- */
 class TenantRegistrationStateTest {
 
     private static final String TOKEN = "abcdefghijklmnopqrstuvwxyzABCDEF";

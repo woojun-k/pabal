@@ -18,14 +18,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Set;
 
-/**
- * Verify-only phase of the two-phase verify/activate split. Performs
- * the DNS TXT lookup and transitions PENDING_VERIFICATION -> DOMAIN_VERIFIED via
- * {@link TenantRegistration#markVerified(Instant, Instant)}, persisting exactly one
- * registration update. It stops there - no {@code Tenant} is created and this handler has
- * no {@code TenantRepository} dependency. Activation is a separate, explicit step handled
- * by {@link ActivateTenantRegistrationCommandHandler}.
- */
 @Component
 public class VerifyTenantDomainCommandHandler implements CommandHandler<VerifyTenantDomainCommand, VerifyTenantDomainResult> {
 

@@ -30,16 +30,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
-/**
- * Contract under test (activation phase of the split verify/activate flow):
- * {@code ActivateTenantRegistrationCommandHandler} locks the registration via
- * {@code findByIdForUpdate}, transitions {@code DOMAIN_VERIFIED} (window open) ->
- * {@code ACTIVATED} via {@code TenantRegistration.activate(tenantId, now)}, creates
- * exactly one {@code Tenant}, and links its id to the registration. On every failure
- * path no {@code Tenant} row is persisted (verified via zero {@code TenantRepository}
- * interactions in the mocked-port unit test - equivalent evidence to a transaction
- * rollback trace at this boundary).
- */
 class ActivateTenantRegistrationCommandHandlerTest {
 
     private static final Instant REQUESTED_AT = Instant.parse("2026-06-19T00:00:00Z");
@@ -160,10 +150,6 @@ class ActivateTenantRegistrationCommandHandlerTest {
         verify(tenantRegistrationRepository, never()).update(any(PersistedTenantRegistration.class));
     }
 
-    /**
-     * Contract: activation when status = DOMAIN_VERIFIED but now >= activationExpiresAt
-     * -> TenantRegistrationExpiredException (410), and no Tenant is persisted.
-     */
     @Test
     void handle_rejects_activation_past_the_activation_window_and_creates_no_tenant() {
         UUID registrationId = UUID.randomUUID();

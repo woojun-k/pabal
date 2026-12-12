@@ -25,19 +25,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
-/**
- * Contract under test (property-driven verification window):
- * {@code pabal.tenant.registration.verification-window-ms} (default
- * {@code 604800000} = 7 days) is injected into the handler rather than hardcoded as a
- * {@code Duration} constant. This test exercises the handler with an
- * explicitly-injected window value to assert the window is actually used to compute
- * {@code verificationExpiresAt}, and a second case asserts the documented 7-day default
- * when the handler is constructed with the property's default milliseconds value.
- *
- * <p>{@code TenantRegistrationResult} exposes {@code verificationExpiresAt} +
- * {@code activationExpiresAt} (activation null until DOMAIN_VERIFIED); there is no
- * single {@code expiresAt} field on this record.
- */
 class RequestTenantRegistrationCommandHandlerTest {
 
     private static final Instant NOW = Instant.parse("2026-06-19T00:00:00Z");
@@ -101,11 +88,6 @@ class RequestTenantRegistrationCommandHandlerTest {
         assertThat(registrationCaptor.getValue().state().version()).isNull();
     }
 
-    /**
-     * Contract: {@code verification-window-ms} is a configuration property, not a
-     * hardcoded {@code Duration} constant - a handler constructed with a different
-     * window value must use that value, not the 7-day default.
-     */
     @Test
     void handle_uses_the_injected_verification_window_rather_than_a_hardcoded_default() {
         long customWindowMs = Duration.ofDays(3).toMillis();

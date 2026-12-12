@@ -30,14 +30,12 @@ public class DeleteMessageCommandHandler implements CommandHandler<DeleteMessage
     @Transactional
     public DeleteMessageResult handle(DeleteMessageCommand command) {
 
-        // 메시지 조회
         PersistedMessage persisted = messageRepository
                 .findByTenantIdAndChatRoomIdAndId(command.tenantId(), command.chatRoomId(), command.messageId())
                 .orElseThrow(() -> new MessageNotFoundException(command.messageId()));
 
         Message message = persisted.message();
 
-        // 권한 확인 (본인만 삭제 가능)
         if (!message.getSenderId().equals(command.requesterId())) {
             throw new MessageDeleteForbiddenException(
                     command.requesterId(),
@@ -51,13 +49,10 @@ public class DeleteMessageCommandHandler implements CommandHandler<DeleteMessage
                 command.requesterId()
         );
 
-        // 메시지 삭제 (불변 전이: 새 인스턴스를 state 기준점에 다시 묶는다)
         Message deleted = message.delete(clockPort.now());
 
-        // 저장
         MessageState updated = messageRepository.update(persisted.withMessage(deleted));
 
-        // 이벤트 발행
         eventPublisher.publishAfterCommit(
                 new MessageDeletedEvent(
                         command.tenantId(),
