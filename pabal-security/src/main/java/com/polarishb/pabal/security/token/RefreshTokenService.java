@@ -1,5 +1,6 @@
 package com.polarishb.pabal.security.token;
 
+import com.polarishb.pabal.common.util.Sha256;
 import com.polarishb.pabal.security.config.JwtSecurityProperties;
 import com.polarishb.pabal.security.config.RefreshTokenReplayProperties;
 import com.polarishb.pabal.security.time.ClockPort;
@@ -15,14 +16,10 @@ import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -252,13 +249,7 @@ public class RefreshTokenService {
 
     private String hash(String rawToken) {
         validateRefreshTokenFormat(rawToken);
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(rawToken.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hash);
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException("SHA-256 is not available", ex);
-        }
+        return Sha256.hex(rawToken);
     }
 
     private void validateRefreshTokenFormat(String rawToken) {

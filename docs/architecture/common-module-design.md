@@ -35,7 +35,7 @@ Status: Implemented
 | `common.cqrs` | Common | `Command`, `Query`, `CommandHandler`, `QueryHandler` | command/query marker와 handler contract |
 | `common.authorization` | Common / Application Support | `FineGrainedPermission`, `AuthorizationScope` | bounded context별 permission enum과 resource scope를 표현하는 최소 abstraction |
 | `common.event` | Common | `DomainEvent`, `DomainEventPublisher` | in-process domain event 발행 abstraction |
-| `common.util` | Common | `UuidV7` | UUID v7 생성/검증 utility |
+| `common.util` | Common | `UuidV7`, `Sha256` | UUID v7 생성/검증, SHA-256 hex utility |
 | `web.api` | Web / API Support | `ApiError`, `ApiErrorDetail`, `GlobalExceptionHandler` | 공통 오류 응답 shape와 Spring MVC exception mapping |
 | `web.event` | Web / Spring Support | `SpringDomainEventPublisher` | `DomainEventPublisher`의 Spring application event 구현 |
 

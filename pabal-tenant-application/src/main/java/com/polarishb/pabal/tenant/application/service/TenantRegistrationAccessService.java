@@ -1,5 +1,6 @@
 package com.polarishb.pabal.tenant.application.service;
 
+import com.polarishb.pabal.common.util.Sha256;
 import com.polarishb.pabal.tenant.application.port.out.persistence.TenantRegistrationAccessRepository;
 import com.polarishb.pabal.tenant.application.port.out.time.ClockPort;
 import com.polarishb.pabal.tenant.application.port.out.token.TenantVerificationTokenGeneratorPort;
@@ -11,8 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -40,7 +39,7 @@ public class TenantRegistrationAccessService {
     public String issue(UUID registrationId) {
         Objects.requireNonNull(registrationId, "registrationId must not be null");
         String managementToken = tokenGeneratorPort.generate();
-        accessRepository.save(registrationId, hash(managementToken), clockPort.now());
+        accessRepository.save(registrationId, Sha256.hex(managementToken), clockPort.now());
         return managementToken;
     }
 
@@ -50,21 +49,12 @@ public class TenantRegistrationAccessService {
         if (managementToken == null || managementToken.isBlank()) {
             throw new TenantRegistrationAccessDeniedException(registrationId);
         }
-        byte[] presented = hash(managementToken.strip()).getBytes(StandardCharsets.US_ASCII);
+        byte[] presented = Sha256.hex(managementToken.strip()).getBytes(StandardCharsets.US_ASCII);
         boolean granted = accessRepository.findManagementTokenHash(registrationId)
                 .map(stored -> MessageDigest.isEqual(stored.getBytes(StandardCharsets.US_ASCII), presented))
                 .orElse(false);
         if (!granted) {
             throw new TenantRegistrationAccessDeniedException(registrationId);
-        }
-    }
-
-    private String hash(String managementToken) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(managementToken.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException("SHA-256 is not available", ex);
         }
     }
 }

@@ -1,16 +1,14 @@
 package com.polarishb.pabal.security.token;
 
+import com.polarishb.pabal.common.util.Sha256;
+
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
-import java.util.HexFormat;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -87,20 +85,10 @@ public class RedisRefreshTokenReplayCache implements RefreshTokenReplayCache {
     }
 
     private String requestKey(String refreshTokenHash, String requestId) {
-        return REQUEST_KEY_PREFIX + sha256(requestId) + ":" + refreshTokenHash;
+        return REQUEST_KEY_PREFIX + Sha256.hex(requestId) + ":" + refreshTokenHash;
     }
 
     private String usedTokenKey(UUID tokenId) {
         return USED_TOKEN_KEY_PREFIX + tokenId;
-    }
-
-    private String sha256(String value) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(value.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hash);
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException("SHA-256 is not available", ex);
-        }
     }
 }
