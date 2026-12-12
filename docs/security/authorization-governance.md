@@ -184,7 +184,7 @@ WHERE ur.tenant_id = :tenantId
 - `rbac_user_role`은 user-role assignment source of truth다.
 - `rbac_role_permission`은 role bundle이 어떤 fine-grained permission을 포함하는지 정의한다.
 - role 비활성화는 `rbac_role.status = DISABLED`, assignment 취소는 `rbac_user_role.revoked_at`으로 표현한다.
-- Redis cache key는 `rbac:permissions:{tenantId}:{userId}` 형태이고 기본 TTL은 5분이다.
+- Redis cache key는 `rbac:permissions:{tenantId}:{userId}` 형태이고 기본 TTL은 5분이다. 권한 목록과 TTL은 단일 `SET` 명령으로 함께 기록해 만료되지 않는 cache가 남지 않게 한다.
 - role/assignment 변경 use case는 `RbacPermissionStore.evictPermissionValues(tenantId, userId)`를 호출해야 한다.
 
 ## Access/refresh token strategy
