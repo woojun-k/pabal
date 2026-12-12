@@ -27,9 +27,6 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ChatRealtimeCommandController {
 
-    private static final String TYPING_STARTED = "STARTED";
-    private static final String TYPING_STOPPED = "STOPPED";
-
     private final SendMessageCommandHandler sendMessageCommandHandler;
     private final EditMessageCommandHandler editMessageCommandHandler;
     private final DeleteMessageCommandHandler deleteMessageCommandHandler;
@@ -84,11 +81,10 @@ public class ChatRealtimeCommandController {
         validateTenant(request.tenantId(), principal);
 
         sendTypingCommandHandler.handle(
-                new SendTypingCommand(
+                SendTypingCommand.started(
                         request.tenantId(),
                         request.chatRoomId(),
-                        extractUserId(principal),
-                        TYPING_STARTED
+                        extractUserId(principal)
                 )
         );
     }
@@ -98,11 +94,10 @@ public class ChatRealtimeCommandController {
         validateTenant(request.tenantId(), principal);
 
         sendTypingCommandHandler.handle(
-                new SendTypingCommand(
+                SendTypingCommand.stopped(
                         request.tenantId(),
                         request.chatRoomId(),
-                        extractUserId(principal),
-                        TYPING_STOPPED
+                        extractUserId(principal)
                 )
         );
     }

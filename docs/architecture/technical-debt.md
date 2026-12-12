@@ -33,7 +33,7 @@ Status: Implemented
 | --- | --- | --- | --- |
 | P1 | WebSocket 보안 테스트 보강 | Partially Implemented | [Pabal STOMP 연동 가이드](../realtime/stomp-guide.md), [Pabal 테스트 전략](../testing/testing-strategy.md) |
 | P1 | authorization governance 후속 정책 | Proposed | [Pabal Authorization Governance와 RBAC Permission 모델](../security/authorization-governance.md) |
-| P2 | TypingStatus enum과 STOMP typing 구현 정렬 | Proposed | [Pabal Realtime 이벤트 스키마](../realtime/event-schema.md) |
+| - | TypingStatus enum과 STOMP typing 구현 정렬 (해소됨) | Implemented | [Pabal Realtime 이벤트 스키마](../realtime/event-schema.md) |
 | - | unused realtime security 타입 정리 (해소됨) | Implemented | [Websocket 설정](../realtime/websocket-configuration.md), [Pabal 보안과 JWT Claim 설계](../security/jwt-claim-design.md) |
 | P2 | Persistence 테스트 확장 | Proposed | [Pabal 테스트 케이스 카탈로그](../testing/test-case-catalog.md), [Pabal 데이터베이스 스키마와 제약](database-schema-and-constraints.md) |
 | P2 | realtime event delivery 고도화 | Partially Implemented | [Pabal Realtime 이벤트 스키마](../realtime/event-schema.md), [Pabal MSA 전환 준비 체크리스트](msa-readiness-checklist.md) |
@@ -41,26 +41,13 @@ Status: Implemented
 | P3 | 첫 PR 체크리스트 보강 | Planned | [Pabal Messenger 온보딩 가이드](../onboarding/messenger-onboarding.md) |
 | - | module boundary 자동 검증 (해소됨) | Implemented | [Pabal 멀티모듈 전환 전략](multi-module-transition.md), [Pabal 패키지 구조와 레이어](package-structure-and-layers.md) |
 
-## 1. TypingStatus enum과 STOMP typing 구현 정렬
+## 1. TypingStatus enum과 STOMP typing 구현 정렬 (해소됨)
 
-Status: Proposed
-Layer: Domain / API / Contract
+Status: Implemented
+Layer: Domain / Application / Contract
 
-현재 확인된 상태:
-
-- `TypingStatus` enum은 domain에 있다.
-- `ChatRealtimeCommandController`는 `"STARTED"`, `"STOPPED"` 문자열 상수를 직접 사용한다.
-- `TypingEventPayload.status`는 `String`이다.
-
-선택지:
-
-- contract payload를 string으로 유지하고 controller 상수만 enum 기반으로 바꾼다.
-- `TypingEventPayload.status`를 enum으로 바꾸고 JSON serialization 계약을 명시한다.
-- domain enum이 실제 domain invariant가 아니라 contract enum이라면 contract layer로 옮긴다.
-
-권장 방향:
-
-- 외부 payload 안정성을 우선하면 `TypingEventPayload.status`는 string을 유지하고, 내부 생성만 `TypingStatus.name()`으로 정렬한다.
+- `SendTypingCommand.started/stopped`가 `TypingStatus.name()`으로 상태를 만들고, controller는 문자열 상수를 갖지 않는다.
+- 외부 payload 안정성을 위해 `TypingEventPayload.status`는 `String`을 유지한다.
 
 ## 2. unused realtime security 타입 정리 (해소됨)
 

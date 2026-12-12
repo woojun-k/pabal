@@ -8,11 +8,4 @@ public record TypingEventPayload(
     String status,
     Instant occurredAt
 ) {
-    public static TypingEventPayload started(UUID userId, Instant occurredAt) {
-        return new TypingEventPayload(userId, "STARTED", occurredAt);
-    }
-
-    public static TypingEventPayload stopped(UUID userId, Instant occurredAt) {
-        return new TypingEventPayload(userId, "STOPPED", occurredAt);
-    }
 }

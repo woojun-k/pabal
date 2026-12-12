@@ -170,7 +170,7 @@ Code: `TypingEventPayload`
 }
 ```
 
-현재 `ChatRealtimeCommandController`는 문자열 상수 `STARTED`, `STOPPED`를 사용한다. domain enum `TypingStatus`도 존재한다.
+payload의 `status`는 문자열이며, `SendTypingCommand.started/stopped`가 domain enum `TypingStatus`의 이름으로 채운다.
 
 ## user control payload
 
