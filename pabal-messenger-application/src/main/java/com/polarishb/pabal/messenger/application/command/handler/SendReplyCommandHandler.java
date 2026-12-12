@@ -12,7 +12,6 @@ import com.polarishb.pabal.messenger.domain.exception.DuplicateMessageException;
 import com.polarishb.pabal.messenger.domain.model.Message;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
 
@@ -24,8 +23,13 @@ public class SendReplyCommandHandler implements CommandHandler<SendReplyCommand,
     private final ChatRoomAccessSupport chatRoomAccessSupport;
     private final ClockPort clockPort;
 
+    /**
+     * 이 메서드는 트랜잭션을 열지 않는다.
+     * 쓰기는 {@link MessageSendSupport#send}가 REQUIRES_NEW로 소유하므로, 여기서 바깥 트랜잭션을 열면
+     * 전송 1건이 DB 커넥션 2개를 동시에 점유해 풀 크기만큼의 동시 전송에서 서로를 기다리게 된다.
+     * 사전 조회(권한/중복)는 각자 커넥션을 반환한 뒤 send가 단독 트랜잭션으로 실행된다.
+     */
     @Override
-    @Transactional
     public SendMessageResult handle(SendReplyCommand command) {
 
         ChatRoomAccess access = chatRoomAccessSupport.loadSendableActiveMember(
