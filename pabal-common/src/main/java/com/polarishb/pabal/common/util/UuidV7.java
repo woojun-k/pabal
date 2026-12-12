@@ -1,9 +1,9 @@
 package com.polarishb.pabal.common.util;
 
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 
@@ -21,6 +21,12 @@ public final class UuidV7 {
     // 확보해야 시퀀스 오버플로 대기 중 클럭 틱을 놓쳐 스퓨리어스 예외가 나는 것을 막을 수 있다.
     private static final long SPIN_DEADLINE_NANOS = Long.getLong("uuidv7.spin.deadline.nanos", 2_000_000L);
 
+    // 난수 비트는 예측 불가능해야 한다: 이 ID는 URL 경로로 노출되고, 일부 무인증 엔드포인트
+    // (tenant registration 등)에서는 ID를 아는 것이 곧 접근 조건이 된다. ThreadLocalRandom은
+    // 출력 몇 개로 내부 상태를 복원할 수 있으므로 쓰지 않는다. ID 생성은 항상 DB INSERT와
+    // 짝을 이루므로 SecureRandom 비용(경합 시에도 수 µs)은 무시할 수 있다.
+    private static final SecureRandom RNG = new SecureRandom();
+
     private static final AtomicLong LAST_STATE = new AtomicLong(0);
     private static volatile LongSupplier clockMillis = System::currentTimeMillis;
 
@@ -28,7 +34,7 @@ public final class UuidV7 {
 
     public static UUID random() {
         long ts = clockMillis.getAsLong() & TS_MASK_48;
-        int randA = ThreadLocalRandom.current().nextInt(1 << 12);
+        int randA = RNG.nextInt(1 << 12);
         long randB = nextRandB62();
         return build(ts, randA, randB);
     }
@@ -45,7 +51,7 @@ public final class UuidV7 {
 
             if (ts > prevTs) {
                 // 시간이 흘렀으면 새로운 랜덤 시드
-                randA = ThreadLocalRandom.current().nextInt(1 << 12);
+                randA = RNG.nextInt(1 << 12);
             } else {
                 // 동일 밀리초거나 클락 롤백 시 시퀀스 증가
                 ts = prevTs;
@@ -69,7 +75,7 @@ public final class UuidV7 {
                         }
                         ts = clockMillis.getAsLong() & TS_MASK_48;
                     } while (ts <= prevTs);
-                    randA = ThreadLocalRandom.current().nextInt(1 << 12);
+                    randA = RNG.nextInt(1 << 12);
                 }
             }
 
@@ -113,7 +119,7 @@ public final class UuidV7 {
     }
 
     private static long nextRandB62() {
-        return ThreadLocalRandom.current().nextLong() & RAND_B_MASK_62;
+        return RNG.nextLong() & RAND_B_MASK_62;
     }
 
     private static UUID build(long unixTsMs, int randA12, long randB62) {

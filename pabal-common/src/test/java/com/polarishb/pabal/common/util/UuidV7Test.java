@@ -9,6 +9,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -332,37 +333,41 @@ public class UuidV7Test {
     }
 
     @Nested
-    @DisplayName("UuidV7 - 공유 SecureRandom 제거(정적 검증)")
-    class SharedRandomRemovalTest {
+    @DisplayName("UuidV7 - 예측 불가능한 난수원 사용(정적 검증)")
+    class UnpredictableRandomSourceTest {
 
         private static final Path UUID_V7_SOURCE = Path.of(System.getProperty("user.dir"))
                 .resolve("src/main/java/com/polarishb/pabal/common/util/UuidV7.java");
 
         @Test
-        @DisplayName("UuidV7 소스는 SecureRandom 을 import/선언/호출하지 않는다")
-        void sourceHasNoSecureRandomReference() throws Exception {
+        @DisplayName("UuidV7 의 정적 난수원은 SecureRandom 이다")
+        void staticRandomSourceIsSecureRandom() {
+            List<Field> randomFields = new ArrayList<>();
+            for (Field field : UuidV7.class.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) && Random.class.isAssignableFrom(field.getType())) {
+                    randomFields.add(field);
+                }
+            }
+
+            assertThat(randomFields)
+                    .as("ID 는 URL 로 노출되고 무인증 엔드포인트의 접근 조건이 되므로 난수원은 SecureRandom 이어야 한다")
+                    .hasSize(1)
+                    .allSatisfy(field -> {
+                        assertThat(field.getType()).isEqualTo(SecureRandom.class);
+                        assertThat(Modifier.isFinal(field.getModifiers())).isTrue();
+                    });
+        }
+
+        @Test
+        @DisplayName("UuidV7 소스는 상태 복원이 가능한 ThreadLocalRandom 을 호출하지 않는다")
+        void sourceDoesNotCallThreadLocalRandom() throws Exception {
             assertThat(Files.exists(UUID_V7_SOURCE))
                     .as("UuidV7.java 소스 파일을 찾을 수 없다: %s", UUID_V7_SOURCE)
                     .isTrue();
 
             String source = Files.readString(UUID_V7_SOURCE);
 
-            assertThat(source).doesNotContain("SecureRandom");
-        }
-
-        @Test
-        @DisplayName("UuidV7 은 모든 스레드가 공유하는 정적 Random(하위 타입 포함) 필드를 갖지 않는다")
-        void noStaticSharedRandomField() {
-            List<Field> sharedRandomFields = new ArrayList<>();
-            for (Field field : UuidV7.class.getDeclaredFields()) {
-                if (Modifier.isStatic(field.getModifiers()) && Random.class.isAssignableFrom(field.getType())) {
-                    sharedRandomFields.add(field);
-                }
-            }
-
-            assertThat(sharedRandomFields)
-                    .as("ID 생성 hot path 에서 모든 스레드가 공유하는 정적 RNG 필드가 없어야 한다")
-                    .isEmpty();
+            assertThat(source).doesNotContain("ThreadLocalRandom.current()");
         }
     }
 }
