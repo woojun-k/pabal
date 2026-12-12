@@ -77,3 +77,16 @@ CREATE INDEX IF NOT EXISTS idx_tenant_registration_status_activation_expires
 CREATE INDEX IF NOT EXISTS idx_tenant_registration_tenant_id
     ON tenant_registration (tenant_id)
     WHERE tenant_id IS NOT NULL;
+
+-- 등록 관리 토큰(해시). 조회/갱신/활성화/재검증의 접근 자격이며 등록 aggregate 상태와 분리해 둔다.
+-- 원문 토큰은 등록 생성 응답에서 한 번만 내려가고 여기에는 SHA-256 hex만 저장한다.
+CREATE TABLE IF NOT EXISTS tenant_registration_access (
+    registration_id uuid PRIMARY KEY,
+    management_token_hash varchar(64) NOT NULL,
+    created_at timestamptz NOT NULL,
+
+    CONSTRAINT fk_tenant_registration_access_registration
+        FOREIGN KEY (registration_id) REFERENCES tenant_registration (id),
+    CONSTRAINT chk_tenant_registration_access_hash_format
+        CHECK (management_token_hash ~ '^[0-9a-f]{64}$')
+);

@@ -28,7 +28,7 @@ Layer: Security → API → Application → Application Port → Infrastructure
 
 Layer: API
 
-- `/api/v1/tenant-registrations/**`는 tenant 생성 전 onboarding 경로이므로 public이다. 이 경로는 principal tenant/user를 신뢰하지 않고 DNS TXT 소유권 검증으로 tenant 활성화를 통제한다.
+- `/api/v1/tenant-registrations/**`는 tenant 생성 전 onboarding 경로이므로 public이다. 이 경로는 principal tenant/user를 신뢰하지 않고 DNS TXT 소유권 검증으로 tenant 활성화를 통제한다. 등록 생성 이후의 조회/토큰 갱신/활성화/재검증은 생성 응답에서 한 번만 내려주는 관리 토큰(`X-Registration-Token`)을 요구하며, `registrationId`만으로는 접근할 수 없다.
 - `ChatCommandMapper`는 `Authentication`에서 `PabalPrincipal`을 추출한다.
 - `ChatQueryMapper`도 동일하게 principal에서 `tenantId`, `userId`를 추출한다.
 - `UserCommandMapper`는 `/users/me` 생성 시 principal의 `tenantId`, `userId`와 request `name`으로 command를 만든다.

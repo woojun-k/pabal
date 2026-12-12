@@ -4,6 +4,8 @@ import com.polarishb.pabal.tenant.api.query.mapper.TenantRegistrationQueryMapper
 import com.polarishb.pabal.tenant.application.query.handler.GetTenantRegistrationQueryHandler;
 import com.polarishb.pabal.tenant.application.query.input.GetTenantRegistrationQuery;
 import com.polarishb.pabal.tenant.application.query.output.TenantRegistrationDto;
+import com.polarishb.pabal.tenant.application.service.TenantRegistrationAccessService;
+import com.polarishb.pabal.tenant.domain.exception.TenantRegistrationAccessDeniedException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -15,7 +17,9 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -27,13 +31,16 @@ class TenantRegistrationQueryControllerTest {
     private final GetTenantRegistrationQueryHandler getTenantRegistrationQueryHandler =
             mock(GetTenantRegistrationQueryHandler.class);
 
+    private final TenantRegistrationAccessService tenantRegistrationAccessService =
+            mock(TenantRegistrationAccessService.class);
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         TenantRegistrationQueryController controller = new TenantRegistrationQueryController(
                 new TenantRegistrationQueryMapper(),
-                getTenantRegistrationQueryHandler
+                getTenantRegistrationQueryHandler,
+                tenantRegistrationAccessService
         );
 
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
@@ -138,5 +145,33 @@ class TenantRegistrationQueryControllerTest {
         mockMvc.perform(get("/api/v1/tenant-registrations/{registrationId}", registrationId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("REVERIFICATION_REQUIRED"));
+    }
+
+    @Test
+    void getTenantRegistration_checks_registration_token_header_before_querying() throws Exception {
+        UUID registrationId = UUID.randomUUID();
+        doThrow(new TenantRegistrationAccessDeniedException(registrationId))
+                .when(tenantRegistrationAccessService).requireAccess(registrationId, "wrong-token");
+
+        try {
+            mockMvc.perform(
+                    get("/api/v1/tenant-registrations/{registrationId}", registrationId)
+                            .header("X-Registration-Token", "wrong-token")
+            );
+            throw new AssertionError("Expected TenantRegistrationAccessDeniedException to propagate");
+        } catch (Exception thrown) {
+            Throwable current = thrown;
+            boolean found = false;
+            while (current != null) {
+                if (current instanceof TenantRegistrationAccessDeniedException) {
+                    found = true;
+                    break;
+                }
+                current = current.getCause();
+            }
+            assertThat(found).as("exception chain of %s", thrown).isTrue();
+        }
+
+        verifyNoInteractions(getTenantRegistrationQueryHandler);
     }
 }

@@ -21,7 +21,7 @@ Pabal의 HTTP 계약은 `/api/v1` 아래의 리소스 중심 endpoint로 노출�
 
 | Use Case | Endpoint | Command/Query | Handler | 주요 domain/port | Event |
 | --- | --- | --- | --- | --- | --- |
-| RequestTenantRegistration | `POST /api/v1/tenant-registrations` | `RequestTenantRegistrationCommand` | `RequestTenantRegistrationCommandHandler` | `TenantRegistration`, `TenantRegistrationRepository`, `TenantVerificationTokenGeneratorPort` | none |
+| RequestTenantRegistration | `POST /api/v1/tenant-registrations` | `RequestTenantRegistrationCommand` | `OpenTenantRegistrationCommandHandler` → `RequestTenantRegistrationCommandHandler` + `TenantRegistrationAccessService.issue` (한 transaction) | `TenantRegistration`, `TenantRegistrationRepository`, `TenantRegistrationAccessRepository`, `TenantVerificationTokenGeneratorPort` | none |
 | RenewTenantRegistrationToken | `POST /api/v1/tenant-registrations/{registrationId}/verification-token` | `RenewTenantRegistrationTokenCommand` | `RenewTenantRegistrationTokenCommandHandler` | `TenantRegistration`, `TenantVerificationTokenGeneratorPort` | none |
 | GetTenantRegistration | `GET /api/v1/tenant-registrations/{registrationId}` | `GetTenantRegistrationQuery` | `GetTenantRegistrationQueryHandler` | `TenantRegistrationRepository`, `TenantRegistrationDto` | none |
 | VerifyTenantDomain | scheduler internal, dev `POST /dev/tenant-registrations/{registrationId}/domain-verification` | `VerifyTenantDomainCommand` | `VerifyTenantDomainCommandHandler` | `TenantRegistration`, `DnsTxtLookupPort` | none |

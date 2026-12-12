@@ -3,16 +3,19 @@ package com.polarishb.pabal.tenant.api.command.http;
 import com.polarishb.pabal.tenant.api.command.mapper.TenantRegistrationCommandMapper;
 import com.polarishb.pabal.tenant.application.command.handler.ActivateTenantRegistrationCommandHandler;
 import com.polarishb.pabal.tenant.application.command.handler.RenewTenantRegistrationTokenCommandHandler;
-import com.polarishb.pabal.tenant.application.command.handler.RequestTenantRegistrationCommandHandler;
+import com.polarishb.pabal.tenant.application.command.handler.OpenTenantRegistrationCommandHandler;
 import com.polarishb.pabal.tenant.application.command.handler.ReverifyTenantRegistrationCommandHandler;
 import com.polarishb.pabal.tenant.application.command.input.ActivateTenantRegistrationCommand;
 import com.polarishb.pabal.tenant.application.command.input.RenewTenantRegistrationTokenCommand;
 import com.polarishb.pabal.tenant.application.command.input.RequestTenantRegistrationCommand;
 import com.polarishb.pabal.tenant.application.command.input.ReverifyTenantRegistrationCommand;
 import com.polarishb.pabal.tenant.application.command.output.ActivateTenantRegistrationResult;
+import com.polarishb.pabal.tenant.application.command.output.OpenTenantRegistrationResult;
 import com.polarishb.pabal.tenant.application.command.output.ReverifyTenantRegistrationResult;
 import com.polarishb.pabal.tenant.application.command.output.TenantRegistrationResult;
+import com.polarishb.pabal.tenant.application.service.TenantRegistrationAccessService;
 import com.polarishb.pabal.tenant.domain.exception.TenantDomainVerificationFailedException;
+import com.polarishb.pabal.tenant.domain.exception.TenantRegistrationAccessDeniedException;
 import com.polarishb.pabal.tenant.domain.exception.TenantRegistrationExpiredException;
 import com.polarishb.pabal.tenant.domain.exception.TenantRegistrationNotFoundException;
 import com.polarishb.pabal.tenant.domain.exception.TenantRegistrationNotPendingException;
@@ -44,8 +47,12 @@ class TenantRegistrationCommandControllerTest {
     private static final Instant ACTIVATION_EXPIRES_AT = Instant.parse("2026-06-27T00:00:00Z");
     private static final Instant ACTIVATED_AT = Instant.parse("2026-06-20T00:05:00Z");
 
-    private final RequestTenantRegistrationCommandHandler requestTenantRegistrationCommandHandler =
-            mock(RequestTenantRegistrationCommandHandler.class);
+    private static final String MANAGEMENT_TOKEN = "mgmt-token-abcdefghijklmnopqrstuvwxyz012345";
+
+    private final OpenTenantRegistrationCommandHandler requestTenantRegistrationCommandHandler =
+            mock(OpenTenantRegistrationCommandHandler.class);
+    private final TenantRegistrationAccessService tenantRegistrationAccessService =
+            mock(TenantRegistrationAccessService.class);
     private final RenewTenantRegistrationTokenCommandHandler renewTenantRegistrationTokenCommandHandler =
             mock(RenewTenantRegistrationTokenCommandHandler.class);
     private final ActivateTenantRegistrationCommandHandler activateTenantRegistrationCommandHandler =
@@ -62,7 +69,8 @@ class TenantRegistrationCommandControllerTest {
                 requestTenantRegistrationCommandHandler,
                 renewTenantRegistrationTokenCommandHandler,
                 activateTenantRegistrationCommandHandler,
-                reverifyTenantRegistrationCommandHandler
+                reverifyTenantRegistrationCommandHandler,
+                tenantRegistrationAccessService
         );
 
         LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
@@ -77,16 +85,19 @@ class TenantRegistrationCommandControllerTest {
     void requestTenantRegistration_maps_request_body_to_command_and_returns_created_response() throws Exception {
         UUID registrationId = UUID.randomUUID();
         when(requestTenantRegistrationCommandHandler.handle(any(RequestTenantRegistrationCommand.class)))
-                .thenReturn(new TenantRegistrationResult(
-                        registrationId,
-                        "Acme",
-                        "example.com",
-                        "PENDING_VERIFICATION",
-                        "_pabal-verification.example.com",
-                        "pabal-verification=abcdefghijklmnopqrstuvwxyzABCDEF",
-                        VERIFICATION_EXPIRES_AT,
-                        null,
-                        CREATED_AT
+                .thenReturn(new OpenTenantRegistrationResult(
+                        new TenantRegistrationResult(
+                                registrationId,
+                                "Acme",
+                                "example.com",
+                                "PENDING_VERIFICATION",
+                                "_pabal-verification.example.com",
+                                "pabal-verification=abcdefghijklmnopqrstuvwxyzABCDEF",
+                                VERIFICATION_EXPIRES_AT,
+                                null,
+                                CREATED_AT
+                        ),
+                        MANAGEMENT_TOKEN
                 ));
 
         mockMvc.perform(
@@ -109,7 +120,8 @@ class TenantRegistrationCommandControllerTest {
                 .andExpect(jsonPath("$.verificationExpiresAt").value(VERIFICATION_EXPIRES_AT.toString()))
                 .andExpect(jsonPath("$.activationExpiresAt").doesNotExist())
                 .andExpect(jsonPath("$.expiresAt").doesNotExist())
-                .andExpect(jsonPath("$.createdAt").value(CREATED_AT.toString()));
+                .andExpect(jsonPath("$.createdAt").value(CREATED_AT.toString()))
+                .andExpect(jsonPath("$.managementToken").value(MANAGEMENT_TOKEN));
 
         ArgumentCaptor<RequestTenantRegistrationCommand> commandCaptor =
                 ArgumentCaptor.forClass(RequestTenantRegistrationCommand.class);
@@ -391,5 +403,51 @@ class TenantRegistrationCommandControllerTest {
 
         assertThat(TenantErrorCode.TENANT_DOMAIN_VERIFICATION_FAILED.getCode()).isEqualTo("TNT409002");
         assertThat(TenantErrorCode.TENANT_DOMAIN_VERIFICATION_FAILED.getHttpStatus()).isEqualTo(409);
+    }
+
+    /**
+     * 조회 이외의 관리 endpoint 3종은 handler 호출 전에 X-Registration-Token 을 검증한다.
+     */
+    @Test
+    void management_endpoints_check_registration_token_header_before_calling_handlers() throws Exception {
+        UUID registrationId = UUID.randomUUID();
+        String[] paths = {"verification-token", "activation", "reverification"};
+
+        for (String path : paths) {
+            try {
+                mockMvc.perform(
+                        post("/api/v1/tenant-registrations/{registrationId}/" + path, registrationId)
+                                .header("X-Registration-Token", MANAGEMENT_TOKEN)
+                );
+            } catch (Exception ignored) {
+                // handler mock 이 null 을 반환해 mapper 에서 실패할 수 있다. 이 테스트는 접근 검사 호출만 본다.
+            }
+        }
+
+        verify(tenantRegistrationAccessService, times(paths.length)).requireAccess(registrationId, MANAGEMENT_TOKEN);
+    }
+
+    @Test
+    void management_endpoints_do_not_call_handlers_when_registration_token_is_rejected() throws Exception {
+        UUID registrationId = UUID.randomUUID();
+        doThrow(new TenantRegistrationAccessDeniedException(registrationId))
+                .when(tenantRegistrationAccessService).requireAccess(registrationId, null);
+
+        for (String path : new String[]{"verification-token", "activation", "reverification"}) {
+            try {
+                mockMvc.perform(post("/api/v1/tenant-registrations/{registrationId}/" + path, registrationId));
+                throw new AssertionError("Expected TenantRegistrationAccessDeniedException to propagate for " + path);
+            } catch (Exception thrown) {
+                assertPropagates(thrown, TenantRegistrationAccessDeniedException.class);
+            }
+        }
+
+        verifyNoInteractions(
+                renewTenantRegistrationTokenCommandHandler,
+                activateTenantRegistrationCommandHandler,
+                reverifyTenantRegistrationCommandHandler
+        );
+        assertThat(TenantErrorCode.TENANT_REGISTRATION_ACCESS_DENIED.getCode()).isEqualTo("TNT403001");
+        assertThat(TenantErrorCode.TENANT_REGISTRATION_ACCESS_DENIED.getHttpStatus()).isEqualTo(403);
     }
 }

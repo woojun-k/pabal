@@ -2,6 +2,7 @@ package com.polarishb.pabal.tenant.api.command.mapper;
 
 import com.polarishb.pabal.tenant.api.command.http.request.RequestTenantRegistrationRequest;
 import com.polarishb.pabal.tenant.api.command.http.response.ActivateTenantRegistrationResponse;
+import com.polarishb.pabal.tenant.api.command.http.response.OpenTenantRegistrationResponse;
 import com.polarishb.pabal.tenant.api.command.http.response.ReverifyTenantRegistrationResponse;
 import com.polarishb.pabal.tenant.api.command.http.response.TenantRegistrationResponse;
 import com.polarishb.pabal.tenant.api.command.http.response.VerifyTenantDomainResponse;
@@ -11,6 +12,7 @@ import com.polarishb.pabal.tenant.application.command.input.RequestTenantRegistr
 import com.polarishb.pabal.tenant.application.command.input.ReverifyTenantRegistrationCommand;
 import com.polarishb.pabal.tenant.application.command.input.VerifyTenantDomainCommand;
 import com.polarishb.pabal.tenant.application.command.output.ActivateTenantRegistrationResult;
+import com.polarishb.pabal.tenant.application.command.output.OpenTenantRegistrationResult;
 import com.polarishb.pabal.tenant.application.command.output.ReverifyTenantRegistrationResult;
 import com.polarishb.pabal.tenant.application.command.output.TenantRegistrationResult;
 import com.polarishb.pabal.tenant.application.command.output.VerifyTenantDomainResult;
@@ -39,6 +41,22 @@ public class TenantRegistrationCommandMapper {
 
     public ReverifyTenantRegistrationCommand toReverifyTenantRegistrationCommand(UUID registrationId) {
         return new ReverifyTenantRegistrationCommand(registrationId);
+    }
+
+    public OpenTenantRegistrationResponse toOpenTenantRegistrationResponse(OpenTenantRegistrationResult result) {
+        TenantRegistrationResult registration = result.registration();
+        return new OpenTenantRegistrationResponse(
+                registration.registrationId(),
+                registration.tenantName(),
+                registration.domainName(),
+                registration.status(),
+                registration.verificationDnsName(),
+                registration.verificationTxtValue(),
+                registration.verificationExpiresAt(),
+                registration.activationExpiresAt(),
+                registration.createdAt(),
+                result.managementToken()
+        );
     }
 
     public TenantRegistrationResponse toTenantRegistrationResponse(TenantRegistrationResult result) {

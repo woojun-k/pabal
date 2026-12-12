@@ -92,9 +92,20 @@ Response: `204 No Content`
 
 Status: Implemented — 아래 endpoint 응답은 단일 `expiresAt` 대신 `verificationExpiresAt`/`activationExpiresAt` 두 필드를 노출한다. `status` 필드는 `TenantRegistrationStatus.name()`을 그대로 echo하며 domain의 5-status(`PENDING_VERIFICATION`, `DOMAIN_VERIFIED`, `REVERIFICATION_REQUIRED`, `ACTIVATED`, `EXPIRED`) 전체가 그대로 나타난다. Activation과 reverification은 각각 별도 엔드포인트(`POST .../activation`, `POST .../reverification`)로 노출된다. 자세한 배경은 [ADR-0013](../adr/0013-split-overloaded-expiry-timestamp-into-verification-and-activation-windows.md)과 [Pabal Command-Query 유스케이스 카탈로그](command-query-catalog.md#tenantregistration-domain-전이-모델)를 참고한다.
 
+### Tenant registration 관리 토큰
+
+`/api/v1/tenant-registrations/**`는 JWT 없이 호출하는 onboarding 경로지만, 생성 이후의 요청은 **관리 토큰**을 요구한다.
+
+- `POST /api/v1/tenant-registrations` 응답의 `managementToken`이 관리 토큰이다. 이 응답에서만 내려가고 다시 조회할 수 없다. 서버는 SHA-256 해시만 `tenant_registration_access`에 저장한다.
+- 조회(`GET .../{registrationId}`), 토큰 갱신(`.../verification-token`), 활성화(`.../activation`), 재검증(`.../reverification`)은 `X-Registration-Token: <managementToken>` 헤더가 필요하다.
+- 헤더가 없거나 값이 다르면 `403 TNT403001 TENANT_REGISTRATION_ACCESS_DENIED`를 반환한다. 존재하지 않는 `registrationId`에도 같은 응답을 주어 등록 존재 여부를 노출하지 않는다. 따라서 관리 endpoint에서 `TNT404002`는 토큰 검사를 통과한 뒤에만 나올 수 있다.
+- `registrationId`는 URL과 로그에 남으므로 접근 자격으로 쓰지 않는다.
+
 ### RequestTenantRegistration
 
 `POST /api/v1/tenant-registrations`
+
+응답에는 아래 필드 외에 `managementToken`(string)이 포함된다.
 
 Request:
 
@@ -186,7 +197,7 @@ Response:
 
 - `DOMAIN_VERIFIED` 상태이면서 `activationExpiresAt`이 아직 지나지 않은 registration만 활성화할 수 있다.
 - 활성화에 성공하면 `Tenant`를 정확히 1건 생성하고 registration을 그 tenant에 연결한 뒤 `ACTIVATED`로 전환한다.
-- 인증이 필요 없는 public 엔드포인트다(다른 `/api/v1/tenant-registrations/**` endpoint와 동일한 posture).
+- JWT 인증은 필요 없지만 `X-Registration-Token` 관리 토큰이 필요하다(위 "Tenant registration 관리 토큰" 참고).
 
 주요 오류:
 
