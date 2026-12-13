@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.application.service;
 
+import com.polarishb.pabal.common.event.DomainEventPublisher;
 import com.polarishb.pabal.messenger.application.command.input.GetOrCreateDirectRoomCommand;
 import com.polarishb.pabal.messenger.application.port.out.time.ClockPort;
 import com.polarishb.pabal.messenger.domain.exception.InvalidDirectChatParticipantsException;
@@ -39,6 +40,9 @@ class DirectRoomCreationServiceTest {
     @Mock
     private RoomParticipantPolicy participantPolicy;
 
+    @Mock
+    private DomainEventPublisher eventPublisher;
+
     @InjectMocks
     private DirectRoomCreationService service;
 
@@ -59,7 +63,8 @@ class DirectRoomCreationServiceTest {
                 chatRoomRepository,
                 chatRoomMemberRepository,
                 directChatMappingRepository,
-                participantPolicy
+                participantPolicy,
+                eventPublisher
         );
     }
 
@@ -86,7 +91,8 @@ class DirectRoomCreationServiceTest {
                 clockPort,
                 chatRoomRepository,
                 chatRoomMemberRepository,
-                directChatMappingRepository
+                directChatMappingRepository,
+                eventPublisher
         );
     }
 }

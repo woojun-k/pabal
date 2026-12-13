@@ -1,11 +1,13 @@
 package com.polarishb.pabal.messenger.application.service;
 
+import com.polarishb.pabal.common.event.DomainEventPublisher;
 import com.polarishb.pabal.messenger.application.command.input.GetOrCreateDirectRoomCommand;
 import com.polarishb.pabal.messenger.application.port.out.time.ClockPort;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.ChatRoomPersistenceMapper;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.PersistedChatRoom;
 import com.polarishb.pabal.messenger.contract.persistence.chatroommember.ChatRoomMemberPersistenceMapper;
 import com.polarishb.pabal.messenger.contract.persistence.directchatmapping.DirectChatMappingPersistenceMapper;
+import com.polarishb.pabal.messenger.domain.event.MembersAddedEvent;
 import com.polarishb.pabal.messenger.domain.model.ChatRoom;
 import com.polarishb.pabal.messenger.domain.model.ChatRoomMember;
 import com.polarishb.pabal.messenger.domain.model.DirectChatMapping;
@@ -18,6 +20,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Component
@@ -29,6 +32,7 @@ public class DirectRoomCreationService {
     private final ChatRoomMemberRepository chatRoomMemberRepository;
     private final ClockPort clockPort;
     private final RoomParticipantPolicy participantPolicy;
+    private final DomainEventPublisher eventPublisher;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public UUID create(GetOrCreateDirectRoomCommand command) {
@@ -78,6 +82,13 @@ public class DirectRoomCreationService {
 
         directChatMappingRepository.append(DirectChatMappingPersistenceMapper.toDraft(mapping));
         directChatMappingRepository.flush();
+
+        eventPublisher.publish(new MembersAddedEvent(
+                command.tenantId(),
+                chatRoomId,
+                List.of(command.requesterId(), participantId),
+                now
+        ));
 
         return chatRoomId;
     }
