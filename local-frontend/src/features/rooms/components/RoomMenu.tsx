@@ -1,0 +1,46 @@
+import type { RoomResponse, UUID } from '@/shared/types/api'
+import { Badge } from '@/shared/ui/badge'
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/shared/ui/sidebar'
+import { roomDisplayName } from '../roomName'
+import { RoomTypeIcon } from './RoomTypeIcon'
+
+type RoomMenuProps = {
+  rooms: RoomResponse[]
+  activeRoomId?: UUID | null
+  emptyText: string
+  onSelectRoom: (roomId: UUID) => void
+}
+
+export function RoomMenu({ rooms, activeRoomId = null, emptyText, onSelectRoom }: RoomMenuProps) {
+  const { setOpenMobile } = useSidebar()
+
+  if (rooms.length === 0) {
+    return <p className="px-2 py-1.5 text-sm text-muted-foreground">{emptyText}</p>
+  }
+
+  return (
+    <SidebarMenu>
+      {rooms.map((room) => (
+        <SidebarMenuItem key={room.roomId}>
+          <SidebarMenuButton
+            isActive={room.roomId === activeRoomId}
+            aria-current={room.roomId === activeRoomId ? 'page' : undefined}
+            onClick={() => {
+              setOpenMobile(false)
+              onSelectRoom(room.roomId)
+            }}
+          >
+            <RoomTypeIcon type={room.type} />
+            <span className="truncate">{roomDisplayName(room)}</span>
+            {room.unreadCount > 0 && (
+              <Badge className="ml-auto">
+                {room.unreadCount}
+                <span className="sr-only">개 안 읽음</span>
+              </Badge>
+            )}
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      ))}
+    </SidebarMenu>
+  )
+}
