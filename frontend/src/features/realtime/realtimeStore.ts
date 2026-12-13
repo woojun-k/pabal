@@ -9,9 +9,9 @@ import {
 import type { UUID } from '../../shared/types/api'
 import type {
   RoomEventEnvelope,
-  RoomSubscriptionRevokedRealtimePayload,
   TypingEventPayload,
   TypingRequest,
+  UserControlPayload,
 } from '../../shared/types/realtime'
 
 type RealtimeState = {
@@ -33,7 +33,7 @@ type RealtimeState = {
     handler: (payload: TypingEventPayload) => void,
   ) => SubscriptionHandle
   subscribeUserControl: (
-    handler: (payload: RoomSubscriptionRevokedRealtimePayload) => void,
+    handler: (payload: UserControlPayload) => void,
   ) => SubscriptionHandle
   sendTypingStart: (request: TypingRequest) => void
   sendTypingStop: (request: TypingRequest) => void

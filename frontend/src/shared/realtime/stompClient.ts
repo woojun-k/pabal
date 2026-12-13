@@ -9,7 +9,7 @@ import {
 import SockJS from 'sockjs-client'
 import { env } from '../config/env'
 import {
-  isRoomSubscriptionRevokedPayload,
+  isUserControlPayload,
   parseRoomEvent,
   parseTypingEvent,
 } from './eventGuards'
@@ -17,9 +17,9 @@ import { createStompConnectHeaders } from '../security/session'
 import type { UUID } from '../types/api'
 import type {
   RoomEventEnvelope,
-  RoomSubscriptionRevokedRealtimePayload,
   TypingEventPayload,
   TypingRequest,
+  UserControlPayload,
 } from '../types/realtime'
 import { appDestinations, subscriptionDestinations } from './destinations'
 
@@ -261,9 +261,9 @@ class PabalStompClient {
     )
   }
 
-  subscribeUserControl(handler: JsonHandler<RoomSubscriptionRevokedRealtimePayload>) {
+  subscribeUserControl(handler: JsonHandler<UserControlPayload>) {
     return this.subscribeJson(subscriptionDestinations.userControl, (payload, message) => {
-      if (!isRoomSubscriptionRevokedPayload(payload)) {
+      if (!isUserControlPayload(payload)) {
         this.emitError({
           message: `Invalid user control payload from ${subscriptionDestinations.userControl}`,
         })

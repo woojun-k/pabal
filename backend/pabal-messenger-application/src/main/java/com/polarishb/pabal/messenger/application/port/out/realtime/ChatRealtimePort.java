@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.application.port.out.realtime;
 
+import com.polarishb.pabal.messenger.contract.realtime.RoomSubscriptionGrantedRealtimePayload;
 import com.polarishb.pabal.messenger.contract.realtime.RoomSubscriptionRevokedRealtimePayload;
 import com.polarishb.pabal.messenger.contract.realtime.RoomEventEnvelope;
 import com.polarishb.pabal.messenger.contract.realtime.TypingEventPayload;
@@ -14,6 +15,12 @@ public interface ChatRealtimePort {
 
     /** 저장하지 않고 바로 보낸다. 실패해도 다시 보내지 않는다. */
     void publishTyping(UUID tenantId, UUID chatRoomId, TypingEventPayload payload);
+
+    void publishSubscriptionGrants(
+            UUID tenantId,
+            Collection<UUID> userIds,
+            RoomSubscriptionGrantedRealtimePayload payload
+    );
 
     void publishSubscriptionRevocations(
             UUID tenantId,

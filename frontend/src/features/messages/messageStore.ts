@@ -6,7 +6,8 @@ import {
   isMessageReactionChangedEvent,
   isMessageSentEvent,
 } from '../../shared/realtime/eventGuards'
-import type { MessagePageResponse, UUID } from '../../shared/types/api'
+import { apiContract } from '../../shared/constants/apiContract'
+import type { UUID } from '../../shared/types/api'
 import type { RoomEventEnvelope } from '../../shared/types/realtime'
 import {
   applyMessageDeletedPayload,
@@ -22,7 +23,6 @@ import {
   type MessageDeliveryStatus,
   type ReconciledMessage,
 } from '../../shared/utils/messageReconciliation'
-import { canLoadNextPage } from '../../shared/utils/pagination'
 import { createUuid } from '../../shared/utils/uuid'
 import {
   deleteMessage,
@@ -39,8 +39,6 @@ export type MessageView = ReconciledMessage
 
 type RoomMessageState = {
   messages: MessageView[]
-  nextCursor: number | null
-  hasNext: boolean
 }
 
 type MessageState = {
@@ -48,7 +46,11 @@ type MessageState = {
   isLoading: boolean
   isSending: boolean
   error: ApiError | null
-  loadMessages: (chatRoomId: UUID, reset?: boolean) => Promise<void>
+  loadMessages: (chatRoomId: UUID) => Promise<void>
+  /* beforeSequence보다 앞의 메시지를 읽는다. 실패하면 부른 쪽이 다시 시도하도록 error에 남기지 않고 던진다 */
+  loadMessagesBefore: (chatRoomId: UUID, beforeSequence: number) => Promise<void>
+  /* 연결이 끊긴 동안 놓친 메시지와 변경을 반영한다. 열어 둔 방은 이미 읽은 범위를 다시 읽고, 다른 방은 열 때 읽도록 비운다 */
+  syncMessages: (activeRoomId: UUID | null) => Promise<void>
   sendTextMessage: (chatRoomId: UUID, senderId: UUID, content: string) => Promise<void>
   replyTextMessage: (
     chatRoomId: UUID,
@@ -66,36 +68,7 @@ type MessageState = {
 
 const emptyRoomState = (): RoomMessageState => ({
   messages: [],
-  nextCursor: null,
-  hasNext: false,
 })
-
-const messagePageToState = (
-  previous: RoomMessageState | undefined,
-  page: MessagePageResponse,
-  reset: boolean,
-) => {
-  const pageMessages = mapPageMessagesToSent(page.messages)
-  const previousMessages = previous?.messages ?? []
-  const maxPageSequence = pageMessages.reduce(
-    (max, message) => Math.max(max, message.sequence),
-    0,
-  )
-  const baseMessages = reset
-    ? previousMessages.filter(
-        (message) =>
-          isOptimisticMessage(message) ||
-          maxPageSequence === 0 ||
-          message.sequence > maxPageSequence,
-      )
-    : previousMessages
-
-  return {
-    messages: mergeMessagesByClientMessageId(baseMessages, pageMessages),
-    nextCursor: page.nextCursor,
-    hasNext: page.hasNext,
-  }
-}
 
 const updateRoomMessages = (
   rooms: Record<UUID, RoomMessageState>,
@@ -132,32 +105,101 @@ const currentSessionSet = () => {
   }
 }
 
+const applyEvent = (messages: MessageView[], event: RoomEventEnvelope): MessageView[] => {
+  if (isMessageSentEvent(event)) {
+    return confirmSentMessage(messages, messageFromSentPayload(event.payload))
+  }
+  if (isMessageEditedEvent(event)) {
+    return applyMessageEditedPayload(messages, event.payload)
+  }
+  if (isMessageReactionChangedEvent(event)) {
+    return applyReactionChangedPayload(messages, event.payload)
+  }
+  if (isMessageDeletedEvent(event)) {
+    return applyMessageDeletedPayload(messages, event.payload)
+  }
+  return messages
+}
+
+/* 응답을 기다리는 조회마다 그동안 온 event. 응답은 event보다 먼저 만들어졌을 수 있으므로 합친 뒤 다시 적용한다 */
+const eventsDuringLoads = new Set<RoomEventEnvelope[]>()
+
+const loadPage = async (chatRoomId: UUID, beforeSequence?: number, size?: number) => {
+  const set = currentSessionSet()
+  const events: RoomEventEnvelope[] = []
+  eventsDuringLoads.add(events)
+
+  try {
+    const { messages } = await listMessages(chatRoomId, beforeSequence, size)
+    set((state) => ({
+      rooms: updateRoomMessages(state.rooms, chatRoomId, (roomState) =>
+        events
+          .filter((event) => event.chatRoomId === chatRoomId)
+          .reduce(
+            applyEvent,
+            mergeMessagesByClientMessageId(roomState.messages, mapPageMessagesToSent(messages)),
+          ),
+      ),
+    }))
+    return messages
+  } finally {
+    eventsDuringLoads.delete(events)
+  }
+}
+
 export const useMessageStore = create<MessageState>((setState, get) => ({
   rooms: {},
   isLoading: false,
   isSending: false,
   error: null,
 
-  loadMessages: async (chatRoomId, reset = true) => {
+  loadMessages: async (chatRoomId) => {
     const set = currentSessionSet()
-    const previous = get().rooms[chatRoomId]
-    if (!reset && !canLoadNextPage(previous)) {
-      return
-    }
-
     set({ isLoading: true, error: null })
 
     try {
-      const page = await listMessages(chatRoomId, reset ? null : previous?.nextCursor)
-      set((state) => ({
-        isLoading: false,
-        rooms: {
-          ...state.rooms,
-          [chatRoomId]: messagePageToState(state.rooms[chatRoomId], page, reset),
-        },
-      }))
+      await loadPage(chatRoomId)
+      set({ isLoading: false })
     } catch (error) {
       set({ isLoading: false, error: toApiError(error) })
+    }
+  },
+
+  loadMessagesBefore: async (chatRoomId, beforeSequence) => {
+    await loadPage(chatRoomId, beforeSequence)
+  },
+
+  syncMessages: async (activeRoomId) => {
+    const set = currentSessionSet()
+    const loadedSequences = (activeRoomId ? get().rooms[activeRoomId]?.messages ?? [] : [])
+      .filter((message) => !isOptimisticMessage(message))
+      .map((message) => message.sequence)
+
+    /* 보내지 못한 메시지는 서버에 없으므로 남긴다 */
+    set((state) => ({
+      rooms: Object.fromEntries(
+        Object.entries(state.rooms).map(([roomId, room]) => [
+          roomId,
+          roomId === activeRoomId ? room : { messages: room.messages.filter(isOptimisticMessage) },
+        ]),
+      ),
+    }))
+
+    if (!activeRoomId) {
+      return
+    }
+
+    try {
+      let beforeSequence: number | undefined
+
+      do {
+        const page = await loadPage(activeRoomId, beforeSequence, apiContract.message.pageSizeMax)
+        const pageStart = page[0]?.sequence ?? 0
+        const nextLoaded = loadedSequences.findLast((sequence) => sequence < pageStart)
+        beforeSequence = nextLoaded === undefined ? undefined : nextLoaded + 1
+      } while (beforeSequence !== undefined)
+    } catch (error) {
+      set({ error: toApiError(error) })
     }
   },
 
@@ -364,38 +406,17 @@ export const useMessageStore = create<MessageState>((setState, get) => ({
   },
 
   applyRoomEvent: (event) => {
-    if (isMessageSentEvent(event)) {
-      const message = messageFromSentPayload(event.payload)
-      setState((state) => ({
-        rooms: updateRoomMessages(state.rooms, event.chatRoomId, (roomState) =>
-          confirmSentMessage(roomState.messages, message),
-        ),
-      }))
-      return
-    }
+    eventsDuringLoads.forEach((events) => events.push(event))
 
-    if (isMessageEditedEvent(event)) {
+    if (
+      isMessageSentEvent(event) ||
+      isMessageEditedEvent(event) ||
+      isMessageReactionChangedEvent(event) ||
+      isMessageDeletedEvent(event)
+    ) {
       setState((state) => ({
         rooms: updateRoomMessages(state.rooms, event.chatRoomId, (roomState) =>
-          applyMessageEditedPayload(roomState.messages, event.payload),
-        ),
-      }))
-      return
-    }
-
-    if (isMessageReactionChangedEvent(event)) {
-      setState((state) => ({
-        rooms: updateRoomMessages(state.rooms, event.chatRoomId, (roomState) =>
-          applyReactionChangedPayload(roomState.messages, event.payload),
-        ),
-      }))
-      return
-    }
-
-    if (isMessageDeletedEvent(event)) {
-      setState((state) => ({
-        rooms: updateRoomMessages(state.rooms, event.chatRoomId, (roomState) =>
-          applyMessageDeletedPayload(roomState.messages, event.payload),
+          applyEvent(roomState.messages, event),
         ),
       }))
     }

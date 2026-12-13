@@ -13,6 +13,7 @@ import type {
   RoomEventType,
   RoomSubscriptionRevokedRealtimePayload,
   TypingEventPayload,
+  UserControlPayload,
 } from '../types/realtime'
 
 export type MessageSentEvent = RoomEventEnvelope<MessageSentRealtimePayload> & {
@@ -117,6 +118,13 @@ export const isRoomSubscriptionRevokedPayload = (
 
   return isUuidLike(value.tenantId) && isUuidLike(value.chatRoomId) && isString(value.revokedAt)
 }
+
+export const isUserControlPayload = (value: unknown): value is UserControlPayload =>
+  isRoomSubscriptionRevokedPayload(value) ||
+  (isRecord(value) &&
+    isUuidLike(value.tenantId) &&
+    isUuidLike(value.chatRoomId) &&
+    isString(value.grantedAt))
 
 /* 서버가 나중에 추가한 type은 오류가 아니므로 null을 돌려주고 무시한다 */
 export const parseRoomEvent = (body: string): RoomEventEnvelope | null => {

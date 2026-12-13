@@ -112,3 +112,13 @@ export type RoomSubscriptionRevokedRealtimePayload = {
   chatRoomId: UUID
   revokedAt: Instant
 }
+
+export type RoomSubscriptionGrantedRealtimePayload = {
+  tenantId: UUID
+  chatRoomId: UUID
+  grantedAt: Instant
+}
+
+export type UserControlPayload =
+  | RoomSubscriptionRevokedRealtimePayload
+  | RoomSubscriptionGrantedRealtimePayload

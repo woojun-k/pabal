@@ -8,9 +8,9 @@ import type {
 import type { UUID } from '../../shared/types/api'
 import type {
   RoomEventEnvelope,
-  RoomSubscriptionRevokedRealtimePayload,
   TypingEventPayload,
   TypingRequest,
+  UserControlPayload,
 } from '../../shared/types/realtime'
 import { principalFromToken } from '../mockAuth'
 import type { MockPrincipal } from '../mockAuth'
@@ -111,9 +111,9 @@ class MockRealtimeClient {
     })
   }
 
-  subscribeUserControl(handler: JsonHandler<RoomSubscriptionRevokedRealtimePayload>) {
+  subscribeUserControl(handler: JsonHandler<UserControlPayload>) {
     return this.subscribe(subscriptionDestinations.userControl, (payload) => {
-      handler(payload as RoomSubscriptionRevokedRealtimePayload, mockMessage(payload))
+      handler(payload as UserControlPayload, mockMessage(payload))
     })
   }
 
@@ -129,7 +129,7 @@ class MockRealtimeClient {
     this.publish(subscriptionDestinations.roomEvents(event.tenantId, event.chatRoomId), event)
   }
 
-  publishUserControl(payload: RoomSubscriptionRevokedRealtimePayload) {
+  publishUserControl(payload: UserControlPayload) {
     this.publish(subscriptionDestinations.userControl, payload)
   }
 

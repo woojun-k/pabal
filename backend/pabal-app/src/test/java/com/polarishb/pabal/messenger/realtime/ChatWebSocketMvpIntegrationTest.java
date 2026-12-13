@@ -201,6 +201,57 @@ class ChatWebSocketMvpIntegrationTest {
     }
 
     @Test
+    void direct_room_members_are_told_to_subscribe_when_room_is_created() throws Exception {
+        assertMembersToldToSubscribe("/api/v1/chat-rooms/direct", "{\"participantId\":\"%s\"}");
+    }
+
+    @Test
+    void group_members_are_told_to_subscribe_when_room_is_created() throws Exception {
+        assertMembersToldToSubscribe("/api/v1/chat-rooms/groups", "{\"participantIds\":[\"%s\"]}");
+    }
+
+    private void assertMembersToldToSubscribe(String createPath, String bodyTemplate) throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID requesterId = UUID.randomUUID();
+        UUID participantId = UUID.randomUUID();
+        insertActiveTenantWithUser(tenantId, requesterId, "Requester");
+        insertActiveTenantUser(tenantId, participantId, "Participant");
+
+        StompTestClient requesterClient = stompClient();
+        StompTestClient participantClient = stompClient();
+        StompSession requesterSession = null;
+        StompSession participantSession = null;
+
+        try {
+            String requesterToken = tokenFor(requesterId, tenantId, "tenant_admin");
+            requesterSession = connect(requesterClient.client(), requesterToken);
+            participantSession = connect(participantClient.client(), tokenFor(participantId, tenantId));
+            BlockingQueue<Map<String, Object>> requesterControl = new LinkedBlockingQueue<>();
+            BlockingQueue<Map<String, Object>> participantControl = new LinkedBlockingQueue<>();
+            requesterSession.subscribe("/user/queue/chat.control", mapFrameHandler(requesterControl));
+            participantSession.subscribe("/user/queue/chat.control", mapFrameHandler(participantControl));
+            awaitSubscriptionCount("/user/queue/chat.control", 2);
+
+            HttpResponse<String> created =
+                    authenticatedPost(createPath, bodyTemplate.formatted(participantId), requesterToken);
+            assertThat(created.statusCode()).isBetween(200, 201);
+
+            for (BlockingQueue<Map<String, Object>> control : List.of(requesterControl, participantControl)) {
+                Map<String, Object> grant = control.poll(10, TimeUnit.SECONDS);
+                assertThat(grant).isNotNull();
+                assertThat(grant.get("tenantId")).isEqualTo(tenantId.toString());
+                assertThat(created.body()).contains(grant.get("chatRoomId").toString());
+                assertThat(grant.get("grantedAt")).isNotNull();
+            }
+        } finally {
+            disconnect(participantSession);
+            disconnect(requesterSession);
+            participantClient.close();
+            requesterClient.close();
+        }
+    }
+
+    @Test
     void new_messages_arrive_in_sequence_order_under_load() throws Exception {
         int messageCount = 300;
         UUID tenantId = UUID.randomUUID();
