@@ -1,6 +1,6 @@
 # 데이터베이스 스키마와 제약
 
-schema의 기준은 `pabal-app/src/main/resources/db/migration`의 Flyway migration이다. Hibernate는 `ddl-auto: validate`로 mapping만 검증한다. 이 문서는 SQL만 봐서는 알기 어려운 설계 의도를 설명한다. 전체 column과 제약은 migration 파일에서 확인한다.
+schema의 기준은 `backend/pabal-app/src/main/resources/db/migration`의 Flyway migration이다. Hibernate는 `ddl-auto: validate`로 mapping만 검증한다. 이 문서는 SQL만 봐서는 알기 어려운 설계 의도를 설명한다. 전체 column과 제약은 migration 파일에서 확인한다.
 
 | Migration | 내용 |
 | --- | --- |

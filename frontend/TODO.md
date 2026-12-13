@@ -82,8 +82,8 @@ Working plan for the Pabal chat frontend on the `front` branch.
 ## Branch / Commit Policy
 
 - Current frontend work lives on the local `front` branch.
-- `local-frontend/` is tracked normally so frontend changes can be committed.
-- `.env.local`, `dist/`, and `node_modules/` remain ignored by `local-frontend/.gitignore`.
+- `frontend/` is tracked normally so frontend changes can be committed.
+- `.env.local`, `dist/`, and `node_modules/` remain ignored by `frontend/.gitignore`.
 - Push and PR creation require explicit approval.
 
 ## Backend Contract TODO

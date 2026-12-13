@@ -1,5 +1,7 @@
 # 모듈 구조와 의존 규칙
 
+백엔드 모듈은 모두 `backend` 폴더에 있다. 이 문서의 경로와 명령은 그 폴더를 기준으로 한다.
+
 ## Context 모듈
 
 tenant, user, workspace, messenger는 같은 다섯 모듈로 나뉜다. 이름은 `pabal-{context}-{layer}` 형식이다.
@@ -35,7 +37,7 @@ tenant, user, workspace, messenger는 같은 다섯 모듈로 나뉜다. 이름�
 
 ## 의존 규칙
 
-아래 표에 없는 production 의존은 빌드가 실패한다. 기준은 루트 `build.gradle.kts`의 `allowedProjectDependencies`다.
+아래 표에 없는 production 의존은 빌드가 실패한다. 기준은 `build.gradle.kts`의 `allowedProjectDependencies`다.
 
 | 모듈 | 의존할 수 있는 모듈 |
 | --- | --- |

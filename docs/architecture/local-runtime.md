@@ -2,12 +2,12 @@
 
 ## 빠른 시작
 
-JDK 25와 실행 중인 Docker가 필요하다.
+JDK 25와 실행 중인 Docker가 필요하다. 이 문서의 백엔드 명령은 `backend` 폴더에서 실행한다.
 
 1. `.env.example`을 복사해 `.env.local`을 만든다.
 
    ```bash
-   cp .env.example .env.local
+   cd backend && cp .env.example .env.local
    ```
 
 2. `local` profile로 실행한다. PostgreSQL, Redis, OpenTelemetry Collector 컨테이너는 애플리케이션과 함께 시작된다.
@@ -51,10 +51,10 @@ JDK 25와 실행 중인 Docker가 필요하다.
 채팅 화면을 백엔드에 연결해 확인한다. Node.js 22가 필요하다.
 
 1. 위의 2단계까지 진행해 백엔드를 실행한다.
-2. 다른 터미널에서 화면을 실행한다. `VITE_BACKEND_MODE`를 생략하면 백엔드 없이 mock 데이터로 동작한다.
+2. 다른 터미널을 저장소 최상위에서 열고 화면을 실행한다. `VITE_BACKEND_MODE`를 생략하면 백엔드 없이 mock 데이터로 동작한다.
 
    ```bash
-   cd local-frontend && npm ci && VITE_BACKEND_MODE=real npm run dev
+   cd frontend && npm ci && VITE_BACKEND_MODE=real npm run dev
    ```
 
 3. `http://localhost:5173`을 열고 설정 화면에서 **새 tenant**, **Issue local token**을 차례로 누른다. 그 ID의 user가 없으면 함께 만든다.
@@ -67,7 +67,7 @@ JDK 25와 실행 중인 Docker가 필요하다.
 1. `.env.example`을 복사해 `.env.test`를 만든다.
 
    ```bash
-   cp .env.example .env.test
+   cd backend && cp .env.example .env.test
    ```
 
 2. 전체 테스트를 실행한다. 통합 테스트는 Testcontainers로 PostgreSQL, Redis, OpenTelemetry Collector, RabbitMQ를 띄우므로 Docker가 필요하다.

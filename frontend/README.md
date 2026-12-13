@@ -1,4 +1,4 @@
-# Pabal Local Frontend
+# Pabal Frontend
 
 React + TypeScript + Vite chat frontend for local development.
 

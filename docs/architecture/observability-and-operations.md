@@ -27,7 +27,7 @@ STOMP relay 상태는 readiness에 포함되지 않는다. 별도로 감시해�
 - 오류 응답의 `traceId`로 서버 로그를 찾을 수 있다. 값은 OpenTelemetry span에서 얻고, 없으면 MDC의 `traceId`를 쓴다.
 - 5xx 응답에는 공통 메시지만 담는다. 내부 메시지와 stack trace는 서버 로그에만 남긴다.
 - `local` profile은 WebSocket, security, Flyway 로그를 `DEBUG`나 `TRACE`로 기록한다. 민감한 정보가 남을 수 있으므로 운영에서 같은 수준을 쓰지 않는다.
-- 로컬 OpenTelemetry Collector는 받은 데이터를 컨테이너 로그에 출력한다. 설정은 `docker/otel/otel-collector.local.yaml`에 있다.
+- 로컬 OpenTelemetry Collector는 받은 데이터를 컨테이너 로그에 출력한다. 설정은 `backend/docker/otel/otel-collector.local.yaml`에 있다.
 
 ## 운영 환경 변수
 
