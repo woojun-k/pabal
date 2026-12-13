@@ -16,12 +16,16 @@ import org.springframework.messaging.simp.broker.BrokerAvailabilityEvent;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.stream.IntStream;
 
@@ -33,6 +37,7 @@ class RealtimeOutboxDispatcherTest extends AbstractPostgresDataJpaTest {
 
     private final List<String> sent = new CopyOnWriteArrayList<>();
     private volatile String rejectedPayload;
+    private volatile Runnable beforeBatch = () -> {};
 
     @Autowired
     private RealtimeOutbox outbox;
@@ -58,7 +63,13 @@ class RealtimeOutboxDispatcherTest extends AbstractPostgresDataJpaTest {
         dispatcher = new RealtimeOutboxDispatcher(
                 outbox,
                 new SimpMessagingTemplate(broker),
-                new TransactionTemplate(transactionManager),
+                new TransactionOperations() {
+                    @Override
+                    public <T> T execute(TransactionCallback<T> action) {
+                        beforeBatch.run();
+                        return new TransactionTemplate(transactionManager).execute(action);
+                    }
+                },
                 20
         );
     }
@@ -86,9 +97,18 @@ class RealtimeOutboxDispatcherTest extends AbstractPostgresDataJpaTest {
 
     @Test
     void messages_wait_until_broker_becomes_available() throws InterruptedException {
+        CountDownLatch batchStarted = new CountDownLatch(1);
+        CountDownLatch brokerLost = new CountDownLatch(1);
+        beforeBatch = () -> {
+            batchStarted.countDown();
+            awaitLatch(brokerLost);
+        };
         dispatcher.onBrokerAvailability(new BrokerAvailabilityEvent(true, this));
+        assertThat(batchStarted.await(10, TimeUnit.SECONDS)).isTrue();
+
         dispatcher.onBrokerAvailability(new BrokerAvailabilityEvent(false, this));
         append("/topic/a", "1");
+        brokerLost.countDown();
         Thread.sleep(Duration.ofMillis(200));
         assertThat(sent).isEmpty();
 
@@ -131,6 +151,14 @@ class RealtimeOutboxDispatcherTest extends AbstractPostgresDataJpaTest {
 
     private long remaining() {
         return jdbc.sql("SELECT count(*) FROM realtime_outbox").query(Long.class).single();
+    }
+
+    private static void awaitLatch(CountDownLatch latch) {
+        try {
+            latch.await();
+        } catch (InterruptedException ex) {
+            throw new IllegalStateException(ex);
+        }
     }
 
     private static void await(BooleanSupplier condition) {
