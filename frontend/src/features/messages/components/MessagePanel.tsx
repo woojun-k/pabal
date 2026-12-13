@@ -30,6 +30,7 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
     isSending,
     error,
     loadMessages,
+    loadMessagesBefore,
     sendTextMessage,
     editTextMessage,
     deleteTextMessage,
@@ -42,7 +43,7 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
   const title = room.type === 'CHANNEL' ? `#${name}` : name
 
   useEffect(() => {
-    void loadMessages(roomId, true)
+    void loadMessages(roomId)
   }, [loadMessages, roomId])
 
   const startEdit = (message: MessageView) => {
@@ -115,6 +116,7 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
           messages={messages}
           currentUserId={currentUserId}
           isLoading={isLoading}
+          onLoadBefore={(sequence) => loadMessagesBefore(roomId, sequence)}
           onReact={(message, emoji) => {
             if (currentUserId) {
               void toggleReaction(roomId, message.messageId, currentUserId, emoji)

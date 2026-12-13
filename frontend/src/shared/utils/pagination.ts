@@ -29,6 +29,3 @@ export const appendCursorPage = <TItem>(
   nextCursor: page.nextCursor,
   hasNext: page.hasNext,
 })
-
-export const canLoadNextPage = (page?: Pick<CursorPage<unknown>, 'hasNext' | 'nextCursor'>) =>
-  Boolean(page?.hasNext && page.nextCursor !== null)
