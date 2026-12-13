@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { AtSignIcon, PlusIcon, SmileIcon } from 'lucide-react'
+import { AtSignIcon, PlusIcon } from 'lucide-react'
 import { IconButton } from '@/shared/components/IconButton'
 import { apiContract } from '@/shared/constants/apiContract'
 import type { UUID } from '@/shared/types/api'
@@ -11,9 +11,11 @@ import {
   InputGroupButton,
   InputGroupTextarea,
 } from '@/shared/ui/input-group'
+import { addedEmojis, recordEmojiUsage } from '../emojiUsage'
 import { contentFromDraft, editDraft, insertMention, type MessageDraft } from '../messageDraft'
 import { mentionOptionId, useMentionPicker } from '../useMentionPicker'
 import { DraftHighlight } from './DraftHighlight'
+import { EmojiPicker } from './EmojiPicker'
 import { MentionList } from './MentionList'
 
 type MessageComposerProps = {
@@ -71,15 +73,25 @@ export function MessageComposer({
   })
   const isMentionListOpen = mentionPicker.candidates.length > 0
 
-  const startMention = () => {
+  /* 커서 자리에 넣고, 선택한 글자가 있으면 바꾼다 */
+  const insertText = (toInserted: (before: string) => string) => {
     const { selectionStart, selectionEnd } = textareaRef.current ?? { selectionStart: 0, selectionEnd: 0 }
     const before = draft.text.slice(0, selectionStart)
-    const inserted = /[\w@]$/.test(before) ? ' @' : '@'
+    const inserted = toInserted(before)
     const nextCaret = selectionStart + inserted.length
     applyDraft(
       editDraft(draft, before + inserted + draft.text.slice(selectionEnd), nextCaret),
       nextCaret,
     )
+  }
+
+  const startMention = () => insertText((before) => (/[\w@]$/.test(before) ? ' @' : '@'))
+
+  /* 휴대폰 키보드나 Win+.처럼 이모지 창을 거치지 않은 입력도 센다. 붙여넣기와 실행 취소는 고른 것이 아니므로 뺀다 */
+  const recordTypedEmojis = (text: string, inputType: string) => {
+    if (currentUserId && (inputType === 'insertText' || inputType === 'insertCompositionText')) {
+      recordEmojiUsage(currentUserId, addedEmojis(draft.text, text))
+    }
   }
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -127,6 +139,7 @@ export function MessageComposer({
             onChange={(event) => {
               const { value, selectionEnd } = event.target
               setCaret(selectionEnd)
+              recordTypedEmojis(value, (event.nativeEvent as InputEvent).inputType)
               onChange(editDraft(draft, value, selectionEnd))
             }}
             onSelect={(event) => setCaret(event.currentTarget.selectionEnd)}
@@ -150,9 +163,11 @@ export function MessageComposer({
           <IconButton label="첨부 (준비 중)" size="icon-sm" disabled>
             <PlusIcon />
           </IconButton>
-          <IconButton label="이모지 (준비 중)" size="icon-sm" disabled>
-            <SmileIcon />
-          </IconButton>
+          <EmojiPicker
+            currentUserId={currentUserId}
+            inputRef={textareaRef}
+            onPick={(emoji) => insertText(() => emoji)}
+          />
           <IconButton label="멘션" size="icon-sm" onClick={startMention}>
             <AtSignIcon />
           </IconButton>
