@@ -1,6 +1,6 @@
 package com.polarishb.pabal.security.dev;
 
-import com.polarishb.pabal.security.config.JwtSecurityProperties;
+import com.polarishb.pabal.security.properties.JwtSecurityProperties;
 import com.polarishb.pabal.security.time.ClockPort;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jwt.Jwt;

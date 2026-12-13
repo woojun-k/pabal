@@ -1,8 +1,8 @@
 package com.polarishb.pabal.security.token;
 
 import com.polarishb.pabal.common.util.Sha256;
-import com.polarishb.pabal.security.config.JwtSecurityProperties;
-import com.polarishb.pabal.security.config.RefreshTokenReplayProperties;
+import com.polarishb.pabal.security.properties.JwtSecurityProperties;
+import com.polarishb.pabal.security.properties.RefreshTokenReplayProperties;
 import com.polarishb.pabal.security.time.ClockPort;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;

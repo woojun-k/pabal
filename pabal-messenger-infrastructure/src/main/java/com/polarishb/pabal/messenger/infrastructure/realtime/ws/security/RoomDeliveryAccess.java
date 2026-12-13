@@ -3,8 +3,7 @@ package com.polarishb.pabal.messenger.infrastructure.realtime.ws.security;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomReadRepository;
-import com.polarishb.pabal.messenger.infrastructure.config.WebsocketRoomAccessProperties;
-import com.polarishb.pabal.messenger.infrastructure.realtime.ws.RoomTopic;
+import com.polarishb.pabal.messenger.infrastructure.realtime.ws.destination.RoomTopic;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;

@@ -1,7 +1,7 @@
 package com.polarishb.pabal.security.authentication;
 
 import com.polarishb.pabal.authorization.AuthorityNormalizer;
-import com.polarishb.pabal.security.config.JwtSecurityProperties;
+import com.polarishb.pabal.security.properties.JwtSecurityProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;

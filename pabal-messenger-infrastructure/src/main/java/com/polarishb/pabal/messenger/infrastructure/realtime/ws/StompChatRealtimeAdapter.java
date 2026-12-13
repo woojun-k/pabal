@@ -4,6 +4,7 @@ import com.polarishb.pabal.messenger.application.port.out.realtime.ChatRealtimeP
 import com.polarishb.pabal.messenger.contract.realtime.RoomSubscriptionRevokedRealtimePayload;
 import com.polarishb.pabal.messenger.contract.realtime.RoomEventEnvelope;
 import com.polarishb.pabal.messenger.contract.realtime.TypingEventPayload;
+import com.polarishb.pabal.messenger.infrastructure.realtime.ws.destination.RoomTopic;
 import com.polarishb.pabal.messenger.infrastructure.realtime.ws.security.RealtimePrincipal;
 import com.polarishb.pabal.messenger.infrastructure.realtime.ws.security.RoomDeliveryAccess;
 import lombok.RequiredArgsConstructor;

@@ -2,6 +2,8 @@ package com.polarishb.pabal.security.config;
 
 import com.polarishb.pabal.security.authentication.PabalJwtAuthenticationConverter;
 import com.polarishb.pabal.security.context.CurrentAuthenticationScopeFilter;
+import com.polarishb.pabal.security.properties.JwtSecurityProperties;
+import com.polarishb.pabal.security.properties.RefreshTokenReplayProperties;
 import com.polarishb.pabal.security.token.RefreshTokenIssuanceCondition;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;

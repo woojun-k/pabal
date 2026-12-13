@@ -1,4 +1,4 @@
-package com.polarishb.pabal.messenger.infrastructure.config;
+package com.polarishb.pabal.messenger.infrastructure.realtime.ws.security;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;

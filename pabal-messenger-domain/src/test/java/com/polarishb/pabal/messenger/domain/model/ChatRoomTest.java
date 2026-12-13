@@ -128,6 +128,40 @@ class ChatRoomTest {
     }
 
     @Test
+    void non_active_private_channel_rejects_join_with_status_error_first() {
+        Instant createdAt = Instant.parse("2026-04-02T00:00:00Z");
+        ChatRoom room = ChatRoom.createChannel(
+                "secret",
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                true,
+                "private room",
+                createdAt
+        ).scheduleForDeletion(createdAt.plusSeconds(60), 30);
+
+        assertThat(room.canJoin()).isFalse();
+        assertThatThrownBy(room::validateCanJoin)
+                .isInstanceOf(RoomOperationNotAllowedException.class);
+    }
+
+    @Test
+    void active_channel_without_settings_rejects_self_join() {
+        ChatRoom room = ChatRoom.create(
+                RoomType.CHANNEL,
+                new ChannelName("general"),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                null,
+                Instant.parse("2026-04-02T00:00:00Z")
+        );
+
+        assertThat(room.canJoin()).isFalse();
+        assertThatThrownBy(room::validateCanJoin)
+                .isInstanceOf(RoomJoinForbiddenException.class);
+    }
+
+    @Test
     void deleteImmediately_requires_pending_deletion_status() {
         Instant createdAt = Instant.parse("2026-04-02T00:00:00Z");
         ChatRoom room = ChatRoom.createChannel(

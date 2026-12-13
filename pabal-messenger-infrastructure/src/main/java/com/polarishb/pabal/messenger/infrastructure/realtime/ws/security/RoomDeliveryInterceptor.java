@@ -1,6 +1,6 @@
 package com.polarishb.pabal.messenger.infrastructure.realtime.ws.security;
 
-import com.polarishb.pabal.messenger.infrastructure.realtime.ws.RoomTopic;
+import com.polarishb.pabal.messenger.infrastructure.realtime.ws.destination.RoomTopic;
 import com.polarishb.pabal.security.authentication.PabalPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;

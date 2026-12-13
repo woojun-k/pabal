@@ -1,4 +1,4 @@
-package com.polarishb.pabal.messenger.infrastructure.realtime.ws;
+package com.polarishb.pabal.messenger.infrastructure.realtime.ws.destination;
 
 import java.util.Optional;
 import java.util.UUID;

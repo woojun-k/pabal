@@ -1,4 +1,4 @@
-package com.polarishb.pabal.security.config;
+package com.polarishb.pabal.security.properties;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 

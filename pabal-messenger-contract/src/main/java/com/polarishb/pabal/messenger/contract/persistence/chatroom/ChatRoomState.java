@@ -1,9 +1,12 @@
 package com.polarishb.pabal.messenger.contract.persistence.chatroom;
 
+import com.polarishb.pabal.common.exception.InvalidInputException;
 import com.polarishb.pabal.messenger.domain.model.snapshot.ChatRoomSnapshot;
 import com.polarishb.pabal.messenger.domain.model.type.RoomStatus;
 import com.polarishb.pabal.messenger.domain.model.type.RoomType;
+import com.polarishb.pabal.messenger.domain.model.vo.ChannelName;
 import com.polarishb.pabal.messenger.domain.model.vo.ChannelSettings;
+import com.polarishb.pabal.messenger.domain.model.vo.OptionalName;
 import com.polarishb.pabal.messenger.domain.model.vo.RoomName;
 
 import java.time.Instant;
@@ -87,7 +90,7 @@ public record ChatRoomState(
         return new ChatRoomSnapshot(
                 id,
                 type,
-                RoomName.of(type, name),
+                roomName(),
                 createdBy,
                 tenantId,
                 channelSettings,
@@ -104,6 +107,16 @@ public record ChatRoomState(
 
     public long lastMessageSequenceOrZero() {
         return lastMessageSequence != null ? lastMessageSequence : 0L;
+    }
+
+    private RoomName roomName() {
+        if (type == null) {
+            throw new InvalidInputException("RoomType is required");
+        }
+        return switch (type) {
+            case CHANNEL -> new ChannelName(name);
+            case GROUP, DIRECT -> new OptionalName(name);
+        };
     }
 
     public UUID workspaceIdOrNull() {

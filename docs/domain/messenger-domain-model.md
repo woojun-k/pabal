@@ -18,7 +18,7 @@
 - 전송, 조회, 구독, 참여는 `ACTIVE`에서만 할 수 있다.
 - `scheduleForDeletion`은 채널을 `PENDING_DELETION`으로 바꾸고 보관 기간이 끝나는 시각을 삭제 예정 시각으로 저장한다. 그 시각이 지나면 `ChannelDeletionScheduler`가 `DELETED`로 바꾼다.
 - `deleteImmediately`는 `PENDING_DELETION`인 채널만 `DELETED`로 바꾼다.
-- 비공개 채널, 그룹, 1:1 대화방은 ID를 알아도 직접 참여할 수 없다. 이 규칙은 `RoomMembershipPolicy`에 있다.
+- 비공개 채널, 그룹, 1:1 대화방은 ID를 알아도 직접 참여할 수 없다. 이 규칙은 `ChatRoom.canJoin()`과 `validateCanJoin()`에 있다.
 - 채널 이름은 한글, 영문, 숫자, `_`, `-`만 허용하고 소문자로 저장한다.
 - 그룹 이름을 주지 않으면 `RoomNameFormatter`가 참여자 UUID를 정렬하고 앞 8자리씩 최대 세 명까지 이어 이름을 만든다.
 

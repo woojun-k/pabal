@@ -2,6 +2,7 @@ package com.polarishb.pabal.messenger.domain.model;
 
 import com.polarishb.pabal.messenger.domain.exception.InvalidRoomStatusTransitionException;
 import com.polarishb.pabal.messenger.domain.exception.RoomCannotBeDeletedException;
+import com.polarishb.pabal.messenger.domain.exception.RoomJoinForbiddenException;
 import com.polarishb.pabal.messenger.domain.exception.RoomMustBePendingDeletionException;
 import com.polarishb.pabal.messenger.domain.exception.RoomOperationNotAllowedException;
 import com.polarishb.pabal.messenger.domain.model.snapshot.ChatRoomSnapshot;
@@ -12,7 +13,6 @@ import com.polarishb.pabal.messenger.domain.model.vo.ChannelName;
 import com.polarishb.pabal.messenger.domain.model.vo.ChannelSettings;
 import com.polarishb.pabal.messenger.domain.model.vo.OptionalName;
 import com.polarishb.pabal.messenger.domain.model.vo.RoomName;
-import com.polarishb.pabal.messenger.domain.policy.RoomMembershipPolicy;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
@@ -183,7 +183,10 @@ public class ChatRoom {
     }
 
     public boolean canJoin() {
-        return RoomMembershipPolicy.canSelfJoin(this);
+        return this.status == RoomStatus.ACTIVE
+                && this.type == RoomType.CHANNEL
+                && this.channelSettings != null
+                && !this.channelSettings.isPrivate();
     }
 
     public void validateCanSend() {
@@ -199,7 +202,14 @@ public class ChatRoom {
     }
 
     public void validateCanJoin() {
-        RoomMembershipPolicy.validateSelfJoin(this);
+        validateOperationAllowed(RoomAccessOperation.JOIN);
+        if (!canJoin()) {
+            throw new RoomJoinForbiddenException(
+                    this.id,
+                    this.type,
+                    this.channelSettings != null ? this.channelSettings.isPrivate() : null
+            );
+        }
     }
 
     private void validateOperationAllowed(RoomAccessOperation operation) {

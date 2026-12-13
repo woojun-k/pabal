@@ -1,5 +1,6 @@
 package com.polarishb.pabal.security.config;
 
+import com.polarishb.pabal.security.properties.JwtSecurityProperties;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;

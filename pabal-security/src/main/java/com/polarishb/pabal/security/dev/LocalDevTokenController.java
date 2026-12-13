@@ -1,6 +1,6 @@
 package com.polarishb.pabal.security.dev;
 
-import com.polarishb.pabal.security.config.JwtSecurityProperties;
+import com.polarishb.pabal.security.properties.JwtSecurityProperties;
 import com.polarishb.pabal.security.time.ClockPort;
 import com.polarishb.pabal.security.token.JwtAuthorityClaims;
 import com.polarishb.pabal.security.token.RefreshTokenIssuanceCondition;

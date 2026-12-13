@@ -1,5 +1,6 @@
 package com.polarishb.pabal.security.config;
 
+import com.polarishb.pabal.security.properties.JwtSecurityProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
