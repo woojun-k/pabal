@@ -334,6 +334,40 @@ test('메시지가 보내지는 동안과 보내진 뒤에 대화의 위치가 �
   expect(await message(alice, '메시지 30번').boundingBox()).toEqual(positionWhileSending)
 })
 
+test('상대가 입력하는 동안에만 입력 중이라고 보여 준다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await bob.goto(roomPath)
+  await expect(composer(bob)).toBeVisible()
+  await sendAndStore(alice, '안녕')
+  await expect(message(alice, '안녕')).toBeVisible()
+  const position = await message(alice, '안녕').boundingBox()
+  const typing = alice.getByText('나래님이 입력 중입니다')
+
+  /* 구독하기 전에 시작한 입력은 받지 못하므로 보일 때까지 입력한다 */
+  await expect(async () => {
+    await composer(bob).pressSequentially('안')
+    await expect(typing).toBeVisible({ timeout: 500 })
+  }).toPass({ timeout: 10_000 })
+  expect(await message(alice, '안녕').boundingBox()).toEqual(position)
+  await expect(bob.getByText('입력 중입니다')).toHaveCount(0)
+
+  /* 계속 입력하는 동안에는 사라지지 않는다 */
+  for (let index = 0; index < 8; index += 1) {
+    await bob.waitForTimeout(1_000)
+    await composer(bob).pressSequentially('녕')
+    await expect(typing).toBeVisible({ timeout: 1 })
+  }
+
+  /* 멈추면 사라지고, 다시 입력하면 나타난다 */
+  await expect(typing).toHaveCount(0)
+  await composer(bob).pressSequentially('하세요')
+  await expect(typing).toBeVisible()
+
+  await composer(bob).press('Enter')
+  await expect(message(alice, '하세요')).toBeVisible()
+  await expect(typing).toHaveCount(0, { timeout: 1_000 })
+})
+
 test('지난 대화를 읽던 중 받은 메시지는 자리를 지키고, 보낸 메시지는 맨 아래로 내려가 보여 준다', async ({ context }) => {
   const { alice, bob, roomPath } = await openDirectRoom(context)
   await sendMany(alice, roomPath, 1, 30)

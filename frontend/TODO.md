@@ -63,7 +63,7 @@ Open work for the Pabal chat frontend. Update this file when a listed item is do
 - [x] Reload rooms and messages after a reconnect. Events sent while offline are not resent.
 - [ ] Drop events with an `eventId` that was already handled.
 - [x] Load missing messages when `sequence` skips a value.
-- [ ] Send typing start and stop. The client method exists but no screen calls it.
+- [x] Send typing start and stop, and show who is typing in the open room.
 - [ ] Subscribe to `/user/queue/chat.errors` before sending STOMP commands.
 
 ## Phase 5: App Shell

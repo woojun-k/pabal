@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useAuthStore } from '../auth/authStore'
 import { useMessageStore } from '../messages/messageStore'
-import { notify, notifyMention, notifyRoomClosed, notifyRoomMessage } from '../notifications/notifications'
+import { notifyMention, notifyRoomClosed, notifyRoomMessage } from '../notifications/notifications'
 import { roomDisplayName } from '../rooms/roomName'
 import { useRoomStore } from '../rooms/roomStore'
+import { useTypingStore } from '../typing/typingStore'
 import { useRealtimeStore } from './realtimeStore'
 import {
   isMemberJoinedEvent,
@@ -119,6 +120,8 @@ export function RealtimeBridge() {
   const disconnect = useRealtimeStore((state) => state.disconnect)
   const clearSubscriptions = useRealtimeStore((state) => state.clearSubscriptions)
   const subscribeTyping = useRealtimeStore((state) => state.subscribeTyping)
+  const applyTypingEvent = useTypingStore((state) => state.applyTypingEvent)
+  const resetTyping = useTypingStore((state) => state.resetTyping)
   const subscribeUserControl = useRealtimeStore((state) => state.subscribeUserControl)
   const loadRooms = useRoomStore((state) => state.loadRooms)
   const connectedTokenRef = useRef<string | null>(null)
@@ -184,24 +187,20 @@ export function RealtimeBridge() {
     }
 
     const subscription = subscribeTyping(tenantId, activeRoomId, (payload) => {
-      if (payload.userId === userId) {
-        return
+      if (payload.userId !== userId) {
+        applyTypingEvent(payload)
       }
-
-      notify({
-        kind: 'info',
-        title: payload.status === 'STARTED' ? 'Typing started' : 'Typing stopped',
-        message: payload.userId,
-        key: `typing:${payload.userId}`,
-      })
     })
 
     return () => {
       subscription.unsubscribe()
+      resetTyping()
     }
   }, [
     activeRoomId,
     accessToken,
+    applyTypingEvent,
+    resetTyping,
     subscribeTyping,
     tenantId,
     userId,
