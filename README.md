@@ -29,7 +29,7 @@ Pabal Messenger는 여러 조직(tenant)이 함께 사용하는 메신저입니�
 | 저장소 | PostgreSQL, Redis, Flyway |
 | 메시지 브로커 | RabbitMQ STOMP relay(`prod` profile), in-memory broker(로컬) |
 | 관측 | Spring Boot Actuator, Micrometer, OpenTelemetry |
-| 검증과 개발 도구 | JUnit, AssertJ, Mockito, Testcontainers, ArchUnit, ESLint, MSW |
+| 검증과 개발 도구 | JUnit, AssertJ, Mockito, Testcontainers, ArchUnit, Playwright, ESLint, MSW |
 
 ## 프로젝트 구조
 
