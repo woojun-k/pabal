@@ -51,7 +51,7 @@ public class LeaveRoomCommandHandler implements CommandHandler<LeaveRoomCommand,
                 updatedMember.state().version()
         );
 
-        eventPublisher.publishAfterCommit(event);
+        eventPublisher.publish(event);
 
         return null;
     }

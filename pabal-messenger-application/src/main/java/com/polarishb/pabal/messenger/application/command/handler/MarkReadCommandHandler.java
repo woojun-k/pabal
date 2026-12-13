@@ -65,7 +65,7 @@ public class MarkReadCommandHandler implements CommandHandler<MarkReadCommand, V
             return null;
         }
 
-        eventPublisher.publishAfterCommit(
+        eventPublisher.publish(
             new MessageReadEvent(
                 command.tenantId(),
                 command.chatRoomId(),

@@ -107,7 +107,7 @@ class MarkReadCommandHandlerTest {
         assertThat(memberCaptor.getValue().member().getLastReadAt()).isEqualTo(readAt);
 
         ArgumentCaptor<MessageReadEvent> eventCaptor = ArgumentCaptor.forClass(MessageReadEvent.class);
-        verify(eventPublisher).publishAfterCommit(eventCaptor.capture());
+        verify(eventPublisher).publish(eventCaptor.capture());
 
         assertThat(eventCaptor.getValue()).isEqualTo(
                 new MessageReadEvent(tenantId, chatRoomId, userId, lastReadMessageId, 9L, readAt, 1L)
@@ -148,7 +148,7 @@ class MarkReadCommandHandlerTest {
         handler.handle(command);
 
         verify(chatRoomMemberRepository, never()).update(any(PersistedChatRoomMember.class));
-        verify(eventPublisher, never()).publishAfterCommit(any());
+        verify(eventPublisher, never()).publish(any());
 
         assertThat(member.member().getLastReadMessageId()).isEqualTo(currentMessageId);
         assertThat(member.member().getLastReadSequence()).isEqualTo(10L);

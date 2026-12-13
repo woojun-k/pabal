@@ -81,7 +81,7 @@ public class MessageSendSupport {
                 MessagePersistenceMapper.toDraft(identified.assignSequence(sequence))
         );
 
-        eventPublisher.publishAfterCommit(
+        eventPublisher.publish(
                 new MessageSentEvent(
                         saved.tenantId(),
                         saved.id(),

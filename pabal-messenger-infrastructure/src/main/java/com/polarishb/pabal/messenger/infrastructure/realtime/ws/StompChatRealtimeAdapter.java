@@ -7,10 +7,15 @@ import com.polarishb.pabal.messenger.contract.realtime.TypingEventPayload;
 import com.polarishb.pabal.messenger.infrastructure.realtime.ws.destination.RoomTopic;
 import com.polarishb.pabal.messenger.infrastructure.realtime.ws.security.RealtimePrincipal;
 import com.polarishb.pabal.messenger.infrastructure.realtime.ws.security.RoomDeliveryAccess;
+import com.polarishb.pabal.messenger.infrastructure.realtime.outbox.RealtimeOutboxWriter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 @Component
@@ -18,12 +23,13 @@ import java.util.UUID;
 public class StompChatRealtimeAdapter implements ChatRealtimePort {
 
     private final SimpMessagingTemplate messagingTemplate;
+    private final RealtimeOutboxWriter outboxWriter;
     private final RoomDeliveryAccess roomDeliveryAccess;
 
     @Override
     public void publishRoomEvent(RoomEventEnvelope event) {
-        messagingTemplate.convertAndSend(
-                ChatRealtimeDestinations.roomEventsTopic(event.tenantId(), event.chatRoomId()),
+        outboxWriter.write(
+                List.of(ChatRealtimeDestinations.roomEventsTopic(event.tenantId(), event.chatRoomId())),
                 event
         );
     }
@@ -34,16 +40,25 @@ public class StompChatRealtimeAdapter implements ChatRealtimePort {
     }
 
     @Override
-    public void publishSubscriptionRevocation(
+    public void publishSubscriptionRevocations(
             UUID tenantId,
-            UUID userId,
+            Collection<UUID> userIds,
             RoomSubscriptionRevokedRealtimePayload payload
     ) {
-        roomDeliveryAccess.revoke(new RoomTopic(tenantId, payload.chatRoomId()), userId);
-        messagingTemplate.convertAndSendToUser(
-                RealtimePrincipal.destinationUserName(tenantId, userId),
-                ChatRealtimeDestinations.userControlDestination(),
+        outboxWriter.write(
+                userIds.stream()
+                        .map(userId -> ChatRealtimeDestinations.userControlDestination(
+                                RealtimePrincipal.destinationUserName(tenantId, userId)
+                        ))
+                        .toList(),
                 payload
         );
+        RoomTopic room = new RoomTopic(tenantId, payload.chatRoomId());
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                userIds.forEach(userId -> roomDeliveryAccess.revoke(room, userId));
+            }
+        });
     }
 }

@@ -4,102 +4,90 @@ import com.polarishb.pabal.messenger.contract.realtime.MessageReadRealtimePayloa
 import com.polarishb.pabal.messenger.contract.realtime.RoomEventEnvelope;
 import com.polarishb.pabal.messenger.contract.realtime.RoomEventType;
 import com.polarishb.pabal.messenger.contract.realtime.RoomSubscriptionRevokedRealtimePayload;
+import com.polarishb.pabal.messenger.infrastructure.realtime.outbox.RealtimeOutboxWriter;
 import com.polarishb.pabal.messenger.infrastructure.realtime.ws.destination.RoomTopic;
-import com.polarishb.pabal.messenger.infrastructure.realtime.ws.security.RealtimePrincipal;
 import com.polarishb.pabal.messenger.infrastructure.realtime.ws.security.RoomDeliveryAccess;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.messaging.Message;
-import org.springframework.messaging.MessageChannel;
-import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionSynchronizationUtils;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 class StompChatRealtimeAdapterTest {
 
+    private static final Instant OCCURRED_AT = Instant.parse("2026-04-08T00:00:00Z");
+
+    private final RealtimeOutboxWriter outboxWriter = mock(RealtimeOutboxWriter.class);
     private final RoomDeliveryAccess roomDeliveryAccess = mock(RoomDeliveryAccess.class);
+    private final StompChatRealtimeAdapter adapter = new StompChatRealtimeAdapter(
+            mock(SimpMessagingTemplate.class),
+            outboxWriter,
+            roomDeliveryAccess
+    );
+    private final UUID tenantId = UUID.randomUUID();
+    private final UUID chatRoomId = UUID.randomUUID();
+
+    @BeforeEach
+    void beginTransaction() {
+        TransactionSynchronizationManager.initSynchronization();
+    }
+
+    @AfterEach
+    void endTransaction() {
+        TransactionSynchronizationManager.clearSynchronization();
+    }
 
     @Test
-    void publishRoomEvent_routes_to_envelope_tenant_and_room_topic() {
-        RecordingMessageChannel messageChannel = new RecordingMessageChannel();
-        StompChatRealtimeAdapter adapter = new StompChatRealtimeAdapter(
-                new SimpMessagingTemplate(messageChannel),
-                roomDeliveryAccess
-        );
-        UUID tenantId = UUID.randomUUID();
-        UUID chatRoomId = UUID.randomUUID();
-        UUID userId = UUID.randomUUID();
-        UUID messageId = UUID.randomUUID();
-        long sequence = 12L;
-        Instant readAt = Instant.parse("2026-04-08T00:00:00Z");
+    void publishRoomEvent_targets_room_topic_of_envelope_tenant() {
         RoomEventEnvelope event = RoomEventEnvelope.of(
                 RoomEventType.MESSAGE_READ,
                 tenantId,
                 chatRoomId,
-                sequence,
+                12L,
                 3L,
-                readAt,
-                new MessageReadRealtimePayload(userId, chatRoomId, messageId, sequence, readAt)
+                OCCURRED_AT,
+                new MessageReadRealtimePayload(UUID.randomUUID(), chatRoomId, UUID.randomUUID(), 12L, OCCURRED_AT)
         );
 
         adapter.publishRoomEvent(event);
 
-        assertThat(messageChannel.sentMessages()).singleElement().satisfies(message -> {
-            assertThat(message.getPayload()).isSameAs(event);
-            assertThat(SimpMessageHeaderAccessor.getDestination(message.getHeaders()))
-                    .isEqualTo(ChatRealtimeDestinations.roomEventsTopic(tenantId, chatRoomId));
-        });
+        verify(outboxWriter).write(
+                List.of("/topic/tenants/" + tenantId + "/chat-rooms/" + chatRoomId + "/events"),
+                event
+        );
     }
 
     @Test
-    void publishSubscriptionRevocation_routes_to_tenant_aware_user_destination() {
-        RecordingMessageChannel messageChannel = new RecordingMessageChannel();
-        StompChatRealtimeAdapter adapter = new StompChatRealtimeAdapter(
-                new SimpMessagingTemplate(messageChannel),
-                roomDeliveryAccess
+    void publishSubscriptionRevocations_targets_each_user_and_stops_local_delivery_only_after_commit() {
+        UUID firstUserId = UUID.randomUUID();
+        UUID secondUserId = UUID.randomUUID();
+        RoomSubscriptionRevokedRealtimePayload payload =
+                new RoomSubscriptionRevokedRealtimePayload(tenantId, chatRoomId, OCCURRED_AT);
+
+        adapter.publishSubscriptionRevocations(tenantId, List.of(firstUserId, secondUserId), payload);
+
+        verify(outboxWriter).write(
+                List.of(
+                        "/user/" + tenantId + ":" + firstUserId + "/queue/chat.control",
+                        "/user/" + tenantId + ":" + secondUserId + "/queue/chat.control"
+                ),
+                payload
         );
-        UUID tenantId = UUID.randomUUID();
-        UUID userId = UUID.randomUUID();
-        UUID chatRoomId = UUID.randomUUID();
-        RoomSubscriptionRevokedRealtimePayload payload = new RoomSubscriptionRevokedRealtimePayload(
-                tenantId,
-                chatRoomId,
-                Instant.parse("2026-04-08T00:00:00Z")
-        );
+        verifyNoInteractions(roomDeliveryAccess);
 
-        adapter.publishSubscriptionRevocation(tenantId, userId, payload);
+        TransactionSynchronizationUtils.triggerAfterCommit();
 
-        verify(roomDeliveryAccess).revoke(new RoomTopic(tenantId, chatRoomId), userId);
-
-        assertThat(messageChannel.sentMessages()).singleElement().satisfies(message -> {
-            assertThat(message.getPayload()).isSameAs(payload);
-            assertThat(SimpMessageHeaderAccessor.getDestination(message.getHeaders()))
-                    .isEqualTo(
-                            "/user/"
-                                    + RealtimePrincipal.destinationUserName(tenantId, userId)
-                                    + ChatRealtimeDestinations.userControlDestination()
-                    );
-        });
-    }
-
-    private static final class RecordingMessageChannel implements MessageChannel {
-        private final List<Message<?>> sentMessages = new ArrayList<>();
-
-        @Override
-        public boolean send(Message<?> message, long timeout) {
-            sentMessages.add(message);
-            return true;
-        }
-
-        private List<Message<?>> sentMessages() {
-            return List.copyOf(sentMessages);
-        }
+        RoomTopic room = new RoomTopic(tenantId, chatRoomId);
+        verify(roomDeliveryAccess).revoke(room, firstUserId);
+        verify(roomDeliveryAccess).revoke(room, secondUserId);
     }
 }

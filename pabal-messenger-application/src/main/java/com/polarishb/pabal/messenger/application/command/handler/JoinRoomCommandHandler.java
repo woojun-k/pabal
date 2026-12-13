@@ -53,7 +53,7 @@ public class JoinRoomCommandHandler implements CommandHandler<JoinRoomCommand, V
                         ))
                 ));
 
-        eventPublisher.publishAfterCommit(
+        eventPublisher.publish(
             new MemberJoinedEvent(
                 command.tenantId(),
                 command.chatRoomId(),

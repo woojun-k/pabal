@@ -103,7 +103,7 @@ class DeleteMessageCommandHandlerTest {
 
         verify(clockPort, never()).now();
         verify(messageRepository, never()).update(any());
-        verify(eventPublisher, never()).publishAfterCommit(any());
+        verify(eventPublisher, never()).publish(any());
     }
 
     @Test
@@ -128,7 +128,7 @@ class DeleteMessageCommandHandlerTest {
 
         verify(clockPort, never()).now();
         verify(messageRepository, never()).update(any());
-        verify(eventPublisher, never()).publishAfterCommit(any());
+        verify(eventPublisher, never()).publish(any());
     }
 
     private PersistedMessage persistedMessage(UUID tenantId, UUID roomId, UUID messageId, UUID senderId) {

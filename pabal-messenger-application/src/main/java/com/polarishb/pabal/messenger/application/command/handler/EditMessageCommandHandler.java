@@ -53,7 +53,7 @@ public class EditMessageCommandHandler implements CommandHandler<EditMessageComm
 
         MessageState updated = messageRepository.update(persisted.withMessage(edited));
 
-        eventPublisher.publishAfterCommit(
+        eventPublisher.publish(
                 new MessageEditedEvent(
                         command.tenantId(),
                         updated.id(),

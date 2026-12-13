@@ -43,6 +43,7 @@ public class WebSocketBrokerConfig implements WebSocketMessageBrokerConfigurer {
                     .setSystemLogin(relayProperties.systemLogin())
                     .setSystemPasscode(relayProperties.systemPasscode())
                     .setVirtualHost(relayProperties.virtualHost())
+                    .setUserDestinationBroadcast("/topic/unresolved-user-destination")
                     .setSystemHeartbeatSendInterval(relayProperties.systemHeartbeatSendInterval())
                     .setSystemHeartbeatReceiveInterval(relayProperties.systemHeartbeatReceiveInterval());
         } else {

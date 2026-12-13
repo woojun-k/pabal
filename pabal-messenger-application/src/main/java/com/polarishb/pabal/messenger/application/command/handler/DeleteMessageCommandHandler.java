@@ -53,7 +53,7 @@ public class DeleteMessageCommandHandler implements CommandHandler<DeleteMessage
 
         MessageState updated = messageRepository.update(persisted.withMessage(deleted));
 
-        eventPublisher.publishAfterCommit(
+        eventPublisher.publish(
                 new MessageDeletedEvent(
                         command.tenantId(),
                         updated.id(),
