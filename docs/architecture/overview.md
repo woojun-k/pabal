@@ -43,7 +43,7 @@ Messenger만 infrastructure adapter(`ContractRoomParticipantDirectoryAdapter`, `
 - **port 위치.** repository와 realtime port는 domain이 아니라 application에 둔다.
 - **event 발행.** 외부로 나가는 event는 상태 변경과 같은 transaction에서 outbox에 저장하고, 커밋된 뒤에 보낸다. 저장하지 않는 입력 중 상태는 바로 보낸다.
 - **시간.** application은 `ClockPort`로 시각을 얻어 domain에 넘긴다. domain은 `Instant.now()`를 호출하지 않는다.
-- **인증 문맥.** `ThreadLocal`을 직접 쓰지 않는다. `CurrentAuthenticationScope`가 `ScopedValue`로 전달한다.
+- **인증 문맥.** `ThreadLocal`을 직접 쓰지 않는다. 인증 정보는 `CurrentAuthenticationScope`가 `ScopedValue`로 전달한다.
 - **schema.** Flyway migration이 유일한 기준이다. Hibernate는 검증만 한다.
 
 모듈 의존 방향과 일부 규칙은 `backend`의 `./gradlew check`가 자동으로 검사한다. 검사 항목은 [모듈 구조와 의존 규칙](package-structure-and-layers.md#자동-검증)에 있다.

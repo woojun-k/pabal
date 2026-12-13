@@ -4,9 +4,9 @@ React와 TypeScript로 만든 로컬 개발용 채팅 화면입니다. 백엔드
 
 ## 개발 환경
 
-Node.js 26과 npm 11이 필요합니다. 버전 범위는 [package.json](package.json)의 `engines`에 있으며, [.npmrc](.npmrc)의 `engine-strict` 설정으로 다른 버전의 설치를 차단합니다. nvm은 [.nvmrc](.nvmrc)를 읽습니다.
+Node.js 26과 npm 11이 필요합니다. 버전 범위는 [package.json](package.json)의 `engines`에 있으며 [.npmrc](.npmrc)의 `engine-strict` 설정 때문에 다른 버전에서는 설치가 실패합니다. nvm은 [.nvmrc](.nvmrc)를 읽습니다.
 
-저장소 최상위에서 실행합니다. nvm을 사용하지 않으면 Node.js 26과 npm 11을 준비한 뒤 `frontend` 폴더에서 `npm ci`부터 진행합니다.
+아래 명령은 저장소 최상위에서 실행합니다. nvm을 사용하지 않는다면 Node.js 26과 npm 11을 준비한 뒤 `frontend` 폴더에서 `npm ci`부터 진행합니다.
 
 ```bash
 cd frontend
@@ -27,9 +27,9 @@ npm run dev
 | `mock` | `VITE_BACKEND_MODE=mock npm run dev` | MSW로 HTTP 요청을 처리하고 메모리 안에서 실시간 이벤트를 전달 |
 | `real` | `VITE_BACKEND_MODE=real npm run dev` | 실제 백엔드의 HTTP API와 SockJS/STOMP 사용 |
 
-실제 백엔드 연결은 [화면과 함께 실행](../docs/architecture/local-runtime.md#화면과-함께-실행)을 따릅니다. 백엔드는 `local` profile로 실행해야 합니다. 설정 화면에서 **새 tenant**와 **Issue local token**을 사용하며, 해당 user가 없으면 함께 생성합니다. 새 user의 이름과 프로필 이미지 URL도 같은 화면에서 정합니다. 로그인 정보는 탭마다 따로 저장합니다.
+실제 백엔드에 연결하는 방법은 [화면과 함께 실행](../docs/architecture/local-runtime.md#화면과-함께-실행)에 있습니다. 백엔드는 `local` profile로 실행해야 합니다. 설정 화면에서 **새 tenant**와 **Issue local token**을 차례로 누릅니다. 해당 user가 없으면 함께 만듭니다. 새 user의 이름과 프로필 이미지 URL도 같은 화면에서 정합니다. 로그인 정보는 탭마다 따로 저장합니다.
 
-실제 연결에서는 개발 서버를 5173 포트로 실행합니다. 포트가 사용 중이면 먼저 해당 프로그램을 종료합니다. 백엔드의 로컬 WebSocket 설정은 5173과 3000 포트의 `localhost`, `127.0.0.1` origin을 허용합니다.
+`real` 모드에서는 개발 서버를 5173 포트로 실행합니다. 다른 프로그램이 이 포트를 쓰고 있으면 그 프로그램을 먼저 종료합니다. 백엔드의 로컬 WebSocket 설정은 5173과 3000 포트의 `localhost`, `127.0.0.1` origin을 허용합니다.
 
 ### 환경 변수와 프록시
 
@@ -47,6 +47,19 @@ npm run dev
 
 이 프록시는 개발 서버 설정입니다. `dist`를 별도 서버에서 제공할 때는 API와 WebSocket 연결 경로를 따로 구성해야 합니다.
 
+## 화면에서 할 수 없는 것
+
+백엔드 API가 있어도 화면에서 쓸 수 없는 기능이 있습니다. 남은 작업은 [TODO](TODO.md)에서 관리합니다.
+
+- 그룹과 채널 생성, 채널 참여, 대화방 나가기, 채널 삭제
+- 답장, 첨부, 검색
+- 최신 50개보다 오래된 메시지 조회
+- 입력 중 상태 전송. 다른 사용자의 상태를 받기만 합니다.
+- access token 갱신. 만료되면 설정 화면에서 다시 발급받습니다.
+- 연결이 끊긴 동안 놓친 메시지 복구. 다시 연결한 뒤 방을 다시 열거나 화면을 새로고침해야 합니다.
+
+왼쪽의 workspace 목록과 사용자 이름, 메시지 목록의 "오늘" 표시는 고정된 값입니다.
+
 ## 검증과 빌드
 
 아래 명령은 `frontend` 폴더에서 실행합니다.
@@ -57,11 +70,11 @@ npm run dev
 | `npm run build` | TypeScript 검사 후 `dist`에 빌드 결과 생성 |
 | `npm run preview` | 빌드 결과를 로컬에서 확인 |
 
-CI는 `npm ci`, `npm run lint`, `npm run build`를 실행합니다. 별도의 `npm test` 스크립트는 없습니다.
+CI는 `npm ci`, `npm run lint`, `npm run build`를 실행합니다. 자동 테스트는 없습니다. 동작은 화면에서 직접 확인합니다.
 
 ## 소스 구조
 
-import 방향은 `app/routes`에서 `app/pages`와 `app/layout`으로, 이어서 `features`, `shared` 순서입니다. [ESLint 설정](eslint.config.js)이 계층 경계를 검사합니다.
+import 방향은 `app/routes` → `app/pages`와 `app/layout` → `features` → `shared`입니다. [ESLint 설정](eslint.config.js)이 계층 경계를 검사합니다.
 
 | 경로 | 역할 | 제한 |
 | --- | --- | --- |
@@ -86,18 +99,18 @@ UI는 shadcn/ui의 `base-nova` 스타일과 Base UI를 사용합니다. 설정�
 
 ### 이모지
 
-이모지 이름과 한국어 검색어는 `emojibase-data`에서 가져옵니다. 데이터가 커서 이모지 창을 처음 열 때 불러옵니다. 자주 쓰는 이모지는 이 브라우저의 `localStorage`에 사용자별로 저장하며 서버로 보내지 않습니다.
+이모지 이름과 한국어 검색어는 `emojibase-data`에서 가져옵니다. 데이터가 커서 이모지 창을 처음 열 때 불러옵니다. 자주 쓰는 이모지는 브라우저의 `localStorage`에 사용자별로 저장하며 서버로 보내지 않습니다.
 
 ## Mock 범위
 
-mock 모드는 다음 동작을 제공합니다.
+mock 모드는 다음 API와 이벤트를 흉내 냅니다. 이 중 일부는 [화면에서 쓸 수 없습니다](#화면에서-할-수-없는-것).
 
 - 개발용 tenant 생성과 token 발급, 사용자 등록과 조회
 - 대화방 목록과 멤버 조회, 1:1·그룹·채널 생성, 참여와 나가기, 삭제 예약
 - 메시지 목록, 전송, 답장, 수정, 삭제, 멘션, 반응, 읽음 처리와 읽지 않은 메시지 수
 - 대화방 이벤트, 입력 중 이벤트, 사용자 제어 이벤트
 
-mock 데이터는 메모리에 저장하며 페이지를 새로고침하면 초기화됩니다. 여러 사용자가 실제 서버를 통해 주고받는 동작은 `real` 모드에서 확인합니다.
+mock 데이터는 메모리에 저장하므로 페이지를 새로고침하면 초기화됩니다. 여러 사용자가 실제 서버를 통해 주고받는 동작은 `real` 모드에서 확인합니다.
 
 ## 관련 문서
 

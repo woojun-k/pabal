@@ -37,7 +37,7 @@ Open work for the Pabal chat frontend. Update this file when a listed item is do
 
 - [x] Add message API module.
 - [x] Add message store keyed by room ID.
-- [x] Render paged message history.
+- [x] Render the latest page of messages.
 - [x] Send message with generated `clientMessageId`.
 - [x] Add optimistic message state.
 - [x] Support edit, delete, and mark-read.
@@ -62,6 +62,8 @@ Open work for the Pabal chat frontend. Update this file when a listed item is do
 - [x] Handle `ROOM_DELETED` and ignore unknown event types.
 - [ ] Reload rooms and messages after a reconnect. Events sent while offline are not resent.
 - [ ] Drop events with an `eventId` that was already handled.
+- [ ] Load missing messages when `sequence` skips a value.
+- [ ] Send typing start and stop. The client method exists but no screen calls it.
 - [ ] Subscribe to `/user/queue/chat.errors` before sending STOMP commands.
 
 ## Phase 5: App Shell

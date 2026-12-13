@@ -4,6 +4,7 @@
 
 | 우선순위 | 항목 |
 | --- | --- |
+| P1 | [Workspace 멤버와 채널 찾기](#workspace-멤버와-채널-찾기) |
 | P1 | [역할 관리와 권한 적용](#역할-관리와-권한-적용) |
 | P1 | [인증 endpoint 보완](#인증-endpoint-보완) |
 | P1 | [WebSocket 보안 테스트](#websocket-보안-테스트) |
@@ -11,8 +12,14 @@
 | P2 | [Realtime event 전달](#realtime-event-전달) |
 | P2 | [프로필과 멘션](#프로필과-멘션) |
 | P3 | [운영 관측](#운영-관측) |
+| P3 | [프론트엔드 자동 테스트](#프론트엔드-자동-테스트) |
 | P3 | [코드 일관성](#코드-일관성) |
 | 보류 | [서비스 분리 조건](#서비스-분리-조건) |
+
+## Workspace 멤버와 채널 찾기
+
+- workspace에 멤버를 추가하거나 내보내는 API가 없다. 멤버는 workspace를 만든 사용자뿐이라서 채널에 다른 사용자가 참여할 수 없다.
+- 자신이 속한 workspace 목록과 참여할 수 있는 공개 채널 목록을 조회하는 API가 없다.
 
 ## 역할 관리와 권한 적용
 
@@ -49,8 +56,9 @@
 
 ## Realtime event 전달
 
+- broker의 수신 확인을 요청하지 않는다. 전송한 직후 연결이 끊기면 event를 잃을 수 있다.
 - 밀린 outbox 메시지 수와 가장 오래된 시각을 보여 주는 metric이 없다.
-- relay가 오래 끊기면 outbox가 계속 커진다. 보관 기간 제한이 없다.
+- outbox에 보관 기간 제한이 없어 relay가 오래 끊기면 계속 커진다.
 - 채널 삭제를 예약할 때는 event를 보내지 않는다. 멤버는 전송이나 조회가 거부된 뒤에야 알 수 있다.
 - 알림, 감사, 검색처럼 realtime이 아닌 소비자에게는 event를 전달하지 않는다.
 
@@ -59,7 +67,7 @@
 - user를 만든 뒤 이름이나 프로필 이미지를 바꾸는 API가 없다. 이미지 업로드도 없어 외부 URL만 쓸 수 있다.
 - 사용자를 검색하거나 여러 명을 한 번에 조회하는 API가 없다. 화면은 보낸 사람마다 `GET /api/v1/users/{userId}`를 호출한다.
 - 멘션 여부는 읽지 않은 메시지 본문을 검색해 계산한다. 읽지 않은 메시지가 많으면 대화방 목록 조회가 느려질 수 있다.
-- `GET /api/v1/chat-rooms/{chatRoomId}/members`는 page를 나누지 않는다. 멤버가 많은 채널에서는 응답이 커진다.
+- `GET /api/v1/chat-rooms/{chatRoomId}/members`는 결과를 page로 나누지 않아 멤버가 많은 채널에서는 응답이 커진다.
 
 ## 운영 관측
 
@@ -67,11 +75,18 @@
 - `CONNECT`와 `SUBSCRIBE` 실패, 실시간 전송 실패를 세는 metric이 없다.
 - 알림 규칙과 dashboard가 없다.
 
+## 프론트엔드 자동 테스트
+
+프론트엔드에는 자동 테스트가 없다. CI는 lint와 빌드만 검사하므로 동작이 깨져도 알 수 없다.
+
 ## 코드 일관성
 
 - `clock-skew` 설정은 internal issuer에만 적용된다. external IdP와 `local`은 Spring Security 기본값 60초를 쓴다.
 - 답장은 메시지 전송 metric에 포함되지 않는다.
-- `CMN001`과 `MSG404003`은 정의만 있고 쓰이지 않는다.
+- 메시지 전송 응답의 `createdAt`은 나노초까지 나오지만 DB에는 마이크로초까지만 저장한다. 그래서 같은 요청을 다시 보내면 조금 다른 값을 받는다.
+- 요청자의 ID만 넣어 이름 없는 그룹을 만들면 생성 응답의 `roomName`이 빈 문자열이다. 대화방 목록에서는 `null`이다.
+- handler가 없는 `/app` destination으로 보낸 STOMP 명령은 오류 없이 무시된다.
+- `CMN001`, `MSG404003`, `UserContract.getUserInfo`는 정의만 있고 쓰이지 않는다.
 - `ConstraintViolations`는 Hibernate가 제약 이름을 주지 않으면 오류 메시지 문자열을 비교한다. 문자열 비교 없이 동작하는지 확인한다.
 - collection을 가진 command, query, result record의 방어적 복사 방식이 통일되지 않았다.
 

@@ -1,10 +1,10 @@
 # Pabal Backend
 
-조직별로 데이터를 격리하는 메신저 서버입니다. tenant, user, workspace, messenger를 Gradle 멀티모듈로 나누고 하나의 Spring Boot 애플리케이션으로 실행합니다. [프론트엔드](../frontend/README.md)는 HTTP API와 WebSocket(STOMP)으로 연결합니다.
+조직별로 데이터를 격리하는 메신저 서버입니다. tenant, user, workspace, messenger를 Gradle 멀티모듈로 나누고 하나의 Spring Boot 애플리케이션으로 실행합니다. [프론트엔드](../frontend/README.md)는 HTTP API와 WebSocket(STOMP)으로 이 서버에 연결합니다.
 
 ## 개발 환경
 
-JDK 25와 실행 중인 Docker, Docker Compose가 필요합니다. 빌드는 저장소의 Gradle Wrapper를 사용하므로 Gradle을 별도로 설치하지 않습니다.
+JDK 25와 실행 중인 Docker, Docker Compose가 필요합니다. 빌드에는 저장소의 Gradle Wrapper를 사용하므로 Gradle을 따로 설치할 필요가 없습니다.
 
 | 항목 | 설정 위치 |
 | --- | --- |
@@ -15,7 +15,7 @@ JDK 25와 실행 중인 Docker, Docker Compose가 필요합니다. 빌드는 저
 
 ## 실행과 테스트
 
-명령은 모두 `backend` 폴더에서 실행합니다. 최초 환경 파일 준비, 개발용 tenant와 user 생성은 [로컬 개발](../docs/architecture/local-runtime.md)을 따릅니다. 채팅 화면 연결 절차는 같은 문서의 [화면과 함께 실행](../docs/architecture/local-runtime.md#화면과-함께-실행)에 있습니다.
+명령은 모두 `backend` 폴더에서 실행합니다. 환경 파일을 처음 준비하고 개발용 tenant와 user를 만드는 방법은 [로컬 개발](../docs/architecture/local-runtime.md)에 있습니다. 채팅 화면 연결 절차는 같은 문서의 [화면과 함께 실행](../docs/architecture/local-runtime.md#화면과-함께-실행)에 있습니다.
 
 | 목적 | 명령 | 사전 준비 |
 | --- | --- | --- |
@@ -26,13 +26,13 @@ JDK 25와 실행 중인 Docker, Docker Compose가 필요합니다. 빌드는 저
 
 환경 파일 예시는 [.env.example](.env.example)에 있습니다. 실행 스크립트는 각각 `.env.local`, `.env.test`를 읽습니다. Gradle 명령을 직접 실행하면 이 파일을 읽지 않습니다.
 
-`local` profile은 기본적으로 `http://localhost:8080`에서 실행합니다. Spring Boot가 Docker Compose로 PostgreSQL, Redis, OpenTelemetry Collector를 함께 시작하고 종료합니다. 데이터는 Docker volume에 남습니다. 포트 충돌과 컨테이너 재시작 방법은 [로컬 개발](../docs/architecture/local-runtime.md#빠른-시작)에 있습니다.
+`local` profile은 기본적으로 `http://localhost:8080`에서 실행됩니다. Spring Boot가 Docker Compose로 PostgreSQL, Redis, OpenTelemetry Collector를 함께 시작하고 종료합니다. 데이터는 Docker volume에 남습니다. 포트 충돌과 컨테이너 재시작 방법은 [로컬 개발](../docs/architecture/local-runtime.md#빠른-시작)에 있습니다.
 
 통합 테스트는 Testcontainers를 사용합니다. CI의 `build`는 테스트와 함께 모듈 경계, 아키텍처 규칙, Flyway migration을 검증합니다.
 
 ## 소스와 설정 위치
 
-DDD, 헥사고날 아키텍처, CQRS를 바탕으로 구성합니다. 각 도메인은 `domain`, `application`, `contract`, `api`, `infrastructure`로 나뉩니다. 모듈별 책임과 허용 의존 관계는 [모듈 구조와 의존 규칙](../docs/architecture/package-structure-and-layers.md)에 있습니다.
+DDD, 헥사고날 아키텍처, CQRS를 바탕으로 구성했습니다. 각 도메인은 `domain`, `application`, `contract`, `api`, `infrastructure`로 나뉩니다. 모듈별 책임과 허용하는 의존 관계는 [모듈 구조와 의존 규칙](../docs/architecture/package-structure-and-layers.md)에 있습니다.
 
 | 경로 | 내용 |
 | --- | --- |

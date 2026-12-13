@@ -16,7 +16,9 @@ JDK 25와 실행 중인 Docker가 필요하다. 이 문서의 백엔드 명령�
    ./scripts/run-local.sh
    ```
 
-   `ports are not available` 오류가 나면 `.env.local`의 `PABAL_POSTGRES_PORT`, `PABAL_REDIS_PORT`를 비어 있는 port로 바꾼다. 먼저 뜬 컨테이너가 남아 있으면 바꾼 port가 적용되지 않으므로 정리한 뒤 다시 실행한다.
+   로그에 `Started PabalApplication`이 나오는지 확인한다. 시작에 실패해도 Gradle은 `BUILD SUCCESSFUL`로 끝날 수 있다.
+
+   `ports are not available` 오류가 나면 `.env.local`의 `PABAL_POSTGRES_PORT`, `PABAL_REDIS_PORT`를 비어 있는 port로 바꾼다. Windows는 일부 port를 예약해 두므로 그 port를 쓰는 프로그램이 없어도 이 오류가 날 수 있다. 예약된 범위는 `netsh interface ipv4 show excludedportrange protocol=tcp`로 확인한다. 이전에 실행한 컨테이너가 남아 있으면 바꾼 port가 적용되지 않는다. 아래 명령으로 정리한 뒤 다시 실행한다.
 
    ```bash
    docker compose --env-file .env.local -f compose.local.yaml down
@@ -28,7 +30,7 @@ JDK 25와 실행 중인 Docker가 필요하다. 이 문서의 백엔드 명령�
    curl -X POST -H "Content-Type: application/json" -d '{"name":"Acme"}' "http://localhost:8080/dev/tenants"
    ```
 
-4. 그 tenant의 access token을 발급받는다. `userId`는 임의의 UUID를 쓴다.
+4. 그 tenant의 access token을 발급받는다. `userId`에는 임의의 UUID를 넣는다.
 
    ```bash
    curl "http://localhost:8080/dev/token?userId=018f0000-0000-7000-8000-000000000001&tenantId=${TENANT_ID}"
@@ -50,17 +52,17 @@ JDK 25와 실행 중인 Docker가 필요하다. 이 문서의 백엔드 명령�
 
 채팅 화면을 백엔드에 연결해 확인한다. Node.js 26이 필요하다. 다른 버전에서는 `npm ci`가 실패한다.
 
-1. 위의 2단계까지 진행해 백엔드를 실행한다.
+1. [빠른 시작](#빠른-시작)의 2단계까지 진행해 백엔드를 실행한다.
 2. 다른 터미널을 저장소 최상위에서 열고 화면을 실행한다. `VITE_BACKEND_MODE`를 생략하면 백엔드 없이 mock 데이터로 동작한다.
 
    ```bash
    cd frontend && npm ci && VITE_BACKEND_MODE=real npm run dev
    ```
 
-3. `http://localhost:5173`을 열고 설정 화면에서 **새 tenant**, **Issue local token**을 차례로 누른다. 그 ID의 user가 없으면 **이름**과 **프로필 이미지 URL**에 적은 값으로 함께 만든다. 이미 있는 user의 값은 바뀌지 않는다.
+3. `http://localhost:5173`을 열고 설정 화면에서 **새 tenant**, **Issue local token**을 차례로 누른다. 그 ID의 user가 없으면 **이름**과 **프로필 이미지 URL**에 적은 값으로 user도 함께 만든다. 이미 있는 user의 값은 바뀌지 않는다.
 4. 두 사용자의 대화를 확인하려면 새 탭을 열고, 같은 Tenant ID와 다른 User ID로 token을 발급받는다. 로그인은 탭마다 따로 유지된다. 한쪽에서 상대의 User ID로 새 대화를 만든다.
 
-5173 포트를 다른 프로그램이 쓰고 있으면 먼저 종료한다. `local` profile은 WebSocket 연결을 `localhost`의 5173과 3000 포트에서만 허용한다.
+다른 프로그램이 5173 포트를 쓰고 있으면 그 프로그램을 먼저 종료한다. `local` profile은 WebSocket 연결을 `localhost`의 5173과 3000 포트에서만 허용한다.
 
 ## 테스트 실행
 
@@ -107,7 +109,7 @@ JDK 25와 실행 중인 Docker가 필요하다. 이 문서의 백엔드 명령�
 
 ## 개발용 token
 
-`GET /dev/token`은 access token만 발급한다. 권한을 시험할 때는 `role`, `scope`, `permission`을 추가한다. 각 parameter는 여러 번 쓸 수 있다.
+`GET /dev/token`은 `accessToken`, `tokenType`, `accessTokenExpiresAt`, `audience`를 반환한다. refresh token은 발급하지 않는다. 권한을 시험할 때는 `role`, `scope`, `permission`을 추가한다. 각 parameter는 여러 번 쓸 수 있다.
 
 ```text
 GET /dev/token?userId={uuid}&tenantId={uuid}&role=workspace_admin
@@ -118,6 +120,6 @@ GET /dev/token?userId={uuid}&tenantId={uuid}&permission=messenger:channel:create
 서명 key는 profile마다 다르게 준비한다.
 
 - `local`: `PABAL_JWT_LOCAL_SECRET`이 비어 있으면 실행할 때마다 임의의 key를 만든다. 재시작한 뒤에도 같은 token을 쓰려면 `openssl rand -hex 32`로 만든 값을 `.env.local`에 저장한다.
-- `test`: 운영과 같은 규칙으로 key를 검증한다. `run-test.sh`는 `PABAL_TEST_JWT_INTERNAL_ISSUER_SIGNING_MATERIAL`이 비어 있으면 임의의 key를 넣는다. script 없이 실행할 때 이 변수가 빈 값으로 있으면 시작에 실패하고, 변수가 아예 없으면 테스트 전용 기본값을 쓴다.
+- `test`: 운영과 같은 규칙으로 key를 검증한다. `run-test.sh`는 `PABAL_TEST_JWT_INTERNAL_ISSUER_SIGNING_MATERIAL`이 비어 있으면 임의의 key를 넣는다. script 없이 실행할 때 이 변수를 빈 값으로 두면 시작에 실패하고, 아예 지정하지 않으면 테스트 전용 기본값을 쓴다.
 
 token의 claim과 발급 방식은 [인증과 JWT](../security/jwt-claim-design.md)에 있다.
