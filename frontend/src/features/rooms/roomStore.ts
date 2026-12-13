@@ -18,6 +18,7 @@ import { getOrCreateDirectRoom, listRooms, markRoomRead } from './roomsApi'
    도착한 응답은 버린다. 세션 전환·연속 새로고침에서 stale 응답이 최신 상태를
    덮어쓰는 것을 방지 (요청 헤더는 전송 시점 토큰으로 굳으므로 store가 걸러야 함) */
 let loadGeneration = 0
+let latestLoad: Promise<void> = Promise.resolve()
 const sessionToken = () => tokenStorage.load()?.accessToken ?? null
 
 /* loadStatus는 "목록을 신뢰할 수 있는가"의 latch — 'ready' 도달 후에는 새로고침이
@@ -55,39 +56,53 @@ export const useRoomStore = create<RoomState>((set, get) => ({
   isMutating: false,
   error: null,
 
-  loadRooms: async () => {
-    const generation = ++loadGeneration
-    const token = sessionToken()
-    const keepReady = get().loadStatus === 'ready'
-    set(
-      keepReady
-        ? { isFetching: true, error: null }
-        : { loadStatus: 'loading', isFetching: true, error: null },
-    )
-
-    try {
-      const rooms = await listRooms()
-
-      if (generation !== loadGeneration || token !== sessionToken()) {
-        return
-      }
-
-      set({
-        rooms: sortRooms(rooms),
-        loadStatus: 'ready',
-        isFetching: false,
-      })
-    } catch (error) {
-      if (generation !== loadGeneration || token !== sessionToken()) {
-        return
-      }
-
+  loadRooms: () => {
+    const load = async () => {
+      const generation = ++loadGeneration
+      const token = sessionToken()
+      const keepReady = get().loadStatus === 'ready'
       set(
         keepReady
-          ? { isFetching: false, error: toApiError(error) }
-          : { loadStatus: 'error', isFetching: false, error: toApiError(error) },
+          ? { isFetching: true, error: null }
+          : { loadStatus: 'loading', isFetching: true, error: null },
       )
+
+      try {
+        const rooms = await listRooms()
+
+        if (generation !== loadGeneration) {
+          /* 기다리던 쪽이 새 목록을 볼 수 있도록 나중에 시작한 요청까지 기다린다 */
+          return latestLoad
+        }
+
+        if (token !== sessionToken()) {
+          return
+        }
+
+        set({
+          rooms: sortRooms(rooms),
+          loadStatus: 'ready',
+          isFetching: false,
+        })
+      } catch (error) {
+        if (generation !== loadGeneration) {
+          return latestLoad
+        }
+
+        if (token !== sessionToken()) {
+          return
+        }
+
+        set(
+          keepReady
+            ? { isFetching: false, error: toApiError(error) }
+            : { loadStatus: 'error', isFetching: false, error: toApiError(error) },
+        )
+      }
     }
+
+    latestLoad = load()
+    return latestLoad
   },
 
   selectRoom: async (roomId) => {
