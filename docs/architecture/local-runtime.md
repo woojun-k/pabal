@@ -16,7 +16,11 @@ JDK 25와 실행 중인 Docker가 필요하다.
    ./scripts/run-local.sh
    ```
 
-   `ports are not available` 오류가 나면 `.env.local`의 `PABAL_POSTGRES_PORT`, `PABAL_REDIS_PORT`를 비어 있는 port로 바꾼다.
+   `ports are not available` 오류가 나면 `.env.local`의 `PABAL_POSTGRES_PORT`, `PABAL_REDIS_PORT`를 비어 있는 port로 바꾼다. 먼저 뜬 컨테이너가 남아 있으면 바꾼 port가 적용되지 않으므로 정리한 뒤 다시 실행한다.
+
+   ```bash
+   docker compose --env-file .env.local -f compose.local.yaml down
+   ```
 
 3. 개발용 tenant를 만들고 응답의 `tenantId`를 기록한다.
 
@@ -54,7 +58,7 @@ JDK 25와 실행 중인 Docker가 필요하다.
    ```
 
 3. `http://localhost:5173`을 열고 설정 화면에서 **새 tenant**, **Issue local token**을 차례로 누른다. 그 ID의 user가 없으면 함께 만든다.
-4. 두 사용자의 대화를 확인하려면 시크릿 창을 열고, 같은 Tenant ID와 다른 User ID로 token을 발급받는다. 한쪽에서 상대의 User ID로 새 대화를 만든다.
+4. 두 사용자의 대화를 확인하려면 새 탭을 열고, 같은 Tenant ID와 다른 User ID로 token을 발급받는다. 로그인은 탭마다 따로 유지된다. 한쪽에서 상대의 User ID로 새 대화를 만든다.
 
 5173 포트를 다른 프로그램이 쓰고 있으면 먼저 종료한다. `local` profile은 WebSocket 연결을 `localhost`의 5173과 3000 포트에서만 허용한다.
 
