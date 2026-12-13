@@ -16,7 +16,19 @@
 
 규칙을 확인할 수 있는 가장 안쪽 모듈에 테스트를 둔다. 예를 들어 채널 이름 규칙은 `ChannelNameTest`에서 검증하고, 통합 테스트에서 반복하지 않는다.
 
-프론트엔드에는 자동 테스트가 없다. CI는 lint와 빌드만 검사한다.
+프론트엔드에는 단위 테스트가 없다. 백엔드와 화면이 함께 동작하는지는 `frontend/e2e`의 통합 테스트가 확인한다. 실행 방법은 [frontend](../../frontend/README.md#통합-테스트)에 있다.
+
+## CI가 검사하는 시점
+
+| Workflow | PR에서 실행하는 경우 | 검사 |
+| --- | --- | --- |
+| `backend.yml` | `backend`를 바꿨을 때 | 빌드, 전체 테스트, 모듈 의존, migration |
+| `frontend.yml` | `frontend`를 바꿨을 때 | lint, 타입 검사, 빌드 |
+| `integration.yml` | 둘 사이의 계약이 바뀔 수 있는 경로를 바꿨을 때 | 실제 백엔드와 화면으로 두 사용자의 대화와 재연결 |
+
+계약 경로는 백엔드의 API, realtime, 인증 모듈과 프론트엔드의 `shared/api`, `shared/config`, `shared/realtime`, `shared/types`다. 새 경로가 생기면 `integration.yml`의 목록에 추가한다.
+
+`dev`에 합친 뒤에는 바뀐 폴더의 workflow와 함께 통합 테스트를 항상 실행한다. 문서만 바꾸면 아무것도 실행하지 않는다. 필요하면 GitHub에서 통합 테스트를 직접 실행할 수 있다.
 
 ## 작성 기준
 

@@ -1,0 +1,82 @@
+name: Integration
+
+# 한쪽 안에서 끝나는 변경은 backend.yml이나 frontend.yml만 검사한다.
+# PR에서는 둘 사이의 계약이 바뀔 수 있는 경로에서만 실행하고, dev에 합친 뒤에는 양쪽 변경 모두에서 실행한다.
+on:
+  pull_request:
+    paths:
+      - backend/*-api/**
+      - backend/pabal-messenger-contract/src/main/java/com/polarishb/pabal/messenger/contract/realtime/**
+      - backend/pabal-messenger-infrastructure/src/main/java/com/polarishb/pabal/messenger/infrastructure/realtime/**
+      - backend/pabal-security/src/main/**
+      - frontend/e2e/**
+      - frontend/playwright.config.ts
+      - frontend/src/shared/api/**
+      - frontend/src/shared/config/**
+      - frontend/src/shared/realtime/**
+      - frontend/src/shared/types/**
+      - .github/workflows/integration.yml
+      - '!**/*.md'
+  push:
+    branches: [dev]
+    paths:
+      - backend/**
+      - frontend/**
+      - .github/workflows/integration.yml
+      - '!**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  e2e:
+    name: Backend and Frontend End-to-End
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: gradle
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Prepare backend environment
+        working-directory: backend
+        run: cp .env.example .env.local
+
+      - name: Run end-to-end tests
+        run: npm run test:e2e
+
+      - name: Upload report and backend log
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: integration-test-report
+          path: |
+            frontend/playwright-report
+            backend/build/e2e-backend.log
+          retention-days: 7

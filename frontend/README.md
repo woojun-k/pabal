@@ -69,8 +69,15 @@ npm run dev
 | `npm run lint` | ESLint 규칙과 계층 간 import 경계 검사 |
 | `npm run build` | TypeScript 검사 후 `dist`에 빌드 결과 생성 |
 | `npm run preview` | 빌드 결과를 로컬에서 확인 |
+| `npm run test:e2e` | 실제 백엔드와 화면을 함께 띄워 브라우저로 확인 |
 
-CI는 `npm ci`, `npm run lint`, `npm run build`를 실행합니다. 자동 테스트는 없습니다. 동작은 화면에서 직접 확인합니다.
+프론트엔드 CI는 `npm ci`, `npm run lint`, `npm run build`를 실행합니다. 단위 테스트는 없습니다.
+
+### 통합 테스트
+
+[e2e](e2e)의 테스트는 두 사용자가 대화하는 과정을 Playwright로 실행합니다. 설치된 Chrome을 사용하며, 백엔드를 실행할 수 있게 `backend/.env.local`을 먼저 준비해야 합니다. 백엔드와 개발 서버가 이미 실행 중이면 그 서버를 쓰고, 아니면 직접 띄웠다가 끝나면 종료합니다. 실행 중인 개발 서버가 mock 모드면 테스트가 실패합니다.
+
+백엔드가 시작하지 못하면 `backend/build/e2e-backend.log`를 확인합니다.
 
 ## 소스 구조
 

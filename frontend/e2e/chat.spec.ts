@@ -1,0 +1,352 @@
+import { expect, test, type BrowserContext, type Page, type WebSocketRoute } from '@playwright/test'
+
+type ChatUser = { page: Page; userId: string; tenantId: string }
+
+/* 로그인 정보는 탭마다 따로 저장되므로 한 context의 두 탭으로 두 사용자를 만든다 */
+const signIn = async (
+  context: BrowserContext,
+  name: string,
+  tenantId?: string,
+  userId?: string,
+): Promise<ChatUser> => {
+  const page = await context.newPage()
+  await page.goto('/settings')
+  /* 이미 떠 있던 개발 서버가 mock 모드면 백엔드를 거치지 않고 통과하므로 먼저 확인한다 */
+  await expect(page.getByRole('main').getByText('real', { exact: true })).toBeVisible()
+
+  const tenantInput = page.getByLabel('Tenant ID')
+  if (tenantId) {
+    await tenantInput.fill(tenantId)
+  } else {
+    await page.getByRole('button', { name: '새 tenant' }).click()
+    await expect(tenantInput).not.toHaveValue('')
+  }
+
+  if (userId) {
+    await page.getByLabel('User ID').fill(userId)
+  }
+  await page.getByLabel('이름').fill(name)
+  await page.getByRole('button', { name: 'Issue local token' }).click()
+  await expect(page.getByText('Token ready')).toBeVisible()
+
+  return {
+    page,
+    userId: await page.getByLabel('User ID').inputValue(),
+    tenantId: await tenantInput.inputValue(),
+  }
+}
+
+const createDirectRoom = async (page: Page, participantId: string, participantName: string) => {
+  await page.getByRole('button', { name: '메시지', exact: true }).click()
+  await page.getByRole('button', { name: '새 대화' }).click()
+  await page.getByLabel('상대방 사용자 ID').fill(participantId)
+  await page.getByRole('button', { name: '만들기' }).click()
+  await expect(page.getByRole('heading', { name: participantName }).first()).toBeVisible()
+}
+
+const openDirectRoom = async (context: BrowserContext) => {
+  const alice = await signIn(context, '가온')
+  const bob = await signIn(context, '나래', alice.tenantId)
+
+  await createDirectRoom(alice.page, bob.userId, '나래')
+
+  return { alice: alice.page, bob: bob.page, roomPath: new URL(alice.page.url()).pathname }
+}
+
+const composer = (page: Page) => page.getByRole('textbox', { name: /에 메시지 보내기$/ })
+
+const message = (page: Page, text: string) =>
+  page.getByRole('article').filter({ hasText: text })
+
+const send = async (page: Page, text: string) => {
+  await composer(page).fill(text)
+  await composer(page).press('Enter')
+  await expect(message(page, text)).toBeVisible()
+}
+
+/* 말풍선은 저장되기 전에 먼저 보이므로 서버의 응답까지 기다린다 */
+const sendAndStore = async (page: Page, text: string) => {
+  const stored = page.waitForResponse(
+    (response) => response.request().method() === 'POST' && response.url().endsWith('/messages') && response.ok(),
+  )
+  await send(page, text)
+  await stored
+}
+
+/* 화면으로 하나씩 보내면 오래 걸리므로 page의 로그인 정보로 API를 직접 부른다 */
+const sendMany = (page: Page, roomPath: string, from: number, to: number) =>
+  page.evaluate(
+    async ({ roomId, from, to }) => {
+      const headers = {
+        Authorization: `Bearer ${sessionStorage.getItem('pabal.local.accessToken')}`,
+        'Content-Type': 'application/json',
+      }
+
+      for (let index = from; index <= to; index += 1) {
+        const body = JSON.stringify({ clientMessageId: crypto.randomUUID(), content: `메시지 ${index}번` })
+        const response = await fetch(`/api/v1/chat-rooms/${roomId}/messages`, { method: 'POST', headers, body })
+
+        if (!response.ok) {
+          throw new Error(`메시지 ${index}번을 보내지 못했습니다: ${response.status}`)
+        }
+      }
+    },
+    { roomId: roomPath.split('/').at(-1), from, to },
+  )
+
+/* 화면 밖의 메시지도 읽어야 하므로 보이는 글자가 아니라 textContent를 쓴다 */
+const messageNumbers = async (page: Page) =>
+  (await page.getByRole('article').allTextContents()).map((text) => Number(text.match(/메시지 (\d+)번/)?.[1]))
+
+const range = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, index) => from + index)
+
+const scrollMessages = async (page: Page, deltaY: number) => {
+  await page.getByLabel('메시지 목록').hover()
+  await page.mouse.wheel(0, deltaY)
+}
+
+/* 이 뒤에 연 실시간 연결을 끊고, 되돌릴 때까지 다시 연결하지 못하게 한다 */
+const controlConnection = async (page: Page) => {
+  const websocketUrl = /\/websocket\//
+  const sockets: WebSocketRoute[] = []
+  await page.routeWebSocket(websocketUrl, (socket) => {
+    socket.connectToServer()
+    sockets.push(socket)
+  })
+
+  return {
+    drop: async () => {
+      await page.route(websocketUrl, (route) => route.abort())
+      await Promise.all(sockets.map((socket) => socket.close()))
+    },
+    restore: () => page.unroute(websocketUrl),
+  }
+}
+
+const roomRow = (page: Page, name: string) =>
+  page.getByRole('region', { name: '채팅방' }).getByRole('button', { name })
+
+test('두 사용자가 주고받은 메시지와 변경이 새로고침 없이 보인다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await bob.goto(roomPath)
+  await expect(composer(bob)).toBeVisible()
+
+  await send(alice, '안녕')
+  await expect(message(bob, '안녕')).toContainText('가온')
+  await send(bob, '반가워')
+  await expect(message(alice, '반가워')).toContainText('나래')
+
+  await message(alice, '안녕').hover()
+  await message(alice, '안녕').getByRole('button', { name: '수정' }).click()
+  await alice.getByRole('textbox', { name: '메시지 수정' }).fill('안녕하세요')
+  await alice.getByRole('button', { name: '저장' }).click()
+  await expect(message(bob, '안녕하세요')).toContainText('수정됨')
+
+  await message(bob, '반가워').hover()
+  await message(bob, '반가워').getByRole('button', { name: '삭제' }).click()
+  await expect(message(alice, '삭제된 메시지입니다')).toBeVisible()
+  await expect(message(alice, '반가워')).toHaveCount(0)
+
+  await alice.reload()
+  await expect(message(alice, '안녕하세요')).toContainText('수정됨')
+  await expect(message(alice, '삭제된 메시지입니다')).toBeVisible()
+})
+
+test('멘션과 반응이 상대에게 전달된다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await bob.goto('/rooms')
+  await expect(roomRow(bob, '가온')).toContainText('아직 메시지가 없습니다')
+
+  await composer(alice).pressSequentially('@나')
+  await alice.getByRole('option', { name: '나래' }).click()
+  await composer(alice).pressSequentially('확인 부탁해요')
+  await composer(alice).press('Enter')
+
+  await expect(roomRow(bob, '가온')).toContainText('@나래 확인 부탁해요')
+  await expect(roomRow(bob, '가온')).toContainText('나를 멘션함')
+
+  await roomRow(bob, '가온').click()
+  await expect(bob).toHaveURL(roomPath)
+  await expect(roomRow(bob, '가온')).not.toContainText('나를 멘션함')
+
+  const received = message(bob, '확인 부탁해요')
+  await received.hover()
+  await received.getByRole('button', { name: '반응', exact: true }).click()
+  await bob.getByRole('button', { name: '좋아요' }).click()
+
+  const reaction = message(alice, '확인 부탁해요').getByRole('button', { name: '👍 반응 1명' })
+  await expect(reaction).toHaveAttribute('aria-pressed', 'false')
+  await reaction.click()
+  await expect(received.getByRole('button', { name: '👍 반응 2명' })).toBeVisible()
+})
+
+const connectionStatus = (page: Page, status: string) =>
+  page.getByRole('heading', { name: status, exact: true })
+
+test('이미 접속해 있던 상대에게 새 1:1 대화의 첫 메시지가 새로고침 없이 보인다', async ({ context }) => {
+  const alice = await signIn(context, '가온')
+  const bob = await signIn(context, '나래', alice.tenantId)
+  await expect(connectionStatus(bob.page, 'connected')).toBeVisible()
+  await bob.page.getByRole('button', { name: '메시지', exact: true }).click()
+  await expect(bob.page.getByRole('region', { name: '채팅방' })).toBeVisible()
+
+  await createDirectRoom(alice.page, bob.userId, '나래')
+  await send(alice.page, '처음 뵙겠습니다')
+
+  await expect(roomRow(bob.page, '가온')).toContainText('처음 뵙겠습니다')
+  await roomRow(bob.page, '가온').click()
+  await expect(message(bob.page, '처음 뵙겠습니다')).toContainText('가온')
+
+  await send(alice.page, '잘 부탁드려요')
+  await expect(message(bob.page, '잘 부탁드려요')).toBeVisible()
+})
+
+test('새 1:1 대화가 만든 사람의 다른 탭에도 새로고침 없이 보인다', async ({ context }) => {
+  const alice = await signIn(context, '가온')
+  const bob = await signIn(context, '나래', alice.tenantId)
+  const otherTab = await signIn(context, '가온', alice.tenantId, alice.userId)
+  await expect(connectionStatus(otherTab.page, 'connected')).toBeVisible()
+  await otherTab.page.getByRole('button', { name: '메시지', exact: true }).click()
+
+  await createDirectRoom(alice.page, bob.userId, '나래')
+  await send(alice.page, '처음 뵙겠습니다')
+
+  await expect(roomRow(otherTab.page, '나래')).toContainText('처음 뵙겠습니다')
+})
+
+test('연결이 끊긴 동안 만들어진 대화가 다시 연결되면 보인다', async ({ context }) => {
+  const alice = await signIn(context, '가온')
+  const bob = await signIn(context, '나래', alice.tenantId)
+  await expect(connectionStatus(bob.page, 'connected')).toBeVisible()
+  await bob.page.getByRole('button', { name: 'Disconnect' }).click()
+  await expect(connectionStatus(bob.page, 'disconnected')).toBeVisible()
+
+  await createDirectRoom(alice.page, bob.userId, '나래')
+  await sendAndStore(alice.page, '처음 뵙겠습니다')
+
+  await bob.page.getByRole('button', { name: 'Connect', exact: true }).click()
+  await expect(connectionStatus(bob.page, 'connected')).toBeVisible()
+  await bob.page.getByRole('button', { name: '메시지', exact: true }).click()
+  await expect(roomRow(bob.page, '가온')).toContainText('처음 뵙겠습니다')
+
+  await send(alice.page, '잘 부탁드려요')
+  await expect(roomRow(bob.page, '가온')).toContainText('잘 부탁드려요')
+})
+
+test('열어 둔 방에서 연결이 끊긴 동안의 메시지와 변경이 다시 연결되면 보인다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await send(alice, '안녕')
+  const connection = await controlConnection(bob)
+  await bob.goto(roomPath)
+  await expect(message(bob, '안녕')).toBeVisible()
+  await send(alice, '연결 확인')
+  await expect(message(bob, '연결 확인')).toBeVisible()
+
+  await connection.drop()
+  await message(alice, '안녕').hover()
+  await message(alice, '안녕').getByRole('button', { name: '수정' }).click()
+  await alice.getByRole('textbox', { name: '메시지 수정' }).fill('안녕하세요')
+  await alice.getByRole('button', { name: '저장' }).click()
+  await expect(message(alice, '안녕하세요')).toContainText('수정됨')
+  await sendAndStore(alice, '끊긴 동안 보낸 메시지')
+  await expect(message(bob, '끊긴 동안 보낸 메시지')).toHaveCount(0)
+
+  await connection.restore()
+  await expect(message(bob, '끊긴 동안 보낸 메시지')).toBeVisible({ timeout: 15_000 })
+  await expect(message(bob, '안녕하세요')).toContainText('수정됨')
+  await expect(roomRow(bob, '가온')).toContainText('끊긴 동안 보낸 메시지')
+  await expect(roomRow(bob, '가온')).not.toContainText('안 읽음')
+})
+
+test('위로 스크롤하면 이전 메시지가 대화의 시작까지 이어진다', async ({ context }) => {
+  /* 한 페이지보다 많은 메시지를 만드느라 오래 걸린다 */
+  test.slow()
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await sendMany(alice, roomPath, 1, 70)
+  await bob.bringToFront()
+  await bob.goto(roomPath)
+  await expect(message(bob, '메시지 70번')).toBeInViewport()
+
+  await expect(async () => {
+    await scrollMessages(bob, -1500)
+    await expect(bob.getByText('대화의 시작입니다')).toBeInViewport({ timeout: 100 })
+  }).toPass({ timeout: 20_000 })
+  expect(await messageNumbers(bob)).toEqual(range(1, 70))
+})
+
+test('지난 대화를 읽던 중 많은 메시지를 놓쳐도 자리를 지키고 아래로 이어진다', async ({ context }) => {
+  /* 한 페이지보다 많은 메시지를 만드느라 오래 걸린다 */
+  test.slow()
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await sendMany(alice, roomPath, 1, 30)
+  const connection = await controlConnection(bob)
+  await bob.bringToFront()
+  await bob.goto(roomPath)
+  await expect(message(bob, '메시지 30번')).toBeInViewport()
+  await scrollMessages(bob, -10_000)
+  await expect(message(bob, '메시지 1번')).toBeInViewport()
+
+  await connection.drop()
+  await sendMany(alice, roomPath, 31, 90)
+  await bob.bringToFront()
+  await connection.restore()
+  await expect(message(bob, '메시지 90번')).toHaveCount(1, { timeout: 15_000 })
+  await expect(message(bob, '메시지 1번')).toBeInViewport()
+
+  await expect(async () => {
+    await scrollMessages(bob, 600)
+    await expect(message(bob, '메시지 90번')).toBeInViewport({ timeout: 100 })
+  }).toPass({ timeout: 30_000 })
+  expect(await messageNumbers(bob)).toEqual(range(1, 90))
+})
+
+test('연결이 끊긴 동안 바뀐 오래된 메시지도 다시 연결되면 반영된다', async ({ context }) => {
+  /* 한 페이지보다 많은 메시지를 만드느라 오래 걸린다 */
+  test.slow()
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await sendAndStore(alice, '고칠 메시지')
+  await sendAndStore(alice, '지울 메시지')
+  await sendMany(alice, roomPath, 1, 130)
+  const connection = await controlConnection(bob)
+  await bob.bringToFront()
+  await bob.goto(roomPath)
+  await expect(message(bob, '메시지 130번')).toBeInViewport()
+  await expect(async () => {
+    await scrollMessages(bob, -1500)
+    await expect(message(bob, '고칠 메시지')).toBeInViewport({ timeout: 100 })
+  }).toPass({ timeout: 20_000 })
+
+  await connection.drop()
+  await message(alice, '고칠 메시지').hover()
+  await message(alice, '고칠 메시지').getByRole('button', { name: '수정' }).click()
+  await alice.getByRole('textbox', { name: '메시지 수정' }).fill('고친 메시지')
+  await alice.getByRole('button', { name: '저장' }).click()
+  await expect(message(alice, '고친 메시지')).toContainText('수정됨')
+  await message(alice, '지울 메시지').hover()
+  await message(alice, '지울 메시지').getByRole('button', { name: '삭제' }).click()
+  await expect(message(alice, '삭제된 메시지입니다')).toBeVisible()
+
+  await connection.restore()
+  await expect(message(bob, '고친 메시지')).toContainText('수정됨', { timeout: 15_000 })
+  await expect(message(bob, '지울 메시지')).toHaveCount(0)
+  await expect(message(bob, '고친 메시지')).toBeInViewport()
+})
+
+test('이전 메시지를 읽지 못하면 스크롤하지 않아도 다시 읽는다', async ({ context }) => {
+  /* 한 페이지보다 많은 메시지를 만드느라 오래 걸린다 */
+  test.slow()
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await sendMany(alice, roomPath, 1, 70)
+  const olderMessages = /\/messages\?.*cursor=/
+  await bob.route(olderMessages, (route) => route.abort())
+  await bob.bringToFront()
+  await bob.goto(roomPath)
+  await expect(message(bob, '메시지 70번')).toBeInViewport()
+  await scrollMessages(bob, -10_000)
+  await expect(bob.getByText('메시지를 불러오지 못해 다시 시도합니다')).toBeInViewport()
+
+  await bob.unroute(olderMessages)
+  await expect(message(bob, '메시지 20번')).toHaveCount(1, { timeout: 10_000 })
+  await expect(bob.getByText('메시지를 불러오지 못해 다시 시도합니다')).toHaveCount(0)
+})
