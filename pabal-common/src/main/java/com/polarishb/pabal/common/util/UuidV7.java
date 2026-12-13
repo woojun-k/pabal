@@ -7,7 +7,6 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 
-import static java.util.concurrent.locks.LockSupport.parkNanos;
 
 public final class UuidV7 {
     private static final long TS_MASK_48 = 0xFFFFFFFFFFFFL;          // 48 bits
@@ -16,10 +15,6 @@ public final class UuidV7 {
 
     private static final long VERSION_7 = 0x7L;
     private static final long VARIANT_RFC4122 = 0x8000000000000000L;
-
-    // 카운터 기반이 아닌 경과시간 기반: ms 클럭 해상도(최악 ~1ms)를 확실히 넘는 여유(2ms)를
-    // 확보해야 시퀀스 오버플로 대기 중 클럭 틱을 놓쳐 스퓨리어스 예외가 나는 것을 막을 수 있다.
-    private static final long SPIN_DEADLINE_NANOS = Long.getLong("uuidv7.spin.deadline.nanos", 2_000_000L);
 
     // 난수 비트는 예측 불가능해야 한다: 이 ID는 URL 경로로 노출되고, 일부 무인증 엔드포인트
     // (tenant registration 등)에서는 ID를 아는 것이 곧 접근 조건이 된다. ThreadLocalRandom은
@@ -56,22 +51,8 @@ public final class UuidV7 {
                 randA = (prevRandA + 1) & RAND_A_MASK_12;
 
                 if (randA == 0) {
-                    long deadline = System.nanoTime() + SPIN_DEADLINE_NANOS;
-                    int spinCount = 0;
-                    do {
-                        if (System.nanoTime() >= deadline) {
-                            throw new IllegalStateException(
-                                    "UUID generation rate exceeded (timestamp frozen at " + prevTs + ")"
-                            );
-                        }
-                        spinCount++;
-                        if ((spinCount & 0xFF) == 0) {
-                            parkNanos(100_000); // 0.1ms
-                        } else {
-                            Thread.onSpinWait();
-                        }
-                        ts = clockMillis.getAsLong() & TS_MASK_48;
-                    } while (ts <= prevTs);
+                    // 시계가 뒤로 조정되면 오래 기다려야 하므로, 시계를 기다리지 않고 다음 ms로 넘어간다(RFC 9562 6.2).
+                    ts = (prevTs + 1) & TS_MASK_48;
                     randA = RNG.nextInt(1 << 12);
                 }
             }

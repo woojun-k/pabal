@@ -121,7 +121,6 @@ public class UuidV7Test {
             CountDownLatch startGate = new CountDownLatch(1);
             ConcurrentHashMap.KeySetView<UUID, Boolean> produced = ConcurrentHashMap.newKeySet(total);
             AtomicInteger duplicates = new AtomicInteger();
-            AtomicInteger rateLimited = new AtomicInteger(); // 합성 폭주로 인한 초과(정상 하드웨어에서는 0)
 
             List<Future<?>> futures = new ArrayList<>(threads);
             try {
@@ -129,12 +128,8 @@ public class UuidV7Test {
                     futures.add(pool.submit(() -> {
                         startGate.await();
                         for (int i = 0; i < perThread; i++) {
-                            try {
-                                if (!produced.add(UuidV7.monotonic())) {
-                                    duplicates.incrementAndGet();
-                                }
-                            } catch (IllegalStateException rateExceeded) {
-                                rateLimited.incrementAndGet();
+                            if (!produced.add(UuidV7.monotonic())) {
+                                duplicates.incrementAndGet();
                             }
                         }
                         return null;
@@ -150,8 +145,7 @@ public class UuidV7Test {
 
             // 핵심 불변식: CAS 루프가 어떤 두 스레드에도 동일 값을 내주지 않는다.
             assertThat(duplicates).hasValue(0);
-            // 생성 성공분은 전부 고유해야 하며, 성공 개수 = 전체 - (합성 폭주로 인한 초과).
-            assertThat(produced).hasSize(total - rateLimited.get());
+            assertThat(produced).hasSize(total);
         }
     }
 
@@ -175,31 +169,20 @@ public class UuidV7Test {
         }
 
         @Test
-        @DisplayName("시퀀스 오버플로 시 다음 ms 를 기다렸다가 전진한다")
-        void sequenceOverflow_waitsForNextMillisecond() {
-            long frozenTs = 2_000_000L;
-            UuidV7.seedStateForTest(frozenTs, 0x0FFF); // 시퀀스가 최대치
+        @DisplayName("클럭이 멈추거나 뒤로 가도 실패하지 않고 순서대로 계속 생성한다")
+        void sequenceOverflow_keepsGeneratingInOrder_whenClockDoesNotAdvance() {
+            long lastTs = 3_000_000L;
+            UuidV7.seedStateForTest(lastTs, 0x0FFF);          // 시퀀스가 최대치
+            UuidV7.overrideClockForTest(() -> lastTs - 5_000); // 5초 뒤로 조정된 채 멈춘 클럭
 
-            // 첫 읽기는 같은 ms(오버플로 유발), 이후 읽기는 다음 ms 도착.
-            AtomicInteger reads = new AtomicInteger();
-            UuidV7.overrideClockForTest(() -> reads.getAndIncrement() == 0 ? frozenTs : frozenTs + 1);
+            UUID previous = UuidV7.monotonic();
+            assertThat(UuidV7.timestampMillis(previous)).isEqualTo(lastTs + 1);
 
-            UUID next = UuidV7.monotonic();
-
-            assertThat(UuidV7.timestampMillis(next)).isEqualTo(frozenTs + 1);
-            assertThat(next.version()).isEqualTo(7);
-        }
-
-        @Test
-        @DisplayName("오버플로 상태에서 클럭이 전혀 전진하지 않으면 스핀 한도 초과로 예외를 던진다")
-        void sequenceOverflow_whenClockNeverAdvances_throws() {
-            long frozenTs = 3_000_000L;
-            UuidV7.seedStateForTest(frozenTs, 0x0FFF);
-            UuidV7.overrideClockForTest(() -> frozenTs); // 절대 전진하지 않는 클럭
-
-            assertThatThrownBy(UuidV7::monotonic)
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("rate exceeded");
+            for (int i = 0; i < 20_000; i++) {
+                UUID next = UuidV7.monotonic();
+                assertThat(UuidV7.compare(previous, next)).isNegative();
+                previous = next;
+            }
         }
     }
 
