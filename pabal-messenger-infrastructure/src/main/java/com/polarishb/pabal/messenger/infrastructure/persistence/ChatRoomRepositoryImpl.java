@@ -32,8 +32,13 @@ public class ChatRoomRepositoryImpl implements ChatRoomRepository {
     }
 
     @Override
-    public List<PersistedChatRoom> lockDueForDeletion(Instant now, int limit) {
-        return writeRepository.lockDueForDeletion(now, limit);
+    public List<UUID> findIdsDueForDeletion(Instant now, int limit) {
+        return writeRepository.findIdsDueForDeletion(now, limit);
+    }
+
+    @Override
+    public Optional<PersistedChatRoom> lockDueForDeletion(UUID id, Instant now) {
+        return writeRepository.lockDueForDeletion(id, now);
     }
 
     @Override

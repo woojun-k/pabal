@@ -10,6 +10,7 @@ import com.polarishb.pabal.messenger.application.command.input.JoinRoomCommand;
 import com.polarishb.pabal.messenger.application.command.input.LeaveRoomCommand;
 import com.polarishb.pabal.messenger.application.command.input.ScheduleRoomDeletionCommand;
 import com.polarishb.pabal.messenger.application.command.input.SendMessageCommand;
+import com.polarishb.pabal.messenger.application.command.output.DeleteDueRoomsResult;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomRepository;
 import com.polarishb.pabal.messenger.application.query.handler.ListMessagesHandler;
 import com.polarishb.pabal.messenger.application.query.handler.ListRoomsHandler;
@@ -168,6 +169,45 @@ class MessengerConsistencyIntegrationTest {
     }
 
     @Test
+    void failure_of_one_due_channel_does_not_undo_or_stop_the_others() {
+        UUID failingId = insertDueChannel("failing", Instant.now().minusSeconds(20));
+        UUID laterId = insertDueChannel("later", Instant.now().minusSeconds(10));
+        scheduleDeletionAt(Instant.now().minusSeconds(30));
+        jdbc.execute("""
+                create function reject_deletion() returns trigger language plpgsql as
+                'begin raise exception ''deletion rejected''; end'
+                """);
+        jdbc.execute("""
+                create trigger reject_deletion before update on chat_room
+                for each row when (new.name = 'failing' and new.status = 'DELETED') execute function reject_deletion()
+                """);
+
+        try {
+            DeleteDueRoomsResult result = deleteDueRooms.handle(new DeleteDueRoomsCommand(100));
+
+            assertThat(result.failedCount()).isEqualTo(1);
+            assertThat(channelStatus()).isEqualTo("DELETED");
+            assertThat(channelStatus(failingId)).isEqualTo("PENDING_DELETION");
+            assertThat(channelStatus(laterId)).isEqualTo("DELETED");
+        } finally {
+            jdbc.execute("drop function reject_deletion() cascade");
+        }
+
+        deleteDueRooms.handle(new DeleteDueRoomsCommand(100));
+        assertThat(channelStatus(failingId)).isEqualTo("DELETED");
+    }
+
+    private UUID insertDueChannel(String name, Instant scheduledAt) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                insert into chat_room(id, type, name, created_by, tenant_id, workspace_id, is_private, status,
+                                      scheduled_deletion_at, last_message_sequence, version, created_at, updated_at)
+                values (?, 'CHANNEL', ?, ?, ?, ?, false, 'PENDING_DELETION', ?, 0, 0, now(), now())
+                """, id, name, memberId, tenantId, workspaceId, Timestamp.from(scheduledAt));
+        return id;
+    }
+
+    @Test
     void due_channel_locked_by_another_transaction_is_skipped() {
         scheduleDeletionAt(Instant.now().minusSeconds(1));
 
@@ -265,7 +305,11 @@ class MessengerConsistencyIntegrationTest {
     }
 
     private String channelStatus() {
-        return jdbc.queryForObject("select status from chat_room where id = ?", String.class, channelId);
+        return channelStatus(channelId);
+    }
+
+    private String channelStatus(UUID id) {
+        return jdbc.queryForObject("select status from chat_room where id = ?", String.class, id);
     }
 
     private void insertTenantUser(UUID userId) {

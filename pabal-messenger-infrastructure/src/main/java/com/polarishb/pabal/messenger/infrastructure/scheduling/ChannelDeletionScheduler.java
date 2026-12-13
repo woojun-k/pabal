@@ -2,6 +2,7 @@ package com.polarishb.pabal.messenger.infrastructure.scheduling;
 
 import com.polarishb.pabal.messenger.application.command.handler.DeleteDueRoomsCommandHandler;
 import com.polarishb.pabal.messenger.application.command.input.DeleteDueRoomsCommand;
+import com.polarishb.pabal.messenger.application.command.output.DeleteDueRoomsResult;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -24,9 +25,10 @@ public class ChannelDeletionScheduler {
 
     @Scheduled(fixedDelayString = "${pabal.messenger.channel-deletion.sweep-delay-ms:600000}")
     public void deleteDueChannels() {
-        int deletedCount = handler.handle(new DeleteDueRoomsCommand(batchSize));
-        if (deletedCount > 0) {
-            log.info("Deleted {} channel(s) past their scheduled deletion time", deletedCount);
+        DeleteDueRoomsResult result = handler.handle(new DeleteDueRoomsCommand(batchSize));
+        if (result.deletedCount() > 0 || result.failedCount() > 0) {
+            log.info("Deleted channels past their scheduled deletion time: deleted={}, failed={}",
+                    result.deletedCount(), result.failedCount());
         }
     }
 }

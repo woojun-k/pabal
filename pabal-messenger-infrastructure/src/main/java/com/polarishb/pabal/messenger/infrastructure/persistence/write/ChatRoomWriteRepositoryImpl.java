@@ -21,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 @Repository
 @RequiredArgsConstructor
@@ -68,12 +70,16 @@ public class ChatRoomWriteRepositoryImpl implements ChatRoomWriteRepository {
     }
 
     @Override
+    public List<UUID> findIdsDueForDeletion(Instant now, int limit) {
+        return jpaRepository.findIdsDueForDeletion(now, limit);
+    }
+
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public List<PersistedChatRoom> lockDueForDeletion(Instant now, int limit) {
-        return jpaRepository.lockDueForDeletion(now, limit).stream()
+    public Optional<PersistedChatRoom> lockDueForDeletion(UUID id, Instant now) {
+        return jpaRepository.lockDueForDeletion(id, now)
                 .map(ChatRoomEntity::toState)
-                .map(ChatRoomPersistenceMapper::toPersisted)
-                .toList();
+                .map(ChatRoomPersistenceMapper::toPersisted);
     }
 
     private RuntimeException translateAppendViolation(ChatRoomState state, DataIntegrityViolationException cause) {
