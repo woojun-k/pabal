@@ -19,35 +19,30 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ChatRoomSequenceRepositoryImpl implements ChatRoomSequenceRepository {
 
-    private static final String ALLOCATE_NEXT_SEQUENCE_SQL = """
+    private static final String APPEND_MESSAGE_SEQUENCE_SQL = """
             update chat_room
-               set last_message_sequence = coalesce(last_message_sequence, 0) + 1
+               set last_message_sequence = last_message_sequence + 1,
+                   last_message_id = :messageId,
+                   last_message_at = :messageAt,
+                   updated_at = :messageAt
              where tenant_id = :tenantId
                and id = :chatRoomId
          returning last_message_sequence, status
         """;
 
-    private static final String UPDATE_LAST_MESSAGE_SNAPSHOT_SQL = """
-            update chat_room
-               set last_message_id = :messageId,
-                   last_message_at = :messageAt,
-                   updated_at = :messageAt
-             where tenant_id = :tenantId
-               and id = :chatRoomId
-               and last_message_sequence = :messageSequence
-            """;
-
     private final NamedParameterJdbcTemplate jdbcTemplate;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public long allocateNextMessageSequence(UUID tenantId, UUID chatRoomId) {
+    public long appendMessageSequence(UUID tenantId, UUID chatRoomId, UUID messageId, Instant messageAt) {
         MapSqlParameterSource parameters = new MapSqlParameterSource()
                 .addValue("tenantId", tenantId)
-                .addValue("chatRoomId", chatRoomId);
+                .addValue("chatRoomId", chatRoomId)
+                .addValue("messageId", messageId)
+                .addValue("messageAt", messageAt.atOffset(ZoneOffset.UTC));
 
         AllocatedSequence allocated = jdbcTemplate.query(
-                ALLOCATE_NEXT_SEQUENCE_SQL,
+                APPEND_MESSAGE_SEQUENCE_SQL,
                 parameters,
                 rs -> rs.next()
                         ? new AllocatedSequence(
@@ -65,25 +60,6 @@ public class ChatRoomSequenceRepositoryImpl implements ChatRoomSequenceRepositor
         }
 
         return allocated.value();
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void updateLastMessageSnapshot(
-            UUID tenantId,
-            UUID chatRoomId,
-            UUID messageId,
-            long messageSequence,
-            Instant messageAt
-    ) {
-        MapSqlParameterSource parameters = new MapSqlParameterSource()
-                .addValue("tenantId", tenantId)
-                .addValue("chatRoomId", chatRoomId)
-                .addValue("messageId", messageId)
-                .addValue("messageSequence", messageSequence)
-                .addValue("messageAt", messageAt.atOffset(ZoneOffset.UTC));
-
-        jdbcTemplate.update(UPDATE_LAST_MESSAGE_SNAPSHOT_SQL, parameters);
     }
 
     private record AllocatedSequence(long value, RoomStatus roomStatus) {

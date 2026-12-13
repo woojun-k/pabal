@@ -1,6 +1,7 @@
 package com.polarishb.pabal.messenger.application.service;
 
 import com.polarishb.pabal.common.event.DomainEventPublisher;
+import com.polarishb.pabal.common.util.UuidV7;
 import com.polarishb.pabal.messenger.application.command.SendableCommand;
 import com.polarishb.pabal.messenger.application.command.output.SendMessageResult;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMemberWriteRepository;
@@ -60,10 +61,6 @@ public class MessageSendSupport {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public MessageState send(PersistedChatRoom persistedChatRoom, Message message) {
-        long sequence = chatRoomSequenceRepository.allocateNextMessageSequence(
-                persistedChatRoom.state().tenantId(),
-                persistedChatRoom.state().id()
-        );
         if (!chatRoomMemberWriteRepository.lockActiveMember(
                 message.getTenantId(),
                 message.getChatRoomId(),
@@ -71,16 +68,17 @@ public class MessageSendSupport {
         )) {
             throw new MemberNotActiveException(message.getSenderId());
         }
-        Message sequenced = message.assignSequence(sequence);
 
-        MessageState saved = messageWriteRepository.append(MessagePersistenceMapper.toDraft(sequenced));
-
-        chatRoomSequenceRepository.updateLastMessageSnapshot(
-                saved.tenantId(),
-                saved.chatRoomId(),
-                saved.id(),
-                saved.sequence(),
-                saved.createdAt()
+        // 여기서 잠근 방 행은 커밋할 때 풀린다. 같은 방의 전송이 줄을 서는 구간이므로 이 뒤에는 쓰기만 둔다.
+        Message identified = message.assignId(UuidV7.monotonic());
+        long sequence = chatRoomSequenceRepository.appendMessageSequence(
+                persistedChatRoom.state().tenantId(),
+                persistedChatRoom.state().id(),
+                identified.getId(),
+                identified.getCreatedAt()
+        );
+        MessageState saved = messageWriteRepository.append(
+                MessagePersistenceMapper.toDraft(identified.assignSequence(sequence))
         );
 
         eventPublisher.publishAfterCommit(

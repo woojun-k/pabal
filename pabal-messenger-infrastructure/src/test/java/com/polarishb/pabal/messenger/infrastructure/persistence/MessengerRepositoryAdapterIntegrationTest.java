@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.infrastructure.persistence;
 
+import com.polarishb.pabal.common.util.UuidV7;
 import com.polarishb.pabal.messenger.application.port.out.persistence.*;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.ChatRoomPersistenceMapper;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.PersistedChatRoom;
@@ -80,22 +81,10 @@ class MessengerRepositoryAdapterIntegrationTest extends AbstractPostgresDataJpaT
         ));
         entityManager.flush();
 
-        long sequence = chatRoomSequenceRepository.allocateNextMessageSequence(tenantId, channelId);
-        MessageState savedMessage = saveMessage(Message.create(
-                tenantId,
-                channelId,
-                ownerId,
-                clientMessageId,
-                "hello",
-                now
-        ), sequence);
-        chatRoomSequenceRepository.updateLastMessageSnapshot(
-                tenantId,
-                channelId,
-                savedMessage.id(),
-                savedMessage.sequence(),
-                now
-        );
+        Message message = Message.create(tenantId, channelId, ownerId, clientMessageId, "hello", now)
+                .assignId(UuidV7.monotonic());
+        long sequence = chatRoomSequenceRepository.appendMessageSequence(tenantId, channelId, message.getId(), now);
+        MessageState savedMessage = saveMessage(message, sequence);
 
         PersistedChatRoom directRoom = saveRoom(ChatRoom.createDirect(ownerId, tenantId, now));
         DirectChatMapping mapping = DirectChatMapping.create(
