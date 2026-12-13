@@ -193,12 +193,13 @@ export const applyReactionChangedPayload = (
       : message,
   )
 
+/* 응답을 받지 못했어도 MESSAGE_SENT로 확정된 메시지는 전송된 것이다 */
 export const markMessageDeliveryFailed = (
   messages: ReconciledMessage[],
   clientMessageId: UUID,
 ): ReconciledMessage[] =>
   messages.map((message) =>
-    message.clientMessageId === clientMessageId
+    message.clientMessageId === clientMessageId && isOptimisticMessage(message)
       ? {
           ...message,
           deliveryStatus: 'failed' as const,
