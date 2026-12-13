@@ -13,6 +13,8 @@ schema의 기준은 `pabal-app/src/main/resources/db/migration`의 Flyway migrat
 | `V9` | refresh token |
 | `V10` | DNS 검증 시도 시각과 검증 대기열 index |
 | `V11` | 삭제를 예약한 채널 조회 index |
+| `V12` | `chat_room`의 마지막 메시지 참조를 커밋할 때 검사 |
+| `V13` | 전달을 기다리는 realtime 메시지 |
 
 ## 관리 원칙
 
@@ -92,7 +94,11 @@ flowchart LR
 - `uq_message_client_id`: tenant, room, sender, `clientMessageId`가 같은 메시지는 하나다.
 - `uq_message_room_sequence`: sequence는 방 안에서 유일하다.
 - `chk_message_content_length`: 본문은 1자 이상 5000자 이하다. API의 `@Size(max = 5000)`과 `MessageContent.MAX_LENGTH`도 같은 값을 쓴다. 바꿀 때는 세 곳을 함께 바꾼다.
-- `fk_message_reply_to`, `fk_chat_room_last_message`, `fk_chat_room_member_last_read_message`: 같은 tenant, 같은 방의 메시지만 참조한다.
+- `fk_message_reply_to`, `fk_chat_room_last_message`, `fk_chat_room_member_last_read_message`: 같은 tenant, 같은 방의 메시지만 참조한다. `fk_chat_room_last_message`는 커밋할 때 검사한다([이유](runtime-flow.md#같은-방에-전송이-몰릴-때)).
+
+### realtime_outbox
+
+보내기 전까지만 행이 남는다. 행이 계속 쌓이면 broker에 전달하지 못하고 있다는 뜻이다. `id` 순서가 전달 순서다.
 
 ## 권한과 인증
 

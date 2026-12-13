@@ -12,8 +12,6 @@ tenant, user, workspace, messenger는 같은 다섯 모듈로 나뉜다. 이름�
 | `api` | request와 인증 정보를 command/query로 변환하고 결과를 response로 변환 | 도메인 규칙 구현 |
 | `infrastructure` | JPA, STOMP, WebSocket 인가, DNS, clock adapter, scheduler | 유스케이스 정책 결정 |
 
-Messenger의 메시지 전송 transaction(`MessageSendSupportAdapter`)은 예외로 infrastructure가 소유한다. 이유는 [런타임 흐름](runtime-flow.md#전송-transaction)에 있다.
-
 ## 공통 모듈
 
 | 모듈 | 책임 |
@@ -83,11 +81,11 @@ Java toolchain, Spring Boot BOM, Lombok, 테스트 설정은 `buildSrc`의 conve
 
 | 찾는 것 | 시작할 위치 |
 | --- | --- |
-| 메시지 전송 | `ChatCommandController`, `SendMessageCommandHandler`, `MessageSendSupportAdapter` |
+| 메시지 전송 | `ChatCommandController`, `SendMessageCommandHandler`, `MessageSendSupport` |
 | 대화방 접근 검증 | `ChatRoomAccessSupport`, `ChatRoomReadAccessSupport` |
 | 초대 대상 검증 | `RoomParticipantPolicy`, `ContractRoomParticipantDirectoryAdapter` |
 | 권한 판정 | `ChatRoomAuthorizationService`, `RbacPermissionAdapter` |
 | STOMP 인증과 구독 인가 | `StompConnectAuthenticationInterceptor`, `RoomSubscriptionAuthorizationManager` |
-| realtime 전송 | `MessageSentEventListener`, `StompChatRealtimeAdapter` |
+| realtime 전송 | `MessageSentEventListener`, `StompChatRealtimeAdapter`, `RealtimeOutboxDispatcher` |
 | tenant 등록 | `TenantRegistrationCommandController`, `TenantDomainVerificationPollScheduler` |
 | repository port와 구현 | `application`의 `port.out.persistence`, `infrastructure`의 `persistence` |

@@ -29,3 +29,4 @@ ADR(Architecture Decision Record)은 프로젝트의 주요 설계 결정을 기
 | [0014](0014-domain-aggregates-are-immutable-with-copy-on-transition.md) | Accepted | Domain aggregate는 `final` 필드로 immutable하게 두고 상태 전이는 새 instance를 반환한다(copy-on-transition). |
 | [0015](0015-split-integration-contract-from-common.md) | Accepted | Bounded context 간 조회 contract(`TenantContract`/`WorkspaceContract`/`UserContract`)를 `pabal-common`이 아니라 `pabal-integration-contract`에 둔다. |
 | [0016](0016-separate-external-idp-and-internal-jwt-issuer-modes.md) | Accepted | `test`/`prod` 공통으로 external IdP resource-server mode와 명시적으로 활성화한 Pabal-managed internal JWT issuer mode를 분리한다. |
+| [0017](0017-deliver-realtime-events-through-outbox.md) | Accepted | Realtime event는 상태 변경과 같은 transaction에서 outbox에 저장하고 커밋 이후 전달한다. |

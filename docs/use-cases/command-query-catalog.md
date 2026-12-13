@@ -54,13 +54,13 @@ workspace를 만들면 생성자를 `OWNER` 멤버로 함께 저장한다.
 | 그룹 생성 | `POST /api/v1/chat-rooms/groups` | | `CreateGroupRoomCommandHandler` | 없음 |
 | 채널 생성 | `POST /api/v1/chat-rooms/channels` | | `CreateChannelRoomCommandHandler` | 없음 |
 | 채널 삭제 예약 | `PUT .../deletion-schedule` | | `ScheduleRoomDeletionCommandHandler` | 없음 |
-| 채널 즉시 삭제 | `DELETE /api/v1/chat-rooms/{chatRoomId}` | | `DeleteRoomImmediatelyCommandHandler` | 없음 |
+| 채널 즉시 삭제 | `DELETE /api/v1/chat-rooms/{chatRoomId}` | | `DeleteRoomImmediatelyCommandHandler` | `RoomDeletedEvent` |
 | 대화방 목록 | `GET /api/v1/chat-rooms` | | `ListRoomsHandler` | |
 | 메시지 목록 | `GET .../messages` | | `ListMessagesHandler` | |
 | 메시지 조회 | `GET .../messages/{messageId}` | | `ReadMessageHandler` | |
 | 읽지 않은 메시지 수 | `GET .../unread-count` | | `GetUnreadCountHandler` | |
 
-삭제 예정 시각이 지난 채널은 `ChannelDeletionScheduler`가 `DeleteDueRoomsCommandHandler`로 삭제한다.
+삭제 예정 시각이 지난 채널은 `ChannelDeletionScheduler`가 `DeleteDueRoomsCommandHandler`로 삭제하고 `RoomDeletedEvent`를 발행한다. 채널마다 별도 transaction을 쓴다. 한 채널이 실패해도 나머지는 삭제하고, 실패한 채널은 다음 주기에 다시 시도한다.
 
 event가 없는 작업은 다른 client에 실시간으로 알리지 않는다.
 

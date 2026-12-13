@@ -8,7 +8,7 @@
 | P1 | [인증 endpoint 보완](#인증-endpoint-보완) |
 | P1 | [WebSocket 보안 테스트](#websocket-보안-테스트) |
 | P2 | [저장소 테스트](#저장소-테스트) |
-| P2 | [Realtime event 전달 보장](#realtime-event-전달-보장) |
+| P2 | [Realtime event 전달](#realtime-event-전달) |
 | P3 | [운영 관측](#운영-관측) |
 | P3 | [코드 일관성](#코드-일관성) |
 | 보류 | [서비스 분리 조건](#서비스-분리-조건) |
@@ -41,21 +41,17 @@
 
 다음 경우를 검증하는 테스트가 없다.
 
-- 동시에 실행한 `allocateNextMessageSequence`
 - 같은 두 사용자의 1:1 대화방 동시 생성
 - messenger table의 version 충돌
 - 삭제한 채널과 같은 이름의 채널 생성
 - 본문 길이 제약 `chk_message_content_length`
 
-## Realtime event 전달 보장
+## Realtime event 전달
 
-event는 프로세스 안에서만 전달된다. 커밋 이후 프로세스가 종료되거나 전송에 실패하면 event를 잃는다. client는 메시지 목록을 다시 조회해 복구해야 한다.
-
-다음 상황이 생기면 outbox 도입을 검토한다. 이때 재시도, DLQ, broker 선정을 함께 정한다.
-
-- event 손실을 허용할 수 없는 기능이 생긴다.
-- 알림, 감사, 검색처럼 event를 쓰는 곳이 늘어난다.
-- messenger를 별도 서비스로 분리한다.
+- 밀린 outbox 메시지 수와 가장 오래된 시각을 보여 주는 metric이 없다.
+- relay가 오래 끊기면 outbox가 계속 커진다. 보관 기간 제한이 없다.
+- 채널 삭제를 예약할 때는 event를 보내지 않는다. 멤버는 전송이나 조회가 거부된 뒤에야 알 수 있다.
+- 알림, 감사, 검색처럼 realtime이 아닌 소비자에게는 event를 전달하지 않는다.
 
 ## 운영 관측
 
@@ -75,7 +71,7 @@ event는 프로세스 안에서만 전달된다. 커밋 이후 프로세스가 �
 
 현재는 서비스를 나누지 않는다. 이유는 [ADR-0002](../adr/0002-use-modular-monolith-before-msa.md)에 있다. 나중에 분리하려면 먼저 다음을 갖춰야 한다.
 
-- outbox나 broker 기반 event 전달
+- 다른 서비스가 받을 수 있는 event 계약과 전달 방식
 - HTTP API와 realtime payload의 version 정책
 - context별 schema와 migration 분리
 - 서비스 간 인증과 권한 확인 방식

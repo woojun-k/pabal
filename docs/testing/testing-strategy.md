@@ -12,7 +12,7 @@
 | `*-api` | 입력 검증, 인증 정보 변환, response 형식, 오류 응답 | controller test |
 | `*-infrastructure` | JPA mapping, 제약 위반 변환, version 충돌, tenant 조건, STOMP 전송 | DB 관련 테스트는 실제 PostgreSQL |
 | `pabal-security`, `pabal-authorization` | JWT 변환, 발급 방식별 bean 구성, refresh token 회전, 권한 비교 | unit test와 application context test |
-| `pabal-app` | 모듈 연결, 커밋 이후 event, WebSocket 송수신, 동시성, 모듈 의존 규칙 | 전체 애플리케이션 통합 테스트 |
+| `pabal-app` | 모듈 연결, event 전달, WebSocket 송수신, 동시성, 모듈 의존 규칙 | 전체 애플리케이션 통합 테스트 |
 
 규칙을 확인할 수 있는 가장 안쪽 모듈에 테스트를 둔다. 예를 들어 채널 이름 규칙은 `ChannelNameTest`에서 검증하고, 통합 테스트에서 반복하지 않는다.
 
@@ -39,7 +39,8 @@ repository만 검증할 때는 각 infrastructure 모듈의 `Abstract*PostgresDa
 | `PabalArchitectureTest` | layer 방향, JPA 누출, `ThreadLocal` 금지 |
 | `MessageSendConnectionUsageIntegrationTest` | 메시지 전송은 DB connection을 하나만 쓴다 |
 | `RefreshTokenReuseConnectionUsageIntegrationTest` | refresh token 폐기는 connection을 중첩해 쓰지 않는다 |
-| `MessengerConsistencyIntegrationTest` | 동시에 나가거나 삭제를 예약해도 sequence와 멤버십이 어긋나지 않는다 |
+| `RealtimeOutboxDispatcherTest` | 전달에 실패한 event를 잃거나 순서를 바꾸지 않는다 |
+| `MessengerConsistencyIntegrationTest` | 동시에 나가거나 삭제를 예약해도 sequence와 멤버십이 어긋나지 않는다. 한 채널의 삭제 실패가 다른 채널에 영향을 주지 않는다 |
 | `JwtIssuerModeContractTest` | `test`와 `prod`가 같은 JWT 발급 규칙을 쓴다 |
 | `RequiredPropertiesValidatorTest` | `prod`의 필수 환경 변수가 빠지면 시작하지 않는다. 필수 변수를 바꾸면 목록도 고친다 |
 | `ProdProfileStompConnectIntegrationTest` | `prod` profile에서 bearer token만으로 STOMP에 연결된다 |

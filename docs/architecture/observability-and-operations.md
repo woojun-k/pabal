@@ -83,11 +83,11 @@ key 형식과 검증 규칙은 [인증과 JWT](../security/jwt-claim-design.md#i
 | PostgreSQL | 연결, migration, schema 검증에 실패하면 시작하지 않는다 | readiness가 `DOWN`이 된다 |
 | External IdP | issuer 정보를 얻지 못하면 시작하지 않는다 | 새 서명 key를 얻지 못하면 token 검증이 실패할 수 있다 |
 | Redis | 시작을 막지 않는다 | 권한은 DB에서 조회한다. refresh token을 다시 보낸 요청은 이전 응답을 받지 못하고 `401`이 된다. readiness가 `DOWN`이 된다 |
-| STOMP relay | 시작을 막지 않는다 | 저장은 성공하지만 실시간 event가 전달되지 않는다 |
+| STOMP relay | 시작을 막지 않는다 | 저장은 성공한다. 실시간 event는 `realtime_outbox`에 쌓였다가 다시 연결되면 전달된다 |
 
 장애를 조사하는 순서는 다음과 같다.
 
 1. `/actuator/health/readiness`로 PostgreSQL과 Redis를 확인한다.
 2. `pabal.messenger.message.send.total{outcome="failed"}`가 늘었는지 확인한다.
 3. client가 받은 `traceId`로 로그를 찾는다.
-4. 실시간 전달 문제라면 `Failed to deliver committed event` 로그와 broker 연결 상태를 확인한다. 연결과 구독 단계별 확인 위치는 [WebSocket 설정](../realtime/websocket-configuration.md#문제를-조사할-때)에 있다.
+4. 실시간 전달 문제라면 `Failed to deliver realtime outbox` 로그와 broker 연결 상태를 확인한다. `SELECT count(*), min(created_at) FROM realtime_outbox`로 밀린 메시지를 확인한다. 연결과 구독 단계별 확인 위치는 [WebSocket 설정](../realtime/websocket-configuration.md#문제를-조사할-때)에 있다.

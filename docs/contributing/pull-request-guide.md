@@ -53,7 +53,7 @@ API 호환성, DB migration, 환경 변수가 바뀌면 "배포할 때 주의할
 - 새 조회에 `tenantId` 조건이 있는가
 - 상태를 바꾸기 전에 권한을 확인하는가
 - 동시에 실행해도 DB 제약이나 lock이 정합성을 지키는가
-- event를 커밋 이후에 발행하는가
+- 외부로 나가는 event를 상태 변경과 같은 transaction에서 outbox에 저장하는가
 - 이미 적용한 migration 파일을 수정하지 않았는가
 - API나 event payload 변경이 기존 client를 깨뜨리지 않는가
 

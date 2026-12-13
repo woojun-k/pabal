@@ -25,6 +25,8 @@ RabbitMQ는 topic 이름의 `/`를 거부하고, `/queue/...`에 session이 끝�
 | `/topic/tenants/{tenantId}/chat-rooms/{chatRoomId}/events` | `/topic/tenants.{tenantId}.chat-rooms.{chatRoomId}.events` |
 | `/queue/chat.control-user{sessionId}` | `/exchange/amq.direct/chat.control-user{sessionId}` |
 
+사용자에게 보내는 메시지(`/user/...`)는 그 사용자가 연결된 instance만 전달할 수 있다. 다른 instance가 처리한 메시지는 relay의 `/topic/unresolved-user-destination`으로 모든 instance에 넘긴다.
+
 topic 경로의 각 부분에는 `.`을 넣지 않는다. 되돌릴 때 `/`와 구분할 수 없다. `ChatWebSocketRabbitMqRelayIntegrationTest`가 실제 RabbitMQ로 변환을 검증한다.
 
 ## 인증과 인가
@@ -51,7 +53,7 @@ topic 경로의 각 부분에는 `.`을 넣지 않는다. 되돌릴 때 `/`와 �
 | 연결이 거부된다 | `StompConnectAuthenticationInterceptor`, `WebSocketAuthenticationManagerConfig` |
 | 구독이 거부된다 | `RoomSubscriptionAuthorizationManager` |
 | 명령이 실패한다 | `ChatRealtimeErrorHandler`의 `STOMP command` 로그 |
-| 구독했지만 event가 오지 않는다 | `RoomDeliveryInterceptor`, `StompChatRealtimeAdapter` |
+| 구독했지만 event가 오지 않는다 | `RoomDeliveryInterceptor`, `RealtimeOutboxDispatcher`, `realtime_outbox`에 남은 행 |
 | `prod`에서만 event가 오지 않는다 | RabbitMQ 연결과 TLS, `RabbitMqStompCodec` |
 
 frame 단위의 흐름은 `org.springframework.messaging`과 `org.springframework.security`의 로그 수준을 `DEBUG`로 올려 확인한다. `local` profile은 이미 그렇게 설정돼 있다.

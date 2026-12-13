@@ -84,8 +84,9 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 | `MESSAGE_READ` | `userId`, `lastReadMessageId`, `readAt` | 읽은 위치 |
 | `MEMBER_JOINED` | `userId`, `joinedAt` | 참여할 때 마지막 메시지의 순번 |
 | `MEMBER_LEFT` | `userId`, `leftAt` | 나갈 때 마지막 메시지의 순번 |
+| `ROOM_DELETED` | `deletedAt` | 삭제할 때 마지막 메시지의 순번 |
 
-`aggregateVersion`은 변경한 메시지나 멤버의 version이다. 같은 메시지의 수정과 삭제 중 무엇이 더 최신인지 비교할 때 쓴다.
+`aggregateVersion`은 변경한 메시지, 멤버, 대화방의 version이다. 같은 메시지의 수정과 삭제 중 무엇이 더 최신인지 비교할 때 쓴다.
 
 ## 입력 중 상태
 
@@ -101,7 +102,7 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 
 ## 구독 해제 알림
 
-방을 나간 사용자에게 보낸다. 나간 사용자는 자신의 `MEMBER_LEFT` event를 room topic으로 받지 않으므로 이 알림으로 구독을 해제한다.
+방을 나간 사용자와 삭제된 채널의 모든 활성 멤버에게 보낸다. 그 방의 topic을 구독하지 않은 연결도 받는다. 나간 사용자는 자신의 `MEMBER_LEFT` event를 room topic으로 받지 않으므로 이 알림으로 구독을 해제한다.
 
 ```json
 {
@@ -132,7 +133,8 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 ## Client가 처리해야 할 것
 
 - 명령을 보내기 전에 `/user/queue/chat.errors`를 구독한다. 구독하기 전에 난 오류는 다시 보내지 않는다.
-- 같은 `eventId`를 두 번 받으면 한 번만 처리한다.
+- 같은 `eventId`를 두 번 받으면 한 번만 처리한다. 서버는 전달을 확인하지 못하면 같은 event를 다시 보낸다.
+- `ROOM_DELETED`나 구독 해제 알림을 받으면 그 방의 구독을 해제하고 목록에서 제거한다.
 - `MESSAGE_SENT`의 `sequence`가 건너뛰면 메시지 목록 API로 빠진 메시지를 조회한다.
 - 다시 연결한 뒤에는 메시지 목록을 조회한다. 연결이 끊긴 동안의 event는 다시 보내지 않는다.
 - 모르는 `type`은 무시한다.

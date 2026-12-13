@@ -8,7 +8,7 @@
 2. mapper가 `PabalPrincipal`에서 `tenantId`와 `userId`를 꺼내 command나 query를 만든다.
 3. handler가 접근 권한을 검증하고 domain과 port를 호출한다.
 4. repository adapter가 domain, persistence 모델, JPA Entity를 변환한다.
-5. 상태가 바뀌면 커밋 이후 listener가 realtime payload를 만들어 STOMP로 보낸다.
+5. 상태가 바뀌면 listener가 같은 transaction에서 realtime payload를 outbox에 저장한다. 커밋된 뒤 dispatcher가 STOMP로 보낸다.
 
 query는 read repository를 쓰고 같은 방식으로 대화방 접근을 검증한다.
 
@@ -21,10 +21,10 @@ sequenceDiagram
     participant C as Client
     participant H as SendMessageCommandHandler
     participant A as ChatRoomAccessSupport
-    participant S as MessageSendSupportAdapter
+    participant S as MessageSendSupport
     participant DB as PostgreSQL
-    participant L as MessageSentEventListener
-    participant WS as StompChatRealtimeAdapter
+    participant D as RealtimeOutboxDispatcher
+    participant B as Broker
 
     C->>H: SendMessageCommand
     H->>A: loadSendableActiveMember
@@ -35,29 +35,38 @@ sequenceDiagram
         H->>S: send(room, message)
         rect rgb(235, 235, 235)
             note over S,DB: REQUIRES_NEW transaction
-            S->>DB: 방 행을 잠그고 sequence 할당
             S->>DB: 전송자의 멤버 행을 FOR SHARE로 잠금
-            S->>DB: 메시지 저장, 마지막 메시지 정보 갱신
-            S->>S: publishAfterCommit(MessageSentEvent)
+            S->>DB: 방 행을 잠그고 sequence와 마지막 메시지 기록
+            S->>DB: 메시지 저장
+            S->>DB: MESSAGE_SENT를 outbox에 저장
         end
         H-->>C: 새 메시지, duplicated=false
-        S-->>L: 커밋 이후 event 전달
-        L->>WS: MESSAGE_SENT
+        D->>DB: outbox를 순서대로 조회
+        D->>B: MESSAGE_SENT
+        D->>DB: 보낸 행 삭제
     end
 ```
 
 ### 전송 transaction
 
-`SendMessageCommandHandler`와 `SendReplyCommandHandler`는 transaction을 열지 않는다. 쓰기는 `MessageSendSupportAdapter.send`의 `REQUIRES_NEW` transaction 하나에서만 일어난다.
+`SendMessageCommandHandler`와 `SendReplyCommandHandler`는 transaction을 열지 않는다. 쓰기는 `MessageSendSupport.send`의 `REQUIRES_NEW` transaction 하나에서만 일어난다.
 
 handler가 바깥 transaction을 열면 전송 한 건이 DB connection 두 개를 동시에 점유한다. 그러면 connection pool 크기만큼의 동시 전송이 서로를 기다리며 멈춘다. `MessageSendConnectionUsageIntegrationTest`가 pool 크기 1에서 이 동작을 검증한다.
 
 사전 검증과 저장 사이에 탈퇴나 방 삭제 예약이 커밋될 수 있다. 그래서 `send`는 transaction 안에서 두 가지를 다시 확인한다.
 
-- sequence를 할당하는 `UPDATE`가 방 행을 잠그면서 상태가 `ACTIVE`인지 확인한다.
 - 전송자의 활성 멤버 행을 `FOR SHARE`로 잠근다. 진행 중인 전송이 있으면 탈퇴가 기다리고, 탈퇴가 먼저 커밋되면 전송이 거부된다.
+- sequence를 할당하는 `UPDATE`가 방 행을 잠그면서 상태가 `ACTIVE`인지 확인한다.
 
-`chat_room.last_message_*` column은 `ChatRoomSequenceRepository`만 갱신한다.
+### 같은 방에 전송이 몰릴 때
+
+sequence는 방마다 빈 번호 없이 커밋 순서대로 늘어난다. 그래서 같은 방의 전송은 방 행의 잠금을 기다리며 한 건씩 처리된다. 방 하나의 처리량은 잠금을 잡고 있는 시간이 정하고, 방이 다르면 서로 기다리지 않는다.
+
+잠금 시간을 줄이려고 다음 순서를 지킨다. `send`를 바꿀 때 방 행을 잠근 뒤에 조회나 검증을 넣지 않는다.
+
+- 멤버 확인은 방 행을 잠그기 전에 끝낸다.
+- sequence 할당과 `last_message_*` 기록은 `UPDATE` 한 번으로 한다. 이때 메시지는 아직 저장되지 않았으므로 `fk_chat_room_last_message`는 커밋할 때 검사한다.
+- 메시지 ID는 저장하기 전에 애플리케이션이 만든다.
 
 ### 중복 전송
 
@@ -79,15 +88,21 @@ handler가 바깥 transaction을 열면 전송 한 건이 DB connection 두 개�
 
 ## event 발행
 
-`DomainEventPublisher`는 두 method를 제공한다.
+event는 업무 데이터와 같은 transaction에서 `realtime_outbox`에 저장한다. 둘은 함께 커밋되거나 함께 취소된다. 이 방식을 선택한 이유는 [ADR-0017](../adr/0017-deliver-realtime-events-through-outbox.md)에 있다.
 
-- `publishNow`: 즉시 발행한다.
-- `publishAfterCommit`: transaction이 커밋된 뒤 발행한다. 실제 transaction이 없으면 `IllegalStateException`을 던진다.
+1. handler가 상태를 저장하고 `DomainEventPublisher.publish`를 호출한다.
+2. application의 listener가 같은 transaction에서 payload를 만들고 `ChatRealtimePort`를 호출한다. listener가 실패하면 상태 변경도 취소된다.
+3. `StompChatRealtimeAdapter`가 destination과 payload를 outbox에 저장한다.
+4. 커밋되면 `RealtimeOutboxDispatcher`가 저장된 순서대로 broker에 보내고, 보낸 행을 지운다.
 
-상태 변경 handler는 `publishAfterCommit`을 사용한다. application의 listener가 event에 담긴 값으로 payload를 만들고 `RoomEventEnvelope`로 감싸 `ChatRealtimePort`를 호출한다. listener는 DB를 다시 조회하지 않고 STOMP destination도 직접 만들지 않는다. event별 payload는 [STOMP 연동 가이드](../realtime/stomp-guide.md#room-event)에 있다.
+listener는 STOMP destination을 직접 만들지 않는다. event별 payload는 [STOMP 연동 가이드](../realtime/stomp-guide.md#room-event)에 있다.
 
-지켜야 할 점은 다음과 같다.
+전달에서 보장하는 것과 보장하지 않는 것은 다음과 같다.
 
-- 커밋 이후 전달에 실패하면 `SpringDomainEventPublisher`가 오류를 기록하고 호출자에게는 성공으로 응답한다. 데이터가 이미 저장됐기 때문이다.
-- event는 프로세스 안에서만 전달된다. 프로세스가 종료되거나 전송에 실패한 event는 다시 보내지 않는다. 보완 계획은 [기술 부채](technical-debt.md#realtime-event-전달-보장)에 있다.
-- 입력 중 상태는 DB에 저장하지 않고 `ChatRealtimePort`를 바로 호출한다.
+- broker에 연결할 수 없거나 전송에 실패하면 행을 지우지 않고 다시 보낸다. 애플리케이션이 재시작해도 이어서 보낸다.
+- 같은 메시지를 두 번 보낼 수 있다. payload는 저장된 값 그대로라서 `eventId`가 같다.
+- 여러 instance가 있어도 한 번에 한 instance만 보내므로 저장된 순서를 지킨다. 앞 메시지를 보내지 못하면 뒤 메시지도 기다린다.
+- broker에 전달하는 것까지만 보장한다. 그때 연결돼 있지 않은 client는 받지 못하므로 다시 연결한 뒤 메시지 목록을 조회해야 한다.
+- 입력 중 상태는 저장하지 않고 바로 보낸다. 실패하면 다시 보내지 않는다.
+
+알림을 놓쳐도 `pabal.messenger.realtime-outbox.poll-interval-ms`(기본 1초)마다 outbox를 다시 확인한다.

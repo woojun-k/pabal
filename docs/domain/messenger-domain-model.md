@@ -14,7 +14,7 @@
 
 상태는 `ACTIVE`, `PENDING_DELETION`, `DELETED` 순서로 바뀐다.
 
-- `DELETED`는 상태만 바꾼다. 메시지와 멤버 행은 지우지 않는다.
+- `DELETED`는 상태만 바꾼다. 메시지와 멤버 행은 지우지 않는다. 활성 멤버에게 삭제 event와 구독 해제 알림을 보낸다.
 - 전송, 조회, 구독, 참여는 `ACTIVE`에서만 할 수 있다.
 - `scheduleForDeletion`은 채널을 `PENDING_DELETION`으로 바꾸고 보관 기간이 끝나는 시각을 삭제 예정 시각으로 저장한다. 그 시각이 지나면 `ChannelDeletionScheduler`가 `DELETED`로 바꾼다.
 - `deleteImmediately`는 `PENDING_DELETION`인 채널만 `DELETED`로 바꾼다.
