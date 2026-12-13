@@ -113,6 +113,10 @@ public class RealtimeOutboxDispatcher {
             List<Long> delivered = new ArrayList<>(entries.size());
             RuntimeException failure = null;
             for (RealtimeOutbox.Entry entry : entries) {
+                // batch를 시작한 뒤 연결이 끊겼을 수 있으므로 보내기 직전에 다시 확인한다.
+                if (!brokerAvailable) {
+                    break;
+                }
                 try {
                     send(entry);
                 } catch (RuntimeException ex) {
