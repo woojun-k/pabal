@@ -22,11 +22,16 @@ const readFieldErrors = (data: Record<string, unknown>) => {
 
   const fieldErrors: Record<string, string[]> = {}
 
-  for (const { field, reason } of data.details as { field: string; reason: string }[]) {
-    fieldErrors[field] = [...(fieldErrors[field] ?? []), reason]
+  /* 게이트웨이처럼 백엔드가 아닌 곳의 오류는 details의 형식이 다를 수 있다 */
+  for (const detail of data.details as unknown[]) {
+    const { field, reason } = (detail ?? {}) as Record<string, unknown>
+
+    if (typeof field === 'string' && typeof reason === 'string') {
+      fieldErrors[field] = [...(fieldErrors[field] ?? []), reason]
+    }
   }
 
-  return fieldErrors
+  return Object.keys(fieldErrors).length > 0 ? fieldErrors : undefined
 }
 
 export const toApiError = (error: unknown): ApiError => {
