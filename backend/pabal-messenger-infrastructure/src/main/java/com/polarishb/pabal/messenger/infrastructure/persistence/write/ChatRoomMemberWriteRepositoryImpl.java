@@ -75,4 +75,10 @@ public class ChatRoomMemberWriteRepositoryImpl implements ChatRoomMemberWriteRep
     public boolean lockActiveMember(UUID tenantId, UUID chatRoomId, UUID userId) {
         return jpaRepository.lockActiveMember(tenantId, chatRoomId, userId).isPresent();
     }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockForUpdate(UUID tenantId, UUID chatRoomId, UUID userId) {
+        jpaRepository.lockForUpdate(tenantId, chatRoomId, userId);
+    }
 }

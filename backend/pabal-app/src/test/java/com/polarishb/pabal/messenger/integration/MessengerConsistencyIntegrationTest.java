@@ -3,11 +3,13 @@ package com.polarishb.pabal.messenger.integration;
 import com.polarishb.pabal.messenger.application.command.handler.DeleteDueRoomsCommandHandler;
 import com.polarishb.pabal.messenger.application.command.handler.JoinRoomCommandHandler;
 import com.polarishb.pabal.messenger.application.command.handler.LeaveRoomCommandHandler;
+import com.polarishb.pabal.messenger.application.command.handler.MarkReadCommandHandler;
 import com.polarishb.pabal.messenger.application.command.handler.ScheduleRoomDeletionCommandHandler;
 import com.polarishb.pabal.messenger.application.command.handler.SendMessageCommandHandler;
 import com.polarishb.pabal.messenger.application.command.input.DeleteDueRoomsCommand;
 import com.polarishb.pabal.messenger.application.command.input.JoinRoomCommand;
 import com.polarishb.pabal.messenger.application.command.input.LeaveRoomCommand;
+import com.polarishb.pabal.messenger.application.command.input.MarkReadCommand;
 import com.polarishb.pabal.messenger.application.command.input.ScheduleRoomDeletionCommand;
 import com.polarishb.pabal.messenger.application.command.input.SendMessageCommand;
 import com.polarishb.pabal.messenger.application.command.output.DeleteDueRoomsResult;
@@ -60,6 +62,8 @@ class MessengerConsistencyIntegrationTest {
     private LeaveRoomCommandHandler leaveRoom;
     @Autowired
     private JoinRoomCommandHandler joinRoom;
+    @Autowired
+    private MarkReadCommandHandler markRead;
     @Autowired
     private ListMessagesHandler listMessages;
     @Autowired
@@ -155,6 +159,18 @@ class MessengerConsistencyIntegrationTest {
 
         assertThatThrownBy(() -> write.get(10, TimeUnit.SECONDS)).hasCauseInstanceOf(MemberNotActiveException.class);
         assertThat(messageCount()).isZero();
+    }
+
+    @Test
+    void overlapping_reads_both_succeed_and_keep_the_furthest_position() throws Exception {
+        send(memberId);
+        send(memberId);
+
+        readWhileAnotherReadIsInProgress(1L, 2L);
+        assertThat(lastReadSequence(otherMemberId)).isEqualTo(2L);
+
+        readWhileAnotherReadIsInProgress(2L, 1L);
+        assertThat(lastReadSequence(otherMemberId)).isEqualTo(2L);
     }
 
     @Test
@@ -333,5 +349,28 @@ class MessengerConsistencyIntegrationTest {
                                              version, created_at, updated_at)
                 values (?, ?, ?, ?, 0, now(), 0, now(), now())
                 """, UUID.randomUUID(), tenantId, channelId, userId);
+    }
+
+    private void readWhileAnotherReadIsInProgress(long firstSequence, long secondSequence) throws Exception {
+        CompletableFuture<Void> second = new TransactionTemplate(transactionManager).execute(status -> {
+            read(firstSequence);
+            CompletableFuture<Void> started = CompletableFuture.runAsync(() -> read(secondSequence));
+            assertThatThrownBy(() -> started.get(1, TimeUnit.SECONDS))
+                    .isInstanceOf(java.util.concurrent.TimeoutException.class);
+            return started;
+        });
+        second.get(10, TimeUnit.SECONDS);
+    }
+
+    private void read(long sequence) {
+        UUID messageId = jdbc.queryForObject(
+                "select id from message where chat_room_id = ? and sequence = ?", UUID.class, channelId, sequence);
+        markRead.handle(new MarkReadCommand(tenantId, channelId, otherMemberId, messageId));
+    }
+
+    private Long lastReadSequence(UUID userId) {
+        return jdbc.queryForObject(
+                "select last_read_sequence from chat_room_member where chat_room_id = ? and user_id = ?",
+                Long.class, channelId, userId);
     }
 }

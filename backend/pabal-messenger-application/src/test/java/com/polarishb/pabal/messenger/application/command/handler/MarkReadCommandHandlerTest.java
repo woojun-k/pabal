@@ -19,6 +19,7 @@ import com.polarishb.pabal.messenger.domain.model.type.RoomStatus;
 import com.polarishb.pabal.messenger.domain.model.type.RoomType;
 import com.polarishb.pabal.messenger.domain.model.vo.OptionalName;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMemberRepository;
+import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMemberWriteRepository;
 import com.polarishb.pabal.messenger.application.port.out.persistence.MessageReadRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -42,6 +43,9 @@ class MarkReadCommandHandlerTest {
 
     @Mock
     private ChatRoomMemberRepository chatRoomMemberRepository;
+
+    @Mock
+    private ChatRoomMemberWriteRepository chatRoomMemberWriteRepository;
 
     @Mock
     private MessageReadRepository messageReadRepository;

@@ -14,5 +14,7 @@ public interface ChatRoomMemberWriteRepository {
      * @return 활성 멤버가 아니면 {@code false}
      */
     boolean lockActiveMember(UUID tenantId, UUID chatRoomId, UUID userId);
+    /** 멤버 행을 트랜잭션이 끝날 때까지 잠근다. 같은 멤버를 바꾸는 다른 요청은 차례를 기다린다. */
+    void lockForUpdate(UUID tenantId, UUID chatRoomId, UUID userId);
     List<PersistedChatRoomMember> appendAll(List<PersistedChatRoomMember> persistedMembers);
 }
