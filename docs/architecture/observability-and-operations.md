@@ -8,6 +8,8 @@
 | `/actuator/health/readiness` | 애플리케이션, PostgreSQL, Redis | 불필요 |
 | `/actuator/info`, `/actuator/metrics` | 정보와 metric | 필요 |
 
+PostgreSQL에 연결할 수 없으면 readiness 응답이 약 30초 늦어진다. probe의 timeout이 그보다 짧으면 `503` 대신 timeout으로 실패한다. Redis만 끊겼을 때는 바로 `503`을 반환한다.
+
 STOMP relay 상태는 readiness에 포함되지 않는다. 별도로 감시해야 한다.
 
 ## Metric
@@ -64,7 +66,7 @@ STOMP relay 상태는 readiness에 포함되지 않는다. 별도로 감시해�
 1. `SPRING_SSL_BUNDLE_PEM_{name}_TRUSTSTORE_CERTIFICATE`로 SSL bundle을 정의한다.
 2. `SPRING_DATA_REDIS_SSL_BUNDLE`과 `PABAL_WEBSOCKET_RELAY_SSL_BUNDLE`에 bundle 이름을 지정한다.
 
-TLS를 끄면 메시지 내용과 접속 비밀번호가 평문으로 전송된다. broker가 TLS를 지원하지 않을 때만 `PABAL_REDIS_SSL_ENABLED=false`, `PABAL_STOMP_RELAY_SSL_ENABLED=false`로 끈다. relay는 port도 평문 port(RabbitMQ 기본값 `61613`)로 바꾼다.
+TLS를 끄면 메시지 내용과 접속 비밀번호가 평문으로 전송된다. broker가 TLS를 지원하지 않을 때만 `PABAL_REDIS_SSL_ENABLED=false`, `PABAL_STOMP_RELAY_SSL_ENABLED=false`로 끈다. relay의 TLS를 끌 때는 port도 평문 port(RabbitMQ 기본값 `61613`)로 바꾼다.
 
 ## JWT 서명 key 교체
 
@@ -80,7 +82,7 @@ key 형식과 검증 규칙은 [인증과 JWT](../security/jwt-claim-design.md#i
 
 | 의존성 | 시작할 때 | 실행 중일 때 |
 | --- | --- | --- |
-| PostgreSQL | 연결, migration, schema 검증에 실패하면 시작하지 않는다 | readiness가 `DOWN`이 된다 |
+| PostgreSQL | 연결, migration, schema 검증에 실패하면 시작하지 않는다 | readiness가 `DOWN`이 된다. 연결 timeout을 기다리므로 응답까지 약 30초가 걸린다 |
 | External IdP | issuer 정보를 얻지 못하면 시작하지 않는다 | 새 서명 key를 얻지 못하면 token 검증이 실패할 수 있다 |
 | Redis | 시작을 막지 않는다 | 권한은 DB에서 조회한다. refresh token을 다시 보낸 요청은 이전 응답을 받지 못하고 `401`이 된다. readiness가 `DOWN`이 된다 |
 | STOMP relay | 시작을 막지 않는다 | 저장은 성공한다. 실시간 event는 `realtime_outbox`에 쌓였다가 다시 연결되면 전달된다 |

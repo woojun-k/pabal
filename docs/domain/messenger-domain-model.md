@@ -1,6 +1,6 @@
 # 도메인 모델
 
-모든 aggregate는 변경할 수 없는 객체다. 상태 전이는 기존 객체를 바꾸지 않고 새 객체를 반환한다. 이유는 [ADR-0014](../adr/0014-domain-aggregates-are-immutable-with-copy-on-transition.md)에 있다. 시각과 다른 aggregate의 상태는 호출자가 인자로 넘긴다.
+모든 aggregate는 변경할 수 없는 객체다. 상태 전이는 기존 객체를 바꾸지 않고 새 객체를 반환한다. 이유는 [ADR-0014](../adr/0014-domain-aggregates-are-immutable-with-copy-on-transition.md)에 있다. 현재 시각이나 다른 aggregate의 상태가 필요하면 호출자가 인자로 넘긴다.
 
 ## Messenger
 
@@ -14,13 +14,13 @@
 
 상태는 `ACTIVE`, `PENDING_DELETION`, `DELETED` 순서로 바뀐다.
 
-- `DELETED`는 상태만 바꾼다. 메시지와 멤버 행은 지우지 않는다. 활성 멤버에게 삭제 event와 구독 해제 알림을 보낸다.
+- `DELETED`가 되면 상태만 바뀌고 메시지와 멤버 행은 남는다. 활성 멤버에게 삭제 event와 구독 해제 알림을 보낸다.
 - 전송, 조회, 구독, 참여는 `ACTIVE`에서만 할 수 있다.
 - `scheduleForDeletion`은 채널을 `PENDING_DELETION`으로 바꾸고 보관 기간이 끝나는 시각을 삭제 예정 시각으로 저장한다. 그 시각이 지나면 `ChannelDeletionScheduler`가 `DELETED`로 바꾼다.
 - `deleteImmediately`는 `PENDING_DELETION`인 채널만 `DELETED`로 바꾼다.
 - 비공개 채널, 그룹, 1:1 대화방은 ID를 알아도 직접 참여할 수 없다. 이 규칙은 `ChatRoom.canJoin()`과 `validateCanJoin()`에 있다.
 - 채널 이름은 한글, 영문, 숫자, `_`, `-`만 허용하고 소문자로 저장한다.
-- 그룹 이름을 주지 않으면 이름 없이 저장한다. 조회할 때 `RoomNameFormatter`가 현재 멤버의 이름을 정렬해 최대 세 명까지 이어 만든다.
+- 그룹 이름을 정하지 않으면 이름 없이 저장한다. 조회할 때 `RoomNameFormatter`가 현재 멤버의 이름을 정렬해 최대 세 명까지 이어 만든다.
 
 채널 삭제 설정은 모두 `pabal.messenger.channel-deletion`으로 시작한다.
 
@@ -41,7 +41,7 @@
 
 상태는 `ACTIVE`, `EDITED`, `DELETED`다.
 
-- 본문은 공백이 아니어야 하고 최대 5000자다.
+- 본문에는 공백이 아닌 문자가 있어야 하고 최대 5000자다.
 - 멘션은 본문에 `<@userId>`로 저장한다(`MentionToken`). 별도 table은 없고, 읽지 않은 메시지 본문에서 자신의 표기를 찾아 멘션 여부를 계산한다.
 - 삭제한 메시지는 본문을 `[deleted]`로 바꾸고 행은 남긴다. sequence와 답장 관계를 유지하기 위해서다.
 - 삭제한 메시지는 수정하거나 다시 삭제할 수 없다.
@@ -100,11 +100,13 @@ Workspace의 상태는 `ACTIVE`, `ARCHIVED`다. 보관하는 use case는 아직 
 - 활성 `OWNER`가 한 명뿐이면 나가거나 역할을 낮출 수 없다. 다른 활성 `OWNER`가 있는지는 application이 조회해 `hasAnotherActiveOwner`로 넘긴다.
 - 이미 나간 멤버는 다시 나가거나 역할을 바꿀 수 없다.
 - 같은 역할로 바꾸면 기존 객체를 그대로 반환한다.
-- 나가기와 역할 변경을 호출하는 use case는 아직 없다.
+- workspace를 만들 때 생성자를 `OWNER`로 추가하는 것 말고는 멤버를 추가하거나, 내보내거나, 역할을 바꾸는 use case가 아직 없다.
 
 ## User
 
 User의 상태는 `ACTIVE`, `DISABLED`다.
 
+- 프로필 이미지(`ProfileImageUrl`)는 선택 항목이고 `http`, `https` URL만 허용한다. 만든 뒤 바꾸는 use case는 아직 없다.
+- `DISABLED` 사용자의 이름도 대화방 이름과 마지막 메시지 미리보기에는 계속 나온다. 사용자 조회 API는 `404`를 반환한다.
 - `DISABLED` 사용자는 이름을 바꾸거나 다시 비활성화할 수 없다.
 - 이름 변경과 비활성화를 호출하는 use case는 아직 없다.

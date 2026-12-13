@@ -13,6 +13,8 @@
 | 변경 | 문서 |
 | --- | --- |
 | 프로젝트 소개, 기술 스택 | 루트 `README.md`. 실행 방법과 코드 설명은 넣지 않는다 |
+| 백엔드 명령과 소스 위치 | [`backend/README.md`](../../backend/README.md) |
+| 프론트엔드의 명령과 구조, 화면에서 할 수 없는 것 | [`frontend/README.md`](../../frontend/README.md) |
 | 모듈과 의존 규칙 | [모듈 구조와 의존 규칙](../architecture/package-structure-and-layers.md) |
 | 요청 처리, transaction, event 발행 | [런타임 흐름](../architecture/runtime-flow.md) |
 | domain과 JPA 사이의 변환 | [Persistence 경계](../architecture/persistence-boundary-and-mapping.md) |

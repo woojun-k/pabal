@@ -10,7 +10,7 @@
 4. repository adapter가 domain, persistence 모델, JPA Entity를 변환한다.
 5. 상태가 바뀌면 listener가 같은 transaction에서 realtime payload를 outbox에 저장한다. 커밋된 뒤 dispatcher가 STOMP로 보낸다.
 
-query는 read repository를 쓰고 같은 방식으로 대화방 접근을 검증한다.
+query는 read repository를 쓴다. 대화방 하나를 조회할 때는 command와 같은 방식으로 접근을 검증하고, 대화방 목록은 참여 중인 방만 조회한다.
 
 ## 메시지 전송
 
@@ -51,7 +51,7 @@ sequenceDiagram
 
 `SendMessageCommandHandler`와 `SendReplyCommandHandler`는 transaction을 열지 않는다. 쓰기는 `MessageSendSupport.send`의 `REQUIRES_NEW` transaction 하나에서만 일어난다.
 
-handler가 바깥 transaction을 열면 전송 한 건이 DB connection 두 개를 동시에 점유한다. 그러면 connection pool 크기만큼의 동시 전송이 서로를 기다리며 멈춘다. `MessageSendConnectionUsageIntegrationTest`가 pool 크기 1에서 이 동작을 검증한다.
+handler가 바깥 transaction을 열면 전송 한 건이 DB connection 두 개를 동시에 점유한다. 그러면 connection pool 크기만큼 전송이 한꺼번에 들어왔을 때 서로를 기다리며 멈춘다. `MessageSendConnectionUsageIntegrationTest`가 pool 크기 1에서 이 동작을 검증한다.
 
 사전 검증과 저장 사이에 탈퇴나 방 삭제 예약이 커밋될 수 있다. 그래서 `send`는 transaction 안에서 두 가지를 다시 확인한다.
 
@@ -60,7 +60,7 @@ handler가 바깥 transaction을 열면 전송 한 건이 DB connection 두 개�
 
 ### 같은 방에 전송이 몰릴 때
 
-sequence는 방마다 빈 번호 없이 커밋 순서대로 늘어난다. 그래서 같은 방의 전송은 방 행의 잠금을 기다리며 한 건씩 처리된다. 방 하나의 처리량은 잠금을 잡고 있는 시간이 정하고, 방이 다르면 서로 기다리지 않는다.
+sequence는 방마다 빈 번호 없이 커밋 순서대로 늘어난다. 그래서 같은 방의 전송은 방 행의 잠금을 기다리며 한 건씩 처리된다. 방 하나의 처리량은 잠금을 잡고 있는 시간에 따라 정해진다. 방이 다르면 서로 기다리지 않는다.
 
 잠금 시간을 줄이려고 다음 순서를 지킨다. `send`를 바꿀 때 방 행을 잠근 뒤에 조회나 검증을 넣지 않는다.
 
@@ -102,10 +102,11 @@ listener는 STOMP destination을 직접 만들지 않는다. event별 payload는
 전달에서 보장하는 것과 보장하지 않는 것은 다음과 같다.
 
 - broker에 연결할 수 없거나 전송에 실패하면 행을 지우지 않고 다시 보낸다. 애플리케이션이 재시작해도 이어서 보낸다.
-- 같은 메시지를 두 번 보낼 수 있다. payload는 저장된 값 그대로라서 `eventId`가 같다.
+- 같은 메시지를 두 번 보낼 수 있다. 이때 payload는 저장된 값 그대로이므로 `eventId`도 같다.
 - 여러 instance가 있어도 한 번에 한 instance만 보내므로 저장된 순서를 지킨다. 앞 메시지를 보내지 못하면 뒤 메시지도 기다린다.
 - client 연결마다 broker가 보낸 순서대로 전달한다. 설정은 [WebSocket 설정](../realtime/websocket-configuration.md#전달-순서)에 있다.
-- broker에 전달하는 것까지만 보장한다. 그때 연결돼 있지 않은 client는 받지 못하므로 다시 연결한 뒤 메시지 목록을 조회해야 한다.
+- broker 연결에 데이터를 쓴 것까지만 확인한다. broker의 수신 확인(`RECEIPT`)은 요청하지 않으므로, 데이터를 쓴 직후 연결이 끊기면 그 event를 잃을 수 있다.
+- client가 받았는지는 확인하지 않는다. 전송할 때 연결돼 있지 않은 client는 event를 받지 못하므로 다시 연결한 뒤 메시지 목록을 조회해야 한다.
 - 입력 중 상태는 저장하지 않고 바로 보낸다. 실패하면 다시 보내지 않는다.
 
-알림을 놓쳐도 `pabal.messenger.realtime-outbox.poll-interval-ms`(기본 1초)마다 outbox를 다시 확인한다.
+커밋 알림을 놓쳐도 `pabal.messenger.realtime-outbox.poll-interval-ms`(기본 1초)마다 outbox를 다시 확인한다.

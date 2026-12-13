@@ -1,6 +1,6 @@
 # 오류 코드
 
-오류 코드는 `{context 3자}{HTTP 상태}{번호}` 형식이다. 예외와 코드는 각 context의 `ErrorCode` enum이 연결한다. 응답 형식은 [HTTP API](http-api-and-error-mapping.md#오류-응답)와 [STOMP 명령 오류](../realtime/stomp-guide.md#명령-오류)에 있다.
+Messenger, tenant, user, workspace의 오류 코드는 `{context 3자}{HTTP 상태}{번호}` 형식이다. 공통 코드는 이 형식을 따르지 않는다. 예외와 코드는 각 context의 `ErrorCode` enum이 연결한다. 응답 형식은 [HTTP API](http-api-and-error-mapping.md#오류-응답)와 [STOMP 명령 오류](../realtime/stomp-guide.md#명령-오류)에 있다.
 
 ## 공통
 

@@ -1,6 +1,6 @@
 # 유스케이스 카탈로그
 
-외부 요청마다 어떤 handler가 처리하는지 찾는 목록이다. request와 response는 [HTTP API](http-api-and-error-mapping.md)와 [STOMP 연동 가이드](../realtime/stomp-guide.md)에 있다. command와 query의 이름은 handler 이름에서 `Handler`를 뺀 것이다. 예를 들어 `SendMessageCommandHandler`는 `SendMessageCommand`를 처리한다. `ListRoomsHandler`처럼 `Query`가 빠진 이름은 `ListRoomsQuery`를 처리한다.
+외부 요청을 어떤 handler가 처리하는지 찾아보는 목록이다. request와 response는 [HTTP API](http-api-and-error-mapping.md)와 [STOMP 연동 가이드](../realtime/stomp-guide.md)에 있다. command와 query의 이름은 handler 이름에서 `Handler`를 뺀 것이다. 예를 들어 `SendMessageCommandHandler`는 `SendMessageCommand`를 처리한다. `ListRoomsHandler`처럼 `Query`가 빠진 이름은 `ListRoomsQuery`를 처리한다.
 
 ## Tenant
 

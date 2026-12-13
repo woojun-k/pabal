@@ -87,7 +87,7 @@ refresh는 처음 발급할 때의 `scope`, `roles`, `permissions`를 그대로 
 | `/api/v1/auth/tokens/refresh`, `/api/v1/auth/tokens/revoke` | `local`이거나 internal issuer를 켠 경우 |
 | `/dev/**` | `local`, 또는 internal issuer를 켠 `test`. `prod`에는 이 경로가 없다 |
 
-나머지 요청은 access token이 필요하다. 서버 session을 만들지 않는다.
+나머지 요청에는 access token이 필요하다. 서버 session은 만들지 않는다.
 
 ## STOMP 인증
 

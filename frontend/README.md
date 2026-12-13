@@ -1,76 +1,120 @@
 # Pabal Frontend
 
-React + TypeScript + Vite chat frontend for local development.
+React와 TypeScript로 만든 로컬 개발용 채팅 화면입니다. 백엔드 없이 mock 데이터로 실행하거나, [백엔드](../backend/README.md)의 HTTP API와 WebSocket(STOMP)에 연결할 수 있습니다.
 
-## Requirements
+## 개발 환경
 
-Node.js 26 (LTS) with the npm 11 that ships with it. `nvm use` reads `.nvmrc`. `npm ci` fails on
-other major versions, because a different npm can write a lockfile that CI cannot install.
-TypeScript stays on 6.0 until `typescript-eslint` supports 7.
+Node.js 26과 npm 11이 필요합니다. 버전 범위는 [package.json](package.json)의 `engines`에 있으며 [.npmrc](.npmrc)의 `engine-strict` 설정 때문에 다른 버전에서는 설치가 실패합니다. nvm은 [.nvmrc](.nvmrc)를 읽습니다.
 
-## Scripts
+아래 명령은 저장소 최상위에서 실행합니다. nvm을 사용하지 않는다면 Node.js 26과 npm 11을 준비한 뒤 `frontend` 폴더에서 `npm ci`부터 진행합니다.
 
 ```bash
+cd frontend
+nvm install
+nvm use
+npm ci
 npm run dev
-npm run lint
-npm run build
 ```
 
-## Structure
+기본 주소는 `http://localhost:5173`입니다. 개발 서버는 기본적으로 mock 모드로 실행됩니다.
 
-Imports go one way: `app/routes` -> `app/pages`, `app/layout` -> `features` -> `shared`.
-`npm run lint` fails when a file crosses these boundaries.
+## 백엔드 연결 모드
 
-| Path | Holds | Must not |
+아래 명령은 `frontend` 폴더에서 실행합니다.
+
+| 모드 | 명령 | 동작 |
 | --- | --- | --- |
-| `src/app/routes` | Route table, URL paths, guards, navigation hooks | Render HTML or `shared/ui` components |
-| `src/app/pages` | One component per screen, composed from features | Import `react-router` |
-| `src/app/layout` | Shell: workspace rail, sidebar frame | Import `react-router` |
-| `src/features/<domain>` | Stores, API calls, and domain components | Import `react-router` or `app` |
-| `src/shared/components` | Small compositions of `shared/ui` used by several features | Import `features` or `app` |
-| `src/shared/ui` | shadcn/ui components | Import `features` or `app` |
+| `mock` | `VITE_BACKEND_MODE=mock npm run dev` | MSW로 HTTP 요청을 처리하고 메모리 안에서 실시간 이벤트를 전달 |
+| `real` | `VITE_BACKEND_MODE=real npm run dev` | 실제 백엔드의 HTTP API와 SockJS/STOMP 사용 |
 
-To add a screen, write the page in `app/pages`, then add one row to `app/routes/AppRouter.tsx`.
-The row names the URL, the section, and the sidebar. Components receive navigation as callback props.
+실제 백엔드에 연결하는 방법은 [화면과 함께 실행](../docs/architecture/local-runtime.md#화면과-함께-실행)에 있습니다. 백엔드는 `local` profile로 실행해야 합니다. 설정 화면에서 **새 tenant**와 **Issue local token**을 차례로 누릅니다. 해당 user가 없으면 함께 만듭니다. 새 user의 이름과 프로필 이미지 URL도 같은 화면에서 정합니다. 로그인 정보는 탭마다 따로 저장합니다.
 
-## UI
+`real` 모드에서는 개발 서버를 5173 포트로 실행합니다. 다른 프로그램이 이 포트를 쓰고 있으면 그 프로그램을 먼저 종료합니다. 백엔드의 로컬 WebSocket 설정은 5173과 3000 포트의 `localhost`, `127.0.0.1` origin을 허용합니다.
 
-The UI uses [shadcn/ui](https://ui.shadcn.com) with the `base-nova` style and Base UI.
+### 환경 변수와 프록시
 
-- Add a component with `npx shadcn@latest add <name>`. It lands in `src/shared/ui`.
-- Change colors, radius, and fonts in `src/index.css`, not in components.
-- Keep edits to `src/shared/ui` small, so `npx shadcn@latest add <name> --diff` stays readable.
-  `toast.tsx` is the only edited file: the viewport sits above the message composer.
+환경 변수는 [env.ts](src/shared/config/env.ts)에서 읽습니다.
 
-## Backend Mode
+| 변수 | 기본값 | 용도 |
+| --- | --- | --- |
+| `VITE_BACKEND_MODE` | 개발 서버에서 `mock`, 빌드에서 `real` | 백엔드 연결 모드 |
+| `VITE_API_BASE_URL` | 빈 문자열 | HTTP API의 기본 주소. 기본값은 화면과 같은 origin 사용 |
+| `VITE_WS_URL` | `/websocket` | SockJS 연결 주소. 상대 경로는 화면의 origin 기준으로 해석 |
 
-The app supports two backend modes.
+`VITE_*` 값은 빌드할 때 번들에 반영됩니다. 빌드 결과의 모드를 바꾸려면 환경 변수를 지정해 다시 빌드합니다.
 
-- `mock`: default in Vite dev mode. Uses MSW for REST and an in-memory realtime client.
-- `real`: uses the same-origin Vite proxy for REST and SockJS/STOMP for realtime.
+[Vite 설정](vite.config.ts)은 `/api`, `/dev`, `/actuator`, `/websocket` 요청을 `http://localhost:8080`으로 프록시합니다. 백엔드 주소와 프록시 경로는 [paths.ts](src/shared/config/paths.ts)에 있습니다. 백엔드 포트를 바꾸면 `localBackendOrigin`도 맞춥니다.
 
-Set the mode with:
+이 프록시는 개발 서버 설정입니다. `dist`를 별도 서버에서 제공할 때는 API와 WebSocket 연결 경로를 따로 구성해야 합니다.
 
-```bash
-VITE_BACKEND_MODE=mock npm run dev
-VITE_BACKEND_MODE=real npm run dev
-```
+## 화면에서 할 수 없는 것
 
-In real mode, start the backend with the `local` profile first. On the settings screen, press
-`새 tenant` and then `Issue local token`. The app creates the user when it does not exist yet.
-See [로컬 개발](../docs/architecture/local-runtime.md#화면과-함께-실행) for the full steps.
+백엔드 API가 있어도 화면에서 쓸 수 없는 기능이 있습니다. 남은 작업은 [TODO](TODO.md)에서 관리합니다.
 
-The committed default keeps request paths same-origin. Vite proxies `/api`, `/dev`,
-`/actuator`, and `/websocket` to the local backend when real mode is used.
+- 그룹과 채널 생성, 채널 참여, 대화방 나가기, 채널 삭제
+- 답장, 첨부, 검색
+- 최신 50개보다 오래된 메시지 조회
+- 입력 중 상태 전송. 다른 사용자의 상태를 받기만 합니다.
+- access token 갱신. 만료되면 설정 화면에서 다시 발급받습니다.
+- 연결이 끊긴 동안 놓친 메시지 복구. 다시 연결한 뒤 방을 다시 열거나 화면을 새로고침해야 합니다.
 
-## Mock Coverage
+왼쪽의 workspace 목록과 사용자 이름, 메시지 목록의 "오늘" 표시는 고정된 값입니다.
 
-Mock mode currently covers:
+## 검증과 빌드
 
-- `/dev/token`, `/dev/tenants`, and `/api/v1/users/me`
-- room list and direct/group/channel creation
-- room join/leave/deletion schedule
-- message list, send, reply, edit, delete, read-state, unread-count
-- room events, typing events, and `/user/queue/chat.control`
+아래 명령은 `frontend` 폴더에서 실행합니다.
 
-Mock data is stored in memory and is reset when the browser session reloads.
+| 명령 | 용도 |
+| --- | --- |
+| `npm run lint` | ESLint 규칙과 계층 간 import 경계 검사 |
+| `npm run build` | TypeScript 검사 후 `dist`에 빌드 결과 생성 |
+| `npm run preview` | 빌드 결과를 로컬에서 확인 |
+
+CI는 `npm ci`, `npm run lint`, `npm run build`를 실행합니다. 자동 테스트는 없습니다. 동작은 화면에서 직접 확인합니다.
+
+## 소스 구조
+
+import 방향은 `app/routes` → `app/pages`와 `app/layout` → `features` → `shared`입니다. [ESLint 설정](eslint.config.js)이 계층 경계를 검사합니다.
+
+| 경로 | 역할 | 제한 |
+| --- | --- | --- |
+| `src/app/routes` | 라우트 표, URL, 접근 조건, 화면 이동 | HTML과 `shared/ui` 컴포넌트를 직접 렌더링하지 않음 |
+| `src/app/pages` | 기능 컴포넌트를 조합한 화면 | `react-router`를 import하지 않음 |
+| `src/app/layout` | workspace rail과 sidebar frame | `react-router`를 import하지 않음 |
+| `src/features/<domain>` | 도메인별 상태, API 호출, 컴포넌트 | `react-router`와 `app`을 import하지 않음 |
+| `src/shared/components` | 여러 기능에서 쓰는 UI 조합 | `features`와 `app`을 import하지 않음 |
+| `src/shared/ui` | shadcn/ui 컴포넌트 | `features`와 `app`을 import하지 않음 |
+| `src/mocks` | MSW handler, 메모리 데이터, mock 실시간 클라이언트 | 실제 백엔드 연결에는 사용하지 않음 |
+
+새 화면은 `app/pages`에 만들고 [AppRouter.tsx](src/app/routes/AppRouter.tsx)에 URL, section, sidebar를 등록합니다. 컴포넌트는 화면 이동 함수를 callback prop으로 받습니다.
+
+## UI 컴포넌트
+
+UI는 shadcn/ui의 `base-nova` 스타일과 Base UI를 사용합니다. 설정은 [components.json](components.json)에 있습니다.
+
+- 컴포넌트를 추가할 때는 `frontend`에서 `npx shadcn add <name>`을 실행합니다. 파일은 `src/shared/ui`에 생성됩니다.
+- 색상, 모서리 반경, 글꼴은 [src/index.css](src/index.css)에서 관리합니다.
+- 기능과 화면에서는 HTML 컨트롤 대신 `shared/ui` 컴포넌트를 사용합니다. ESLint가 이 규칙을 검사합니다.
+- 생성된 컴포넌트를 수정할 때는 `npx shadcn add <name> --diff`로 원본과 비교합니다.
+
+### 이모지
+
+이모지 이름과 한국어 검색어는 `emojibase-data`에서 가져옵니다. 데이터가 커서 이모지 창을 처음 열 때 불러옵니다. 자주 쓰는 이모지는 브라우저의 `localStorage`에 사용자별로 저장하며 서버로 보내지 않습니다.
+
+## Mock 범위
+
+mock 모드는 다음 API와 이벤트를 흉내 냅니다. 이 중 일부는 [화면에서 쓸 수 없습니다](#화면에서-할-수-없는-것).
+
+- 개발용 tenant 생성과 token 발급, 사용자 등록과 조회
+- 대화방 목록과 멤버 조회, 1:1·그룹·채널 생성, 참여와 나가기, 삭제 예약
+- 메시지 목록, 전송, 답장, 수정, 삭제, 멘션, 반응, 읽음 처리와 읽지 않은 메시지 수
+- 대화방 이벤트, 입력 중 이벤트, 사용자 제어 이벤트
+
+mock 데이터는 메모리에 저장하므로 페이지를 새로고침하면 초기화됩니다. 여러 사용자가 실제 서버를 통해 주고받는 동작은 `real` 모드에서 확인합니다.
+
+## 관련 문서
+
+- [프로젝트 소개](../README.md)
+- [백엔드 개발](../backend/README.md)
+- [HTTP API](../docs/use-cases/http-api-and-error-mapping.md)
+- [STOMP 연동 가이드](../docs/realtime/stomp-guide.md)

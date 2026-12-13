@@ -15,9 +15,11 @@ domain    domain            contract                          infrastructure
 | `*State` | contract | 저장된 행의 값과 `version`. 비즈니스 규칙을 갖지 않는다 |
 | `Persisted*` | contract | domain 객체와 그 객체를 읽어 온 시점의 `State`를 묶은 wrapper |
 | `*PersistenceMapper` | contract | domain과 `State`를 서로 변환한다 |
-| `*Entity` | infrastructure | JPA mapping. infrastructure 밖으로 나가지 않는다 |
+| `*Entity` | infrastructure | JPA mapping. infrastructure 밖으로 노출하지 않는다 |
 
 모든 aggregate가 이 이름 규칙을 따른다. `User`의 Entity만 table 이름에 맞춰 `TenantUserEntity`다.
+
+메시지 반응은 aggregate가 아니며 행이 있는지 없는지로만 표현한다. Entity와 version 없이 `MessageReactionRepositoryImpl`이 SQL로 추가하고 지운다. 조회 결과만 contract의 `MessageReactionState`로 읽는다.
 
 ## 수정과 version 검증
 
