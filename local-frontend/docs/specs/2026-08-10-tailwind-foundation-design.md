@@ -6,6 +6,8 @@
 - 범위: Tailwind v4 셋업, 디자인 토큰 `@theme` 승격, `cn`/`cva` 헬퍼, `shared/ui` 첫 primitive(Button)와 그 첫 소비처 전환
 - 범위 외: 나머지 영역의 Tailwind 전환(PR4+), 비주얼 리디자인, 다크모드 값, preflight 도입, prettier 도입
 
+> **2026-12-13 개정.** §8의 후속 작업을 마쳤다. preflight를 켜고 `App.css`와 legacy alias를 삭제했다. 이 문서의 `Button`과 토큰 이름은 shadcn/ui 것으로 바뀌었다.
+
 ## 1. 배경
 
 선행 스펙이 스타일링 스택을 Tailwind v4로 정했지만 아직 코드에는 없다. 스타일은 전역

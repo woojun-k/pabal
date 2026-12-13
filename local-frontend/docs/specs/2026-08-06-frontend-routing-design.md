@@ -7,6 +7,8 @@
 - 범위 외: 라우트 코드 스플리팅, 스크롤 복원, 딥링크 공유 UI("링크 복사" — §10), 다중 워크스페이스 URL(§2.1)
 - 배포 산출물에 포함할 것: SPA rewrite (§9) — 배포 경로가 생기는 시점의 작업이며 지금 할 일은 없다
 
+> **2026-12-13 개정.** URL 스킴과 이동 규칙은 그대로다. §3과 §4의 `AppLayout`, `deriveTab`, `app/tabs.ts`는 없어졌다. section과 사이드바는 `app/routes/AppRouter.tsx`의 라우트 표에서 정하고, §5의 세션 변경 리셋은 `SessionRuntime`이 맡는다.
+
 ## 1. 배경
 
 PR1 컴포넌트화 이후에도 화면 상태는 `App.tsx`의 `activeTab` useState와 roomStore의
