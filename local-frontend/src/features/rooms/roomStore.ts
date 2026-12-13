@@ -27,6 +27,7 @@ type RoomState = {
   error: ApiError | null
   loadRooms: () => Promise<void>
   selectRoom: (roomId: UUID | null) => Promise<void>
+  markReadUpTo: (roomId: UUID, lastReadMessageId: UUID) => Promise<void>
   resetRooms: () => void
   createDirectRoom: (request: GetOrCreateDirectRoomRequest) => Promise<UUID | null>
   applyRoomEvent: (event: RoomEventEnvelope, currentUserId: UUID | null) => void
@@ -99,7 +100,10 @@ export const useRoomStore = create<RoomState>((set, get) => ({
       return
     }
 
-    const lastReadMessageId = room.lastMessageId
+    await get().markReadUpTo(roomId, room.lastMessageId)
+  },
+
+  markReadUpTo: async (roomId, lastReadMessageId) => {
     const token = sessionToken()
 
     try {

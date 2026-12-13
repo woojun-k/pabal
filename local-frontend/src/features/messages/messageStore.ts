@@ -56,6 +56,7 @@ type MessageState = {
   deleteTextMessage: (chatRoomId: UUID, messageId: UUID) => Promise<void>
   markRoomRead: (chatRoomId: UUID) => Promise<void>
   applyRoomEvent: (event: RoomEventEnvelope) => void
+  resetMessages: () => void
 }
 
 const emptyRoomState = (): RoomMessageState => ({
@@ -107,13 +108,30 @@ const updateRoomMessages = (
   }
 }
 
-export const useMessageStore = create<MessageState>((set, get) => ({
+/* 사용자를 바꾸기 전에 보낸 요청의 응답이 새 사용자의 상태에 섞이지 않게 한다.
+   resetMessages가 세대를 올리면 이전 세대의 요청은 결과를 반영하지 못한다 */
+let sessionGeneration = 0
+
+type MessageStateUpdate = Partial<MessageState> | ((state: MessageState) => Partial<MessageState>)
+
+const currentSessionSet = () => {
+  const generation = sessionGeneration
+
+  return (update: MessageStateUpdate) => {
+    if (generation === sessionGeneration) {
+      useMessageStore.setState(update)
+    }
+  }
+}
+
+export const useMessageStore = create<MessageState>((setState, get) => ({
   rooms: {},
   isLoading: false,
   isSending: false,
   error: null,
 
   loadMessages: async (chatRoomId, reset = true) => {
+    const set = currentSessionSet()
     const previous = get().rooms[chatRoomId]
     if (!reset && !canLoadNextPage(previous)) {
       return
@@ -136,6 +154,7 @@ export const useMessageStore = create<MessageState>((set, get) => ({
   },
 
   sendTextMessage: async (chatRoomId, senderId, content) => {
+    const set = currentSessionSet()
     const clientMessageId = createUuid()
     const optimisticMessage = createOptimisticMessage({
       chatRoomId,
@@ -180,6 +199,7 @@ export const useMessageStore = create<MessageState>((set, get) => ({
   },
 
   replyTextMessage: async (chatRoomId, senderId, replyToMessageId, content) => {
+    const set = currentSessionSet()
     const clientMessageId = createUuid()
     const optimisticMessage = createOptimisticMessage({
       chatRoomId,
@@ -228,6 +248,7 @@ export const useMessageStore = create<MessageState>((set, get) => ({
   },
 
   editTextMessage: async (chatRoomId, messageId, newContent) => {
+    const set = currentSessionSet()
     set({ error: null })
 
     try {
@@ -253,6 +274,7 @@ export const useMessageStore = create<MessageState>((set, get) => ({
   },
 
   deleteTextMessage: async (chatRoomId, messageId) => {
+    const set = currentSessionSet()
     set({ error: null })
 
     try {
@@ -277,6 +299,7 @@ export const useMessageStore = create<MessageState>((set, get) => ({
   },
 
   markRoomRead: async (chatRoomId) => {
+    const set = currentSessionSet()
     const lastMessage = [...(get().rooms[chatRoomId]?.messages ?? [])]
       .filter((message) => message.sequence > 0)
       .at(-1)
@@ -295,7 +318,7 @@ export const useMessageStore = create<MessageState>((set, get) => ({
   applyRoomEvent: (event) => {
     if (isMessageSentEvent(event)) {
       const message = messageFromSentPayload(event.payload)
-      set((state) => ({
+      setState((state) => ({
         rooms: updateRoomMessages(state.rooms, event.chatRoomId, (roomState) =>
           mergeMessagesByClientMessageId(roomState.messages, [message]),
         ),
@@ -304,7 +327,7 @@ export const useMessageStore = create<MessageState>((set, get) => ({
     }
 
     if (isMessageEditedEvent(event)) {
-      set((state) => ({
+      setState((state) => ({
         rooms: updateRoomMessages(state.rooms, event.chatRoomId, (roomState) =>
           applyMessageEditedPayload(roomState.messages, event.payload),
         ),
@@ -313,11 +336,16 @@ export const useMessageStore = create<MessageState>((set, get) => ({
     }
 
     if (isMessageDeletedEvent(event)) {
-      set((state) => ({
+      setState((state) => ({
         rooms: updateRoomMessages(state.rooms, event.chatRoomId, (roomState) =>
           applyMessageDeletedPayload(roomState.messages, event.payload),
         ),
       }))
     }
+  },
+
+  resetMessages: () => {
+    sessionGeneration += 1
+    setState({ rooms: {}, isLoading: false, isSending: false, error: null })
   },
 }))

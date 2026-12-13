@@ -10,7 +10,9 @@ export type StoredAuthSession = {
   roles: string[]
 }
 
-const canUseStorage = () => typeof window !== 'undefined' && !!window.localStorage
+/* localStorage는 탭끼리 공유된다. 한 탭에서 다른 사용자로 바꾸면 나머지 탭의 HTTP 요청만 그 사용자로
+   나가고 STOMP 연결과 화면은 이전 사용자로 남으므로, 탭마다 나뉘는 sessionStorage를 쓴다 */
+const canUseStorage = () => typeof window !== 'undefined' && !!window.sessionStorage
 
 const parseStoredRoles = (roles: string | null) => {
   if (!roles) {
@@ -33,10 +35,10 @@ export const tokenStorage = {
       return null
     }
 
-    const accessToken = window.localStorage.getItem(ACCESS_TOKEN_KEY)
-    const userId = window.localStorage.getItem(USER_ID_KEY)
-    const tenantId = window.localStorage.getItem(TENANT_ID_KEY)
-    const roles = window.localStorage.getItem(ROLES_KEY)
+    const accessToken = window.sessionStorage.getItem(ACCESS_TOKEN_KEY)
+    const userId = window.sessionStorage.getItem(USER_ID_KEY)
+    const tenantId = window.sessionStorage.getItem(TENANT_ID_KEY)
+    const roles = window.sessionStorage.getItem(ROLES_KEY)
 
     if (!accessToken || !userId || !tenantId) {
       return null
@@ -55,10 +57,10 @@ export const tokenStorage = {
       return
     }
 
-    window.localStorage.setItem(ACCESS_TOKEN_KEY, session.accessToken)
-    window.localStorage.setItem(USER_ID_KEY, session.userId)
-    window.localStorage.setItem(TENANT_ID_KEY, session.tenantId)
-    window.localStorage.setItem(ROLES_KEY, JSON.stringify(session.roles))
+    window.sessionStorage.setItem(ACCESS_TOKEN_KEY, session.accessToken)
+    window.sessionStorage.setItem(USER_ID_KEY, session.userId)
+    window.sessionStorage.setItem(TENANT_ID_KEY, session.tenantId)
+    window.sessionStorage.setItem(ROLES_KEY, JSON.stringify(session.roles))
   },
 
   clear() {
@@ -66,9 +68,9 @@ export const tokenStorage = {
       return
     }
 
-    window.localStorage.removeItem(ACCESS_TOKEN_KEY)
-    window.localStorage.removeItem(USER_ID_KEY)
-    window.localStorage.removeItem(TENANT_ID_KEY)
-    window.localStorage.removeItem(ROLES_KEY)
+    window.sessionStorage.removeItem(ACCESS_TOKEN_KEY)
+    window.sessionStorage.removeItem(USER_ID_KEY)
+    window.sessionStorage.removeItem(TENANT_ID_KEY)
+    window.sessionStorage.removeItem(ROLES_KEY)
   },
 }

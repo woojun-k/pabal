@@ -28,6 +28,7 @@ export function RealtimeBridge() {
   const applyMessageEvent = useMessageStore((state) => state.applyRoomEvent)
   const applyRoomEvent = useRoomStore((state) => state.applyRoomEvent)
   const loadRooms = useRoomStore((state) => state.loadRooms)
+  const markReadUpTo = useRoomStore((state) => state.markReadUpTo)
   const roomIds = useMemo(() => (roomIdsKey ? roomIdsKey.split('|') : []), [roomIdsKey])
   const activeRoomIdRef = useRef(activeRoomId)
 
@@ -79,11 +80,13 @@ export function RealtimeBridge() {
         applyMessageEvent(event)
         applyRoomEvent(event, userId)
 
-        if (
-          isMessageSentEvent(event) &&
-          event.payload.senderId !== userId &&
-          event.chatRoomId !== activeRoomIdRef.current
-        ) {
+        if (!isMessageSentEvent(event) || event.payload.senderId === userId) {
+          return
+        }
+
+        if (event.chatRoomId === activeRoomIdRef.current) {
+          void markReadUpTo(event.chatRoomId, event.payload.messageId)
+        } else {
           notifyRoomMessage(event.chatRoomId)
         }
       }),
@@ -96,6 +99,7 @@ export function RealtimeBridge() {
     accessToken,
     applyMessageEvent,
     applyRoomEvent,
+    markReadUpTo,
     roomIds,
     subscribeRoomEvents,
     tenantId,
