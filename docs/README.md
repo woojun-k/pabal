@@ -1,6 +1,6 @@
 # 문서
 
-프로젝트 소개는 [루트 README](../README.md)에 있다.
+프로젝트 소개는 [루트 README](../README.md)에 있다. 폴더별 명령과 소스 위치는 [백엔드](../backend/README.md)와 [프론트엔드](../frontend/README.md) README에 있다.
 
 처음이라면 [로컬 개발](architecture/local-runtime.md)을 따라 실행한 뒤 [아키텍처 개요](architecture/overview.md), [런타임 흐름](architecture/runtime-flow.md), [도메인 모델](domain/messenger-domain-model.md) 순서로 읽는다.
 
