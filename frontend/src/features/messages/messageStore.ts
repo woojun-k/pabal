@@ -12,6 +12,7 @@ import {
   applyMessageDeletedPayload,
   applyMessageEditedPayload,
   applyReactionChangedPayload,
+  confirmSentMessage,
   createOptimisticMessage,
   isOptimisticMessage,
   mapPageMessagesToSent,
@@ -191,7 +192,7 @@ export const useMessageStore = create<MessageState>((setState, get) => ({
       set((state) => ({
         isSending: false,
         rooms: updateRoomMessages(state.rooms, chatRoomId, (roomState) =>
-          mergeMessagesByClientMessageId(roomState.messages, [confirmed]),
+          confirmSentMessage(roomState.messages, confirmed),
         ),
       }))
     } catch (error) {
@@ -240,7 +241,7 @@ export const useMessageStore = create<MessageState>((setState, get) => ({
       set((state) => ({
         isSending: false,
         rooms: updateRoomMessages(state.rooms, chatRoomId, (roomState) =>
-          mergeMessagesByClientMessageId(roomState.messages, [confirmed]),
+          confirmSentMessage(roomState.messages, confirmed),
         ),
       }))
     } catch (error) {
@@ -367,7 +368,7 @@ export const useMessageStore = create<MessageState>((setState, get) => ({
       const message = messageFromSentPayload(event.payload)
       setState((state) => ({
         rooms: updateRoomMessages(state.rooms, event.chatRoomId, (roomState) =>
-          mergeMessagesByClientMessageId(roomState.messages, [message]),
+          confirmSentMessage(roomState.messages, message),
         ),
       }))
       return

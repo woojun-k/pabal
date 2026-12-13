@@ -91,6 +91,22 @@ export const mergeMessagesByClientMessageId = <TMessage extends ReconciledMessag
   return sortMessagesBySequence([...byMessageId.values()])
 }
 
+/* 전송 응답과 MESSAGE_SENT는 순서가 바뀌거나 다시 올 수 있고, 보낸 시점의 내용만 담고 있다.
+   이미 확정된 메시지에는 그 뒤의 수정, 삭제, 반응이 반영돼 있으므로 덮어쓰지 않는다 */
+export const confirmSentMessage = (
+  messages: ReconciledMessage[],
+  sent: ReconciledMessage,
+): ReconciledMessage[] => {
+  const isConfirmed = messages.some(
+    (message) =>
+      !isOptimisticMessage(message) &&
+      (message.messageId === sent.messageId ||
+        (message.senderId === sent.senderId && message.clientMessageId === sent.clientMessageId)),
+  )
+
+  return isConfirmed ? messages : mergeMessagesByClientMessageId(messages, [sent])
+}
+
 export const mapPageMessagesToSent = (messages: MessageResponse[]): ReconciledMessage[] =>
   messages.map((message) => ({
     ...message,
