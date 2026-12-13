@@ -20,39 +20,11 @@ public class ChatRoomAuthorizationService {
     private final PermissionPort permissionPort;
 
     public void requireChannelCreation(UUID tenantId, UUID requesterId, UUID workspaceId) {
-        PermissionCheck check = PermissionCheck.workspace(
-                tenantId,
-                requesterId,
-                workspaceId,
-                MessengerPermission.CHANNEL_CREATE
-        );
-
-        if (!permissionPort.hasPermission(check)) {
-            throw new ChannelPermissionDeniedException(
-                    requesterId,
-                    workspaceId,
-                    null,
-                    MessengerPermission.CHANNEL_CREATE.value()
-            );
-        }
+        requireChannelPermission(tenantId, requesterId, workspaceId, MessengerPermission.CHANNEL_CREATE);
     }
 
     public void requireChannelInvite(UUID tenantId, UUID requesterId, UUID workspaceId) {
-        PermissionCheck check = PermissionCheck.workspace(
-                tenantId,
-                requesterId,
-                workspaceId,
-                MessengerPermission.CHANNEL_INVITE
-        );
-
-        if (!permissionPort.hasPermission(check)) {
-            throw new ChannelPermissionDeniedException(
-                    requesterId,
-                    workspaceId,
-                    null,
-                    MessengerPermission.CHANNEL_INVITE.value()
-            );
-        }
+        requireChannelPermission(tenantId, requesterId, workspaceId, MessengerPermission.CHANNEL_INVITE);
     }
 
     public void requireRoomInvite(UUID tenantId, UUID requesterId) {
@@ -88,28 +60,43 @@ public class ChatRoomAuthorizationService {
         );
     }
 
+    private void requireChannelPermission(
+            UUID tenantId,
+            UUID requesterId,
+            UUID workspaceId,
+            MessengerPermission permission
+    ) {
+        if (!permissionPort.hasPermission(PermissionCheck.workspace(tenantId, requesterId, workspaceId, permission))) {
+            throw new ChannelPermissionDeniedException(requesterId, workspaceId, null, permission.value());
+        }
+    }
+
     private void validateCanDeleteRoom(
             ChatRoom room,
             UUID requesterId,
             MessengerPermission ownPermission,
             MessengerPermission anyPermission
     ) {
-        MessengerPermission requiredPermission = room.getCreatedBy().equals(requesterId)
-                ? ownPermission
-                : anyPermission;
-        PermissionCheck check = PermissionCheck.room(
+        boolean creator = room.getCreatedBy().equals(requesterId);
+        if (creator && hasRoomPermission(room, requesterId, ownPermission)) {
+            return;
+        }
+        if (hasRoomPermission(room, requesterId, anyPermission)) {
+            return;
+        }
+
+        MessengerPermission requiredPermission = creator ? ownPermission : anyPermission;
+        throw new UnauthorizedRoomDeletionException(requesterId, room.getId(), requiredPermission.value());
+    }
+
+    private boolean hasRoomPermission(ChatRoom room, UUID requesterId, MessengerPermission permission) {
+        return permissionPort.hasPermission(PermissionCheck.room(
                 room.getTenantId(),
                 requesterId,
                 workspaceIdOf(room),
                 room.getId(),
-                requiredPermission
-        );
-
-        if (permissionPort.hasPermission(check)) {
-            return;
-        }
-
-        throw new UnauthorizedRoomDeletionException(requesterId, room.getId(), requiredPermission.value());
+                permission
+        ));
     }
 
     private UUID workspaceIdOf(ChatRoom room) {

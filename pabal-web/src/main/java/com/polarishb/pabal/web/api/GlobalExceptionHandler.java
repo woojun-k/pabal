@@ -2,6 +2,7 @@ package com.polarishb.pabal.web.api;
 
 import com.polarishb.pabal.common.exception.GlobalException;
 import com.polarishb.pabal.common.exception.code.CommonErrorCode;
+import com.polarishb.pabal.common.exception.code.ErrorCode;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.SpanContext;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,6 +24,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
 import org.springframework.validation.method.ParameterErrors;
 import org.springframework.validation.method.ParameterValidationResult;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -35,10 +37,14 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
+
+    private static final String DEFAULT_FIELD = "request";
+    private static final String DEFAULT_REASON = "Invalid value";
 
     @ExceptionHandler(GlobalException.class)
     public ResponseEntity<ApiError> handleGlobalException(GlobalException e, HttpServletRequest request) {
@@ -52,127 +58,35 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         );
         logApiError(e, apiError, e.getPayload());
 
-        return ResponseEntity
-                .status(statusCode)
-                .body(apiError);
+        return ResponseEntity.status(statusCode).body(apiError);
     }
 
-    @ExceptionHandler(BindException.class)
-    public ResponseEntity<ApiError> handleBindException(
-            BindException e,
-            HttpServletRequest request
-    ) {
-        ApiError apiError = toApiError(
-                HttpStatus.BAD_REQUEST,
-                request.getRequestURI(),
-                currentTraceId(),
-                bindExceptionDetails(e)
-        );
-        logApiError(e, apiError);
-
-        return ResponseEntity
-                .badRequest()
-                .body(apiError);
-    }
-
-    @ExceptionHandler(ConstraintViolationException.class)
-    public ResponseEntity<ApiError> handleConstraintViolationException(
-            ConstraintViolationException e,
-            HttpServletRequest request
-    ) {
-        ApiError apiError = toApiError(
-                HttpStatus.BAD_REQUEST,
-                request.getRequestURI(),
-                currentTraceId(),
-                constraintViolationDetails(e)
-        );
-        logApiError(e, apiError);
-
-        return ResponseEntity
-                .badRequest()
-                .body(apiError);
+    @ExceptionHandler({BindException.class, ConstraintViolationException.class})
+    public ResponseEntity<ApiError> handleValidationException(Exception e, HttpServletRequest request) {
+        return respond(e, HttpStatus.BAD_REQUEST, request);
     }
 
     @ExceptionHandler(AccessDeniedException.class)
-    public ResponseEntity<ApiError> handleAccessDeniedException(
-            AccessDeniedException e,
-            HttpServletRequest request
-    ) {
-        ApiError apiError = toApiError(
-                HttpStatus.FORBIDDEN,
-                request.getRequestURI(),
-                currentTraceId()
-        );
-        logApiError(e, apiError);
-
-        return ResponseEntity
-                .status(HttpStatus.FORBIDDEN)
-                .body(apiError);
+    public ResponseEntity<ApiError> handleAccessDeniedException(AccessDeniedException e, HttpServletRequest request) {
+        return respond(e, HttpStatus.FORBIDDEN, request);
     }
 
-    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
-    public ResponseEntity<ApiError> handleObjectOptimisticLockingFailureException(
-            ObjectOptimisticLockingFailureException e,
-            HttpServletRequest request
-    ) {
-        ApiError apiError = toApiError(
-                HttpStatus.CONFLICT,
-                request.getRequestURI(),
-                currentTraceId()
-        );
-        logApiError(e, apiError);
-
-        return ResponseEntity
-                .status(HttpStatus.CONFLICT)
-                .body(apiError);
-    }
-
-    @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<ApiError> handleDataIntegrityViolationException(
-            DataIntegrityViolationException e,
-            HttpServletRequest request
-    ) {
-        ApiError apiError = toApiError(
-                HttpStatus.CONFLICT,
-                request.getRequestURI(),
-                currentTraceId()
-        );
-        logApiError(e, apiError);
-
-        return ResponseEntity
-                .status(HttpStatus.CONFLICT)
-                .body(apiError);
+    @ExceptionHandler({ObjectOptimisticLockingFailureException.class, DataIntegrityViolationException.class})
+    public ResponseEntity<ApiError> handleConflictException(Exception e, HttpServletRequest request) {
+        return respond(e, HttpStatus.CONFLICT, request);
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiError> handleException(Exception e, HttpServletRequest request) {
-        HttpExceptionResponse httpExceptionResponse = resolveHttpExceptionResponse(e);
-        if (httpExceptionResponse != null
-                && httpExceptionResponse.statusCode().value() != HttpStatus.INTERNAL_SERVER_ERROR.value()) {
-            ApiError apiError = toApiError(
-                    httpExceptionResponse.statusCode(),
-                    request.getRequestURI(),
-                    currentTraceId(),
-                    validationDetails(e)
-            );
-            logApiError(e, apiError);
-
-            return ResponseEntity
-                    .status(httpExceptionResponse.statusCode())
-                    .headers(httpExceptionResponse.headers())
-                    .body(apiError);
+        HttpExceptionResponse response = resolveHttpExceptionResponse(e);
+        if (response == null || response.statusCode().value() == HttpStatus.INTERNAL_SERVER_ERROR.value()) {
+            return respond(e, HttpStatus.INTERNAL_SERVER_ERROR, request);
         }
 
-        ApiError apiError = toApiError(
-                HttpStatus.INTERNAL_SERVER_ERROR,
-                request.getRequestURI(),
-                currentTraceId()
-        );
-        logApiError(e, apiError);
-
         return ResponseEntity
-                .status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(apiError);
+                .status(response.statusCode())
+                .headers(response.headers())
+                .body(toLoggedApiError(e, response.statusCode(), request.getRequestURI(), validationDetails(e)));
     }
 
     @Override
@@ -182,15 +96,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             HttpStatusCode status,
             WebRequest request
     ) {
-        ApiError apiError = toApiError(
-                HttpStatus.BAD_REQUEST,
-                requestPath(request),
-                currentTraceId(),
-                validationDetails(ex)
-        );
-        logApiError(ex, apiError);
-
-        return handleExceptionInternal(ex, apiError, headers, HttpStatus.BAD_REQUEST, request);
+        return handleExceptionInternal(ex, null, headers, HttpStatus.BAD_REQUEST, request);
     }
 
     @Override
@@ -200,15 +106,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             HttpStatusCode status,
             WebRequest request
     ) {
-        ApiError apiError = toApiError(
-                HttpStatus.BAD_REQUEST,
-                requestPath(request),
-                currentTraceId(),
-                handlerMethodValidationDetails(ex)
-        );
-        logApiError(ex, apiError);
-
-        return handleExceptionInternal(ex, apiError, headers, HttpStatus.BAD_REQUEST, request);
+        return handleExceptionInternal(ex, null, headers, HttpStatus.BAD_REQUEST, request);
     }
 
     @Override
@@ -219,92 +117,58 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             HttpStatusCode statusCode,
             WebRequest request
     ) {
-        if (body instanceof ApiError apiError) {
-            return new ResponseEntity<>(apiError, headers, statusCode);
-        }
-
-        ApiError apiError = toApiError(
-                statusCode,
-                requestPath(request),
-                currentTraceId(),
-                validationDetails(ex)
+        return new ResponseEntity<>(
+                toLoggedApiError(ex, statusCode, requestPath(request), validationDetails(ex)),
+                headers,
+                statusCode
         );
-        logApiError(ex, apiError);
-
-        return new ResponseEntity<>(apiError, headers, statusCode);
     }
 
     private HttpExceptionResponse resolveHttpExceptionResponse(Exception e) {
-        if (e instanceof org.springframework.web.ErrorResponse errorResponse) {
-            return new HttpExceptionResponse(
-                    errorResponse.getStatusCode(),
-                    errorResponse.getHeaders()
-            );
+        if (e instanceof ErrorResponse errorResponse) {
+            return new HttpExceptionResponse(errorResponse.getStatusCode(), errorResponse.getHeaders());
         }
 
-        ResponseStatus responseStatus = AnnotatedElementUtils.findMergedAnnotation(
-                e.getClass(),
-                ResponseStatus.class
-        );
-        if (responseStatus == null) {
-            return null;
-        }
-
-        return new HttpExceptionResponse(responseStatus.code(), HttpHeaders.EMPTY);
+        ResponseStatus responseStatus = AnnotatedElementUtils.findMergedAnnotation(e.getClass(), ResponseStatus.class);
+        return responseStatus == null
+                ? null
+                : new HttpExceptionResponse(responseStatus.code(), HttpHeaders.EMPTY);
     }
 
-    private ApiError toApiError(HttpStatusCode statusCode, String path, String traceId) {
-        return toApiError(statusCode, path, traceId, List.of());
+    private ResponseEntity<ApiError> respond(Exception e, HttpStatus status, HttpServletRequest request) {
+        return ResponseEntity
+                .status(status)
+                .body(toLoggedApiError(e, status, request.getRequestURI(), validationDetails(e)));
     }
 
-    private ApiError toApiError(
+    private ApiError toLoggedApiError(
+            Exception e,
             HttpStatusCode statusCode,
             String path,
-            String traceId,
             List<ApiErrorDetail> details
     ) {
-        ErrorDescriptor errorDescriptor = resolveErrorDescriptor(statusCode);
-        return ApiError.of(
+        ErrorDescriptor descriptor = resolveErrorDescriptor(statusCode);
+        ApiError apiError = ApiError.of(
                 statusCode,
-                errorDescriptor.code(),
-                errorDescriptor.message(),
+                descriptor.code(),
+                descriptor.message(),
                 path,
-                traceId,
+                currentTraceId(),
                 details
         );
+        logApiError(e, apiError, Map.of());
+        return apiError;
     }
 
     private ErrorDescriptor resolveErrorDescriptor(HttpStatusCode statusCode) {
         return switch (statusCode.value()) {
-            case 400 -> new ErrorDescriptor(
-                    CommonErrorCode.INVALID_INPUT.getCode(),
-                    CommonErrorCode.INVALID_INPUT.getMessage()
-            );
-            case 401 -> new ErrorDescriptor(
-                    CommonErrorCode.UNAUTHORIZED.getCode(),
-                    CommonErrorCode.UNAUTHORIZED.getMessage()
-            );
-            case 403 -> new ErrorDescriptor(
-                    CommonErrorCode.FORBIDDEN.getCode(),
-                    CommonErrorCode.FORBIDDEN.getMessage()
-            );
-            case 404 -> new ErrorDescriptor(
-                    CommonErrorCode.NOT_FOUND.getCode(),
-                    CommonErrorCode.NOT_FOUND.getMessage()
-            );
-            case 500 -> new ErrorDescriptor(
-                    "CMN500001",
-                    "내부 서버 오류가 발생했습니다"
-            );
-            default -> new ErrorDescriptor(
-                    "HTTP" + statusCode.value(),
-                    resolveReasonPhrase(statusCode)
-            );
+            case 400 -> ErrorDescriptor.of(CommonErrorCode.INVALID_INPUT);
+            case 401 -> ErrorDescriptor.of(CommonErrorCode.UNAUTHORIZED);
+            case 403 -> ErrorDescriptor.of(CommonErrorCode.FORBIDDEN);
+            case 404 -> ErrorDescriptor.of(CommonErrorCode.NOT_FOUND);
+            case 500 -> new ErrorDescriptor("CMN500001", "내부 서버 오류가 발생했습니다");
+            default -> new ErrorDescriptor("HTTP" + statusCode.value(), resolveReasonPhrase(statusCode));
         };
-    }
-
-    private void logApiError(Exception e, ApiError apiError) {
-        logApiError(e, apiError, Map.of());
     }
 
     private void logApiError(Exception e, ApiError apiError, Map<String, Object> detail) {
@@ -350,143 +214,62 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     private List<ApiErrorDetail> validationDetails(Exception e) {
-        if (e instanceof MethodArgumentNotValidException methodArgumentNotValidException) {
-            return methodArgumentNotValidException.getBindingResult()
-                    .getAllErrors()
-                    .stream()
+        return switch (e) {
+            case BindException bindException -> bindException.getAllErrors().stream()
                     .map(this::toApiErrorDetail)
                     .toList();
-        }
-
-        if (e instanceof BindException bindException) {
-            return bindException.getAllErrors()
-                    .stream()
+            case ConstraintViolationException violationException -> violationException.getConstraintViolations().stream()
                     .map(this::toApiErrorDetail)
                     .toList();
-        }
-
-        if (e instanceof ConstraintViolationException constraintViolationException) {
-            return constraintViolationException.getConstraintViolations()
-                    .stream()
-                    .map(this::toApiErrorDetail)
-                    .toList();
-        }
-
-        return List.of();
-    }
-
-    private List<ApiErrorDetail> bindExceptionDetails(BindException e) {
-        return e.getAllErrors()
-                .stream()
-                .map(this::toApiErrorDetail)
-                .toList();
-    }
-
-    private List<ApiErrorDetail> constraintViolationDetails(ConstraintViolationException e) {
-        return e.getConstraintViolations()
-                .stream()
-                .map(this::toApiErrorDetail)
-                .toList();
+            case HandlerMethodValidationException validationException ->
+                    handlerMethodValidationDetails(validationException);
+            default -> List.of();
+        };
     }
 
     private List<ApiErrorDetail> handlerMethodValidationDetails(HandlerMethodValidationException e) {
         List<ApiErrorDetail> details = new ArrayList<>();
 
         for (ParameterErrors errors : e.getBeanResults()) {
-            for (FieldError fieldError : errors.getFieldErrors()) {
-                details.add(new ApiErrorDetail(
-                        fieldError.getField(),
-                        resolveValidationReason(fieldError)
-                ));
-            }
-
-            for (ObjectError objectError : errors.getGlobalErrors()) {
-                details.add(new ApiErrorDetail(
-                        errors.getObjectName(),
-                        resolveValidationReason(objectError)
-                ));
-            }
+            errors.getFieldErrors().forEach(error -> details.add(toApiErrorDetail(error)));
+            errors.getGlobalErrors().forEach(error -> details.add(toApiErrorDetail(error)));
         }
 
         for (ParameterValidationResult result : e.getValueResults()) {
-            String field = result.getMethodParameter().getParameterName();
-            String resolvedField = (field == null || field.isBlank()) ? "request" : field;
-
-            for (MessageSourceResolvable error : result.getResolvableErrors()) {
-                details.add(new ApiErrorDetail(
-                        resolvedField,
-                        resolveValidationReason(error)
-                ));
-            }
+            String field = defaultIfBlank(result.getMethodParameter().getParameterName(), DEFAULT_FIELD);
+            result.getResolvableErrors().forEach(error -> details.add(toApiErrorDetail(field, error)));
         }
 
-        for (MessageSourceResolvable error : e.getCrossParameterValidationResults()) {
-            details.add(new ApiErrorDetail(
-                    "request",
-                    resolveValidationReason(error)
-            ));
-        }
+        e.getCrossParameterValidationResults()
+                .forEach(error -> details.add(toApiErrorDetail(DEFAULT_FIELD, error)));
 
         return details;
     }
 
     private ApiErrorDetail toApiErrorDetail(ObjectError error) {
-        if (error instanceof FieldError fieldError) {
-            return new ApiErrorDetail(
-                    fieldError.getField(),
-                    resolveValidationReason(fieldError)
-            );
-        }
+        String field = error instanceof FieldError fieldError ? fieldError.getField() : error.getObjectName();
+        return toApiErrorDetail(field, error);
+    }
 
-        return new ApiErrorDetail(
-                error.getObjectName(),
-                resolveValidationReason(error)
-        );
+    private ApiErrorDetail toApiErrorDetail(String field, MessageSourceResolvable error) {
+        return new ApiErrorDetail(field, defaultIfBlank(error.getDefaultMessage(), DEFAULT_REASON));
     }
 
     private ApiErrorDetail toApiErrorDetail(ConstraintViolation<?> violation) {
         return new ApiErrorDetail(
                 resolveConstraintViolationField(violation),
-                resolveConstraintViolationReason(violation)
+                defaultIfBlank(violation.getMessage(), DEFAULT_REASON)
         );
     }
 
     private String resolveConstraintViolationField(ConstraintViolation<?> violation) {
-        String path = violation.getPropertyPath() == null ? null : violation.getPropertyPath().toString();
-        if (path == null || path.isBlank()) {
-            return "request";
-        }
-
+        String path = defaultIfBlank(Objects.toString(violation.getPropertyPath(), null), DEFAULT_FIELD);
         int index = path.lastIndexOf('.');
-        if (index < 0 || index == path.length() - 1) {
-            return path;
-        }
-
-        return path.substring(index + 1);
+        return index == path.length() - 1 ? path : path.substring(index + 1);
     }
 
-    private String resolveConstraintViolationReason(ConstraintViolation<?> violation) {
-        if (violation.getMessage() != null && !violation.getMessage().isBlank()) {
-            return violation.getMessage();
-        }
-
-        return "Invalid value";
-    }
-
-    private String resolveValidationReason(ObjectError error) {
-        if (error.getDefaultMessage() != null && !error.getDefaultMessage().isBlank()) {
-            return error.getDefaultMessage();
-        }
-
-        return "Invalid value";
-    }
-
-    private String resolveValidationReason(MessageSourceResolvable error) {
-        if (error.getDefaultMessage() != null && !error.getDefaultMessage().isBlank()) {
-            return error.getDefaultMessage();
-        }
-
-        return "Invalid value";
+    private String defaultIfBlank(String value, String defaultValue) {
+        return value == null || value.isBlank() ? defaultValue : value;
     }
 
     private void withTraceId(String traceId, Runnable logging) {
@@ -534,6 +317,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             String code,
             String message
     ) {
+        static ErrorDescriptor of(ErrorCode errorCode) {
+            return new ErrorDescriptor(errorCode.getCode(), errorCode.getMessage());
+        }
     }
 
     private record HttpExceptionResponse(

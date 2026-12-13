@@ -7,15 +7,15 @@ import com.polarishb.pabal.messenger.domain.model.ChatRoomMember;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMemberWriteRepository;
 import com.polarishb.pabal.messenger.infrastructure.persistence.jpa.entity.ChatRoomMemberEntity;
 import com.polarishb.pabal.messenger.infrastructure.persistence.jpa.write.ChatRoomMemberWriteJpaRepository;
+import com.polarishb.pabal.persistence.jpa.OptimisticLocks;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Objects;
+import java.util.UUID;
 
 @Repository
 @RequiredArgsConstructor
@@ -57,12 +57,7 @@ public class ChatRoomMemberWriteRepositoryImpl implements ChatRoomMemberWriteRep
         )
                 .orElseThrow(() -> new EntityNotFoundException("ChatRoomMember not found"));
 
-        if (!Objects.equals(entity.getVersion(), currentState.version())) {
-            throw new ObjectOptimisticLockingFailureException(
-                    ChatRoomMemberEntity.class,
-                    currentState.id()
-            );
-        }
+        OptimisticLocks.requireVersion(ChatRoomMemberEntity.class, currentState.id(), entity.getVersion(), currentState.version());
 
         ChatRoomMemberState nextState = ChatRoomMemberPersistenceMapper.toState(
                 member,
@@ -70,7 +65,14 @@ public class ChatRoomMemberWriteRepositoryImpl implements ChatRoomMemberWriteRep
         );
 
         entity.apply(nextState);
+        jpaRepository.flush();
 
         return ChatRoomMemberPersistenceMapper.toPersisted(entity.toState());
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean lockActiveMember(UUID tenantId, UUID chatRoomId, UUID userId) {
+        return jpaRepository.lockActiveMember(tenantId, chatRoomId, userId).isPresent();
     }
 }

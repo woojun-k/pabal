@@ -18,4 +18,8 @@ public final class WorkspaceMemberPersistenceMapper {
     public static PersistedWorkspaceMember toPersisted(WorkspaceMemberState state) {
         return new PersistedWorkspaceMember(toDomain(state), state);
     }
+
+    public static PersistedWorkspaceMember toDraft(WorkspaceMember workspaceMember) {
+        return new PersistedWorkspaceMember(workspaceMember, toState(workspaceMember, null));
+    }
 }

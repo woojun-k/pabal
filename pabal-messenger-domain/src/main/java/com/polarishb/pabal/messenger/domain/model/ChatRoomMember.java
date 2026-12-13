@@ -12,7 +12,6 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
-
 @Getter
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
@@ -34,7 +33,7 @@ public class ChatRoomMember {
     private final Instant createdAt;
     private final Instant updatedAt;
 
-    public static ChatRoomMember create(
+    public static ChatRoomMember join(
         UUID tenantId,
         UUID chatRoomId,
         UUID userId,
@@ -51,8 +50,8 @@ public class ChatRoomMember {
             null,
             joinedAt,
             null,
-            joinedAt, // createdAt
-            joinedAt  // updatedAt
+            joinedAt,
+            joinedAt
         );
     }
 
@@ -115,16 +114,6 @@ public class ChatRoomMember {
                 createdAt,
                 updatedAt
         );
-    }
-
-    public static ChatRoomMember join(
-            UUID tenantId,
-            UUID chatRoomId,
-            UUID userId,
-            Instant joinedAt,
-            long initialLastReadSequence
-    ) {
-        return create(tenantId, chatRoomId, userId, joinedAt, initialLastReadSequence);
     }
 
     public ChatRoomMember updateLastRead(UUID messageId, long sequence, Instant readAt) {

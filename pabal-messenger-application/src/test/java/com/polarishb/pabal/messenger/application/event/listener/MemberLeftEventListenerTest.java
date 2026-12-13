@@ -55,9 +55,9 @@ class MemberLeftEventListenerTest {
 
         ArgumentCaptor<RoomSubscriptionRevokedRealtimePayload> revocationCaptor =
                 ArgumentCaptor.forClass(RoomSubscriptionRevokedRealtimePayload.class);
-        verify(chatRealtimePort).publishSubscriptionRevocation(
+        verify(chatRealtimePort).publishSubscriptionRevocations(
                 org.mockito.ArgumentMatchers.eq(tenantId),
-                org.mockito.ArgumentMatchers.eq(userId),
+                org.mockito.ArgumentMatchers.eq(java.util.List.of(userId)),
                 revocationCaptor.capture()
         );
 

@@ -1,184 +1,108 @@
----
-tags:
-  - pabal
-  - domain
-  - ddd
----
+# 도메인 모델
 
-# Pabal 도메인 모델 상세
+모든 aggregate는 변경할 수 없는 객체다. 상태 전이는 기존 객체를 바꾸지 않고 새 객체를 반환한다. 이유는 [ADR-0014](../adr/0014-domain-aggregates-are-immutable-with-copy-on-transition.md)에 있다. 시각과 다른 aggregate의 상태는 호출자가 인자로 넘긴다.
 
-> 상위 문서: [Pabal 상세 설계 허브](../design/design-hub.md)
-> 관련 문서: [Pabal 아키텍처 개요](../architecture/overview.md), [Pabal Persistence 경계와 데이터 변환](../architecture/persistence-boundary-and-mapping.md), [Pabal 데이터베이스 스키마와 제약](../architecture/database-schema-and-constraints.md), [Pabal Command-Query 유스케이스 카탈로그](../use-cases/command-query-catalog.md), [Pabal 멀티모듈 전환 전략](../architecture/multi-module-transition.md)
-
-## 한눈에 보기
-
-Layer: Domain
-Module: `pabal-messenger-domain`
-Status: Implemented
-
-도메인 모델은 `ChatRoom`, `ChatRoomMember`, `Message`, `DirectChatMapping`을 중심으로 구성된다. repository port는 현재 domain이 아니라 `pabal-messenger-application`의 `port.out.persistence`에 있다.
-
-## Aggregate / Entity
+## Messenger
 
 ### ChatRoom
 
-Layer: Domain
+| 유형 | 이름 | workspace | 직접 참여 | 삭제 |
+| --- | --- | --- | --- | --- |
+| `DIRECT` | 없음 | 없음 | 불가 | 불가 |
+| `GROUP` | 선택, 최대 50자 | 없음 | 불가 | 불가 |
+| `CHANNEL` | 필수, 1~50자 | 필수 | 공개 채널만 가능 | 가능 |
 
-주요 속성:
+상태는 `ACTIVE`, `PENDING_DELETION`, `DELETED` 순서로 바뀐다.
 
-- `id`, `type`, `name`, `createdBy`, `tenantId`
-- `channelSettings`
-- `status`, `scheduledDeletionAt`, `deletedAt`
-- `lastMessageId`, `lastMessageSequence`, `lastMessageAt`
+- `DELETED`는 상태만 바꾼다. 메시지와 멤버 행은 지우지 않는다. 활성 멤버에게 삭제 event와 구독 해제 알림을 보낸다.
+- 전송, 조회, 구독, 참여는 `ACTIVE`에서만 할 수 있다.
+- `scheduleForDeletion`은 채널을 `PENDING_DELETION`으로 바꾸고 보관 기간이 끝나는 시각을 삭제 예정 시각으로 저장한다. 그 시각이 지나면 `ChannelDeletionScheduler`가 `DELETED`로 바꾼다.
+- `deleteImmediately`는 `PENDING_DELETION`인 채널만 `DELETED`로 바꾼다.
+- 비공개 채널, 그룹, 1:1 대화방은 ID를 알아도 직접 참여할 수 없다. 이 규칙은 `ChatRoom.canJoin()`과 `validateCanJoin()`에 있다.
+- 채널 이름은 한글, 영문, 숫자, `_`, `-`만 허용하고 소문자로 저장한다.
+- 그룹 이름을 주지 않으면 `RoomNameFormatter`가 참여자 UUID를 정렬하고 앞 8자리씩 최대 세 명까지 이어 이름을 만든다.
 
-핵심 규칙:
+채널 삭제 설정은 모두 `pabal.messenger.channel-deletion`으로 시작한다.
 
-- `createDirect`, `createGroup`, `createChannel` factory를 제공한다.
-- `ACTIVE` 상태에서만 send/read/subscribe가 허용된다.
-- self-join은 `ACTIVE` public channel에만 허용된다. direct/group/private channel은 초대 또는 별도 멤버 추가 흐름으로 다뤄야 한다.
-- channel room만 deletion schedule과 immediate deletion 대상이다.
-- `scheduleForDeletion`은 기본 30일 retention을 적용한다.
-- `deleteImmediately`는 `PENDING_DELETION` 상태에서만 가능하며 `DELETED` 전이 시 `deletedAt`을 설정한다.
+| 설정 | 기본값 | 용도 |
+| --- | --- | --- |
+| `retention-days` | 30일 | 삭제를 예약한 뒤 보관하는 기간 |
+| `sweep-delay-ms` | 10분 | 예정 시각이 지난 채널을 찾는 주기 |
+| `sweep-batch-size` | 100건 | 한 주기에 삭제하는 채널 수 |
 
 ### ChatRoomMember
 
-Layer: Domain
-
-주요 속성:
-
-- `tenantId`, `chatRoomId`, `userId`
-- `lastReadMessageId`, `lastReadSequence`, `lastReadAt`
-- `joinedAt`, `leftAt`
-
-핵심 규칙:
-
-- `leftAt == null`이면 active member다.
-- last-read cursor는 stale sequence로 후퇴하지 않는다.
-- inactive member는 `rejoin`으로 재활성화할 수 있다.
-- active member에게 `rejoin`을 호출하면 `MemberAlreadyActiveException`이 발생한다.
+- `leftAt`이 없으면 활성 멤버다.
+- 나간 멤버는 `rejoin`으로 다시 활성화한다. read cursor는 다시 참여한 시점의 마지막 메시지로 옮긴다. 활성 멤버가 호출하면 `MemberAlreadyActiveException`을 던진다.
+- read cursor는 뒤로 가지 않는다. `updateLastRead`는 현재보다 작은 sequence를 무시한다.
+- 같은 sequence를 다시 읽으면 cursor는 전진하지 않고 읽은 시각이 바뀐다. `wouldAdvanceLastReadCursorTo`가 `false`를 반환하므로 event는 발행하지 않는다.
 
 ### Message
 
-Layer: Domain
+상태는 `ACTIVE`, `EDITED`, `DELETED`다.
 
-주요 속성:
-
-- `tenantId`, `chatRoomId`, `senderId`, `clientMessageId`
-- `sequence`, `type`, `content`, `status`, `replyToMessageId`
-- `createdAt`, `updatedAt`, `deletedAt`
-
-핵심 규칙:
-
-- `create`와 `createReply`는 `MessageType.USER`, `MessageStatus.ACTIVE`로 메시지를 만든다.
-- `assignSequence`는 더 큰 sequence만 반영한다.
-- `edit`은 삭제된 메시지에 허용되지 않는다.
-- `delete`는 이미 삭제된 메시지에 허용되지 않는다.
-- `snapshot()`은 persistence contract 변환의 입력으로 사용된다.
+- 본문은 공백이 아니어야 하고 최대 5000자다.
+- 삭제한 메시지는 본문을 `[deleted]`로 바꾸고 행은 남긴다. sequence와 답장 관계를 유지하기 위해서다.
+- 삭제한 메시지는 수정하거나 다시 삭제할 수 없다.
+- 한 번 정해진 sequence는 바꿀 수 없다.
 
 ### DirectChatMapping
 
-Layer: Domain
+두 사용자의 1:1 대화방을 찾는 mapping이다. 사용자 ID를 정렬해 `userIdMin`, `userIdMax`로 저장하므로 순서가 바뀌어도 같은 방을 가리킨다. 자기 자신과의 대화방은 만들 수 없다.
 
-주요 속성:
+## Tenant
 
-- `tenantId`, `chatRoomId`, `userIdMin`, `userIdMax`
+Tenant의 상태는 `ACTIVE`, `SUSPENDED`, `DELETED`다. `ACTIVE`인 tenant에서만 user와 workspace를 만들 수 있다. 상태를 바꾸는 use case는 아직 없다.
 
-핵심 규칙:
+### TenantRegistration
 
-- direct chat participant는 서로 다른 사용자여야 한다.
-- UUID 정렬로 `userIdMin/userIdMax`를 저장해 A-B와 B-A를 같은 pair로 취급한다.
+tenant 등록은 domain 소유권 검증과 활성화를 나눠 진행한다. 이렇게 나눈 이유는 [ADR-0013](../adr/0013-split-overloaded-expiry-timestamp-into-verification-and-activation-windows.md)에 있다.
 
-## Value Object
-
-### RoomName 계열
-
-- `RoomName`: room type별 name factory를 제공한다.
-- `OptionalName`: direct/group room name, null 허용, 최대 50자.
-- `ChannelName`: channel room name, 필수, 1~50자, 한글/영문/숫자/underscore/hyphen만 허용, 소문자 정규화.
-
-### MessageContent
-
-- null/blank를 허용하지 않는다.
-- 최대 5000자를 허용한다.
-- 메시지 삭제 시 원문은 tombstone 값 `[deleted]`로 대체한다.
-- 현재 Flyway schema는 `message.content TEXT`와 `chk_message_content_length`로 1~5000자 정책을 함께 검증한다. 상세 내용은 [Pabal 데이터베이스 스키마와 제약](../architecture/database-schema-and-constraints.md)에서 관리한다.
-
-### ChannelSettings
-
-- `workspaceId`, `isPrivate`, `description`을 가진다.
-- `withPrivacy`, `withDescription`으로 immutable style 변경을 제공한다.
-- Messenger domain은 `workspaceId`를 identity 값으로 보관하지만 workspace membership을 직접 조회하지 않는다.
-- channel participant 검증은 application `RoomParticipantPolicy`와 infrastructure `ContractRoomParticipantDirectoryAdapter`가 `WorkspaceContract`를 통해 수행한다.
-
-## Enum과 상태 모델
-
-- `RoomType`: `DIRECT`, `GROUP`, `CHANNEL`
-- `RoomStatus`: `ACTIVE`, `PENDING_DELETION`, `DELETED`
-- `MessageType`: `USER`, `SYSTEM`
-- `MessageStatus`: `ACTIVE`, `DELETED`, `EDITED`
-- `TypingStatus`: `STARTED`, `STOPPED`
-- `RoomAccessOperation`: send/read/subscribe/join operation 표현
-
-## Domain Policy
-
-### RoomMembershipPolicy
-
-Layer: Domain
-
-- `canSelfJoin`은 `ACTIVE` public channel만 true를 반환한다.
-- private channel, direct room, group room은 roomId를 알아도 direct join을 허용하지 않는다.
-- room 상태가 active가 아니면 `RoomOperationNotAllowedException`, type/privacy 조건이 맞지 않으면 `RoomJoinForbiddenException`을 던진다.
-
-### RoomNameFormatter
-
-Layer: Domain
-
-- group room 이름이 주어지지 않으면 requester/participant UUID 기반 이름을 생성한다.
-- Messenger domain은 사용자 profile/name을 직접 조회하지 않고 deterministic fallback name을 만든다.
-- display name 연동이 필요하면 user module repository 직접 의존이 아니라 application service 또는 `UserContract` 기반 경계를 통해 처리한다.
-
-## 도메인 이벤트
-
-Layer: Domain
-
-- `MessageSentEvent`
-- `MessageEditedEvent`
-- `MessageDeletedEvent`
-- `MessageReadEvent`
-- `MemberJoinedEvent`
-- `MemberLeftEvent`
-
-이 이벤트들은 `DomainEvent`를 구현하고 application handler에서 `DomainEventPublisher.publishAfterCommit`으로 발행된다. realtime payload 변환은 application listener와 contract realtime 모델이 담당한다.
-
-## Repository Port 위치
-
-Status: Implemented
-
-현재 코드에서 repository port는 domain이 아니라 application layer에 있다.
-
-```text
-pabal-messenger-application
-└─ src/main/java/com/polarishb/pabal/messenger/application/port/out/persistence
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING_VERIFICATION: 등록 요청
+    PENDING_VERIFICATION --> DOMAIN_VERIFIED: DNS TXT 확인
+    PENDING_VERIFICATION --> EXPIRED: 검증 기한 경과
+    DOMAIN_VERIFIED --> ACTIVATED: 활성화
+    DOMAIN_VERIFIED --> REVERIFICATION_REQUIRED: 활성화 기한 경과
+    REVERIFICATION_REQUIRED --> DOMAIN_VERIFIED: DNS TXT 재확인
+    REVERIFICATION_REQUIRED --> EXPIRED: 유예 기간 경과
 ```
 
-주요 port:
+- `verificationExpiresAt`은 검증 기한, `activationExpiresAt`은 활성화 기한이다. 기한이 되는 순간부터 만료로 본다.
+- `ACTIVATED`로 바꿀 때만 `Tenant`를 만든다.
+- 검증 token은 `PENDING_VERIFICATION`에서 검증 기한이 지나기 전에만 새로 발급할 수 있다. 기한이 지난 뒤 요청하면 등록이 바로 `EXPIRED`가 된다.
+- client는 `_pabal-verification.{domain}` TXT record에 `pabal-verification={token}`을 등록한다.
+- domain은 소문자 ASCII(IDN은 Punycode)로 정규화한다.
 
-- `MessageRepository`, `MessageReadRepository`, `MessageWriteRepository`
-- `ChatRoomRepository`, `ChatRoomReadRepository`, `ChatRoomWriteRepository`
-- `ChatRoomMemberRepository`, `ChatRoomMemberReadRepository`, `ChatRoomMemberWriteRepository`
-- `DirectChatMappingRepository`, `DirectChatMappingReadRepository`, `DirectChatMappingWriteRepository`
-- `ChatRoomSequenceRepository`
+기간과 실행 주기는 다음 설정으로 바꾼다. 모두 `pabal.tenant.registration`으로 시작한다.
 
-의미:
+| 설정 | 기본값 | 용도 |
+| --- | --- | --- |
+| `verification-window-ms` | 7일 | 검증 기한 |
+| `activation-window-ms` | 7일 | 활성화 기한 |
+| `reverification-grace-ms` | 7일 | 활성화 기한이 지난 뒤 재검증을 기다리는 기간 |
+| `verification-poll-delay-ms` | 10분 | DNS 검증 주기 |
+| `verification-poll-batch-size` | 100건 | 한 주기에 검증하는 등록 수 |
+| `expiration-sweep-delay-ms` | 10분 | 만료 처리 주기 |
+| `reverification-sweep-delay-ms` | 10분 | 재검증 필요 상태로 바꾸는 주기 |
 
-- domain은 persistence 저장소 인터페이스도 직접 소유하지 않는다.
-- application이 use case 관점의 outbound port를 정의한다.
-- infrastructure가 그 port를 구현한다.
+## Workspace
 
-## 도메인 모델을 수정할 때 체크할 것
+Workspace의 상태는 `ACTIVE`, `ARCHIVED`다. 보관하는 use case는 아직 없다.
 
-- 변경이 domain invariant인지 application orchestration인지 먼저 구분한다.
-- `tenantId`는 모든 aggregate에 전파되어야 한다.
-- domain에 `State`, `Persisted*`, JPA Entity import가 들어오면 안 된다.
-- 상태 전이에 필요한 예외는 `MessengerErrorCode`와 함께 public error mapping을 확인한다.
-- realtime event가 필요한 상태 변경이라면 application handler/listener 흐름까지 같이 본다.
+### WorkspaceMember
+
+역할은 `OWNER`, `ADMIN`, `MEMBER`다.
+
+- 활성 `OWNER`가 한 명뿐이면 나가거나 역할을 낮출 수 없다. 다른 활성 `OWNER`가 있는지는 application이 조회해 `hasAnotherActiveOwner`로 넘긴다.
+- 이미 나간 멤버는 다시 나가거나 역할을 바꿀 수 없다.
+- 같은 역할로 바꾸면 기존 객체를 그대로 반환한다.
+- 나가기와 역할 변경을 호출하는 use case는 아직 없다.
+
+## User
+
+User의 상태는 `ACTIVE`, `DISABLED`다.
+
+- `DISABLED` 사용자는 이름을 바꾸거나 다시 비활성화할 수 없다.
+- 이름 변경과 비활성화를 호출하는 use case는 아직 없다.

@@ -8,15 +8,13 @@ import com.polarishb.pabal.messenger.domain.model.DirectChatMapping;
 import com.polarishb.pabal.messenger.application.port.out.persistence.DirectChatMappingWriteRepository;
 import com.polarishb.pabal.messenger.infrastructure.persistence.jpa.entity.DirectChatMappingEntity;
 import com.polarishb.pabal.messenger.infrastructure.persistence.jpa.write.DirectChatMappingWriteJpaRepository;
+import com.polarishb.pabal.persistence.jpa.OptimisticLocks;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.Objects;
 
 @Repository
 @RequiredArgsConstructor
@@ -48,12 +46,7 @@ public class DirectChatMappingWriteRepositoryImpl implements DirectChatMappingWr
         )
                 .orElseThrow(() -> new EntityNotFoundException("DirectChatMapping not found"));
 
-        if (!Objects.equals(entity.getVersion(), currentState.version())) {
-            throw new ObjectOptimisticLockingFailureException(
-                    DirectChatMappingEntity.class,
-                    currentState.id()
-            );
-        }
+        OptimisticLocks.requireVersion(DirectChatMappingEntity.class, currentState.id(), entity.getVersion(), currentState.version());
 
         DirectChatMappingState nextState = DirectChatMappingPersistenceMapper.toState(
                 mapping,
@@ -61,6 +54,7 @@ public class DirectChatMappingWriteRepositoryImpl implements DirectChatMappingWr
         );
 
         entity.apply(nextState);
+        jpaRepository.flush();
 
         return DirectChatMappingPersistenceMapper.toPersisted(entity.toState());
     }

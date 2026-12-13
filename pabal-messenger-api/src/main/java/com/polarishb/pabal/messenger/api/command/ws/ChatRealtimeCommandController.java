@@ -17,7 +17,6 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 
 import java.security.Principal;
@@ -27,9 +26,6 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ChatRealtimeCommandController {
 
-    private static final String TYPING_STARTED = "STARTED";
-    private static final String TYPING_STOPPED = "STOPPED";
-
     private final SendMessageCommandHandler sendMessageCommandHandler;
     private final EditMessageCommandHandler editMessageCommandHandler;
     private final DeleteMessageCommandHandler deleteMessageCommandHandler;
@@ -37,12 +33,10 @@ public class ChatRealtimeCommandController {
 
     @MessageMapping("/chat.message.send")
     public void sendMessage(@Valid SendMessageWsRequest request, Principal principal) {
-        validateTenant(request.tenantId(), principal);
-
         sendMessageCommandHandler.handle(
                 new SendMessageCommand(
                         request.tenantId(),
-                        extractUserId(principal),
+                        requireTenantUserId(request.tenantId(), principal),
                         request.chatRoomId(),
                         request.clientMessageId(),
                         request.content()
@@ -52,14 +46,12 @@ public class ChatRealtimeCommandController {
 
     @MessageMapping("/chat.message.edit")
     public void editMessage(@Valid EditMessageWsRequest request, Principal principal) {
-        validateTenant(request.tenantId(), principal);
-
         editMessageCommandHandler.handle(
                 new EditMessageCommand(
                         request.tenantId(),
                         request.chatRoomId(),
                         request.messageId(),
-                        extractUserId(principal),
+                        requireTenantUserId(request.tenantId(), principal),
                         request.newContent()
                 )
         );
@@ -67,65 +59,43 @@ public class ChatRealtimeCommandController {
 
     @MessageMapping("/chat.message.delete")
     public void deleteMessage(@Valid DeleteMessageWsRequest request, Principal principal) {
-        validateTenant(request.tenantId(), principal);
-
         deleteMessageCommandHandler.handle(
                 new DeleteMessageCommand(
                         request.tenantId(),
                         request.chatRoomId(),
                         request.messageId(),
-                        extractUserId(principal)
+                        requireTenantUserId(request.tenantId(), principal)
                 )
         );
     }
 
     @MessageMapping("/chat.typing.start")
     public void typingStart(@Valid TypingRequest request, Principal principal) {
-        validateTenant(request.tenantId(), principal);
-
         sendTypingCommandHandler.handle(
-                new SendTypingCommand(
+                SendTypingCommand.started(
                         request.tenantId(),
                         request.chatRoomId(),
-                        extractUserId(principal),
-                        TYPING_STARTED
+                        requireTenantUserId(request.tenantId(), principal)
                 )
         );
     }
 
     @MessageMapping("/chat.typing.stop")
     public void typingStop(@Valid TypingRequest request, Principal principal) {
-        validateTenant(request.tenantId(), principal);
-
         sendTypingCommandHandler.handle(
-                new SendTypingCommand(
+                SendTypingCommand.stopped(
                         request.tenantId(),
                         request.chatRoomId(),
-                        extractUserId(principal),
-                        TYPING_STOPPED
+                        requireTenantUserId(request.tenantId(), principal)
                 )
         );
     }
 
-    private UUID extractUserId(Principal principal) {
-        if (principal instanceof Authentication authentication
-                && authentication.getPrincipal() instanceof PabalPrincipal pabalPrincipal) {
-            return pabalPrincipal.userId();
-        }
-        throw new AccessDeniedException("Missing authenticated principal");
-    }
-
-    private UUID extractTenantId(Principal principal) {
-        if (principal instanceof Authentication authentication
-                && authentication.getPrincipal() instanceof PabalPrincipal pabalPrincipal) {
-            return pabalPrincipal.tenantId();
-        }
-        throw new AccessDeniedException("Missing realtime tenant principal");
-    }
-
-    private void validateTenant(UUID tenantId, Principal principal) {
-        if (!tenantId.equals(extractTenantId(principal))) {
+    private UUID requireTenantUserId(UUID tenantId, Principal principal) {
+        PabalPrincipal authenticated = PabalPrincipal.require(principal);
+        if (!tenantId.equals(authenticated.tenantId())) {
             throw new AccessDeniedException("Tenant mismatch");
         }
+        return authenticated.userId();
     }
 }

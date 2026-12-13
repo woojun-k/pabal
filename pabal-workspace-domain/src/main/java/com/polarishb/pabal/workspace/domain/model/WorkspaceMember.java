@@ -1,5 +1,7 @@
 package com.polarishb.pabal.workspace.domain.model;
 
+import com.polarishb.pabal.workspace.domain.exception.WorkspaceMemberLeaveNotAllowedException;
+import com.polarishb.pabal.workspace.domain.exception.WorkspaceMemberRoleChangeNotAllowedException;
 import com.polarishb.pabal.workspace.domain.model.snapshot.WorkspaceMemberSnapshot;
 import com.polarishb.pabal.workspace.domain.model.type.WorkspaceMemberStatus;
 import com.polarishb.pabal.workspace.domain.model.type.WorkspaceRole;
@@ -18,16 +20,16 @@ import java.util.UUID;
 public class WorkspaceMember {
 
     @EqualsAndHashCode.Include
-    private UUID id;
-    private UUID tenantId;
-    private UUID workspaceId;
-    private UUID userId;
-    private WorkspaceRole role;
-    private WorkspaceMemberStatus status;
-    private Instant joinedAt;
-    private Instant leftAt;
-    private Instant createdAt;
-    private Instant updatedAt;
+    private final UUID id;
+    private final UUID tenantId;
+    private final UUID workspaceId;
+    private final UUID userId;
+    private final WorkspaceRole role;
+    private final WorkspaceMemberStatus status;
+    private final Instant joinedAt;
+    private final Instant leftAt;
+    private final Instant createdAt;
+    private final Instant updatedAt;
 
     public static WorkspaceMember joinOwner(UUID tenantId, UUID workspaceId, UUID userId, Instant joinedAt) {
         return join(tenantId, workspaceId, userId, WorkspaceRole.OWNER, joinedAt);
@@ -87,5 +89,82 @@ public class WorkspaceMember {
 
     public boolean isActive() {
         return status == WorkspaceMemberStatus.ACTIVE;
+    }
+
+    public WorkspaceMember changeRole(WorkspaceRole newRole, Instant changedAt, boolean hasAnotherActiveOwner) {
+        WorkspaceRole requestedRole = Objects.requireNonNull(newRole, "newRole must not be null");
+        Instant transitionAt = Objects.requireNonNull(changedAt, "changedAt must not be null");
+
+        if (status != WorkspaceMemberStatus.ACTIVE) {
+            throw new WorkspaceMemberRoleChangeNotAllowedException(
+                    id,
+                    role,
+                    requestedRole,
+                    status,
+                    "workspace member must be ACTIVE to change role"
+            );
+        }
+
+        if (role == requestedRole) {
+            return this;
+        }
+
+        if (role == WorkspaceRole.OWNER && !hasAnotherActiveOwner) {
+            throw new WorkspaceMemberRoleChangeNotAllowedException(
+                    id,
+                    role,
+                    requestedRole,
+                    status,
+                    "last active OWNER cannot be demoted"
+            );
+        }
+
+        return new WorkspaceMember(
+                id,
+                tenantId,
+                workspaceId,
+                userId,
+                requestedRole,
+                status,
+                joinedAt,
+                leftAt,
+                createdAt,
+                transitionAt
+        );
+    }
+
+    public WorkspaceMember leave(Instant leftAt, boolean hasAnotherActiveOwner) {
+        Instant transitionAt = Objects.requireNonNull(leftAt, "leftAt must not be null");
+
+        if (status != WorkspaceMemberStatus.ACTIVE) {
+            throw new WorkspaceMemberLeaveNotAllowedException(
+                    id,
+                    role,
+                    status,
+                    "workspace member must be ACTIVE to leave"
+            );
+        }
+
+        if (role == WorkspaceRole.OWNER && !hasAnotherActiveOwner) {
+            throw new WorkspaceMemberLeaveNotAllowedException(
+                    id,
+                    role,
+                    status,
+                    "last active OWNER cannot leave"
+            );
+        }
+
+        return new WorkspaceMember(
+                id,
+                tenantId,
+                workspaceId,
+                userId,
+                role,
+                WorkspaceMemberStatus.LEFT,
+                joinedAt,
+                transitionAt,
+                createdAt,
+                transitionAt
+        );
     }
 }

@@ -1,74 +1,15 @@
----
-tags:
-  - pabal
-  - api
-  - http
----
+# HTTP API
 
-# Pabal HTTP API 예시와 오류 매핑
+## 공통 규칙
 
-> 상위 문서: [Pabal 상세 설계 허브](../design/design-hub.md)
-> 관련 문서: [Pabal Command-Query 유스케이스 카탈로그](command-query-catalog.md), [Pabal 에러 코드와 예외 매핑표](error-code-exception-mapping.md), [Pabal 보안과 JWT Claim 설계](../security/jwt-claim-design.md), [Pabal 인가 경계와 멀티테넌시 체크포인트](../security/authorization-and-multitenancy.md)
+- 기본 경로는 `/api/v1`이다.
+- `Authorization: Bearer {accessToken}` header로 인증한다. 예외는 [인증 없이 접근할 수 있는 경로](../security/jwt-claim-design.md#인증-없이-접근할-수-있는-경로)에 있다.
+- tenant와 사용자는 access token에서 얻는다. request에 넣지 않는다.
+- 시각은 UTC 기준 ISO 8601 형식이고 ID는 UUID다.
+- 성공 응답은 따로 적지 않으면 `200`이다.
+- 아래 표의 필드는 별도 표시가 없으면 필수다.
 
-## 공통 사항
-
-Layer: API
-
-- Base path: `/api/v1`
-- 인증: Bearer JWT
-- 예외: `/api/v1/tenant-registrations/**`는 tenant가 아직 없을 수 있는 onboarding 경로이므로 public이다. `/api/v1/auth/tokens/refresh`, `/api/v1/auth/tokens/revoke`는 refresh token 자체가 credential이므로 public이다.
-- principal source: `PabalPrincipal(userId, tenantId, subject)`
-- HTTP request body의 tenant/user 값은 신뢰하지 않는다. API mapper가 authentication에서 tenant/user를 추출해 command/query에 넣는다.
-- 외부 HTTP 경로에는 내부 CQRS 구조인 `command`, `query`를 노출하지 않는다.
-
-## Auth token endpoints
-
-### RefreshToken
-
-`POST /api/v1/auth/tokens/refresh`
-
-Request:
-
-```json
-{
-  "refreshToken": "opaque-refresh-token"
-}
-```
-
-Response:
-
-```json
-{
-  "tokenType": "Bearer",
-  "accessToken": "jwt-access-token",
-  "accessTokenExpiresAt": "2026-04-29T00:15:00Z",
-  "refreshToken": "new-opaque-refresh-token",
-  "refreshTokenExpiresAt": "2026-05-06T00:00:00Z"
-}
-```
-
-정책:
-
-- refresh token 원문은 DB에 저장하지 않고 `security_refresh_token.token_hash`로만 저장한다.
-- refresh 성공 시 기존 refresh token은 revoke되고 새 refresh token으로 rotate된다.
-- revoke되었거나 만료된 refresh token은 `401 Unauthorized`로 응답한다.
-- access token TTL은 발급 시 60~90분 사이에서 무작위로 할당하고, refresh token 기본 TTL은 7일이다.
-
-### RevokeRefreshToken
-
-`POST /api/v1/auth/tokens/revoke`
-
-Request:
-
-```json
-{
-  "refreshToken": "opaque-refresh-token"
-}
-```
-
-Response: `204 No Content`
-
-## 공통 에러 포맷
+### 오류 응답
 
 ```json
 {
@@ -76,21 +17,64 @@ Response: `204 No Content`
   "status": 400,
   "code": "CMN002",
   "message": "잘못된 입력입니다",
-  "path": "/api/v1/chat-rooms/{chatRoomId}/messages",
-  "traceId": "...",
+  "path": "/api/v1/chat-rooms/018f0000-0000-7000-8000-000000000301/messages",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
   "details": [
     { "field": "content", "reason": "must not be blank" }
   ]
 }
 ```
 
-## Tenant endpoints
+`details`에는 입력 검증에 실패한 필드가 들어간다. 해당하는 필드가 없으면 `details`는 응답에서 빠진다. access token이 없거나 잘못된 요청은 이 형식이 아니라 body 없는 `401`을 받는다. 모든 endpoint는 입력이 잘못되면 `CMN002`를 반환한다. 아래에는 그 밖의 주요 오류만 적는다. 전체 목록은 [오류 코드](error-code-exception-mapping.md)에 있다.
 
-### RequestTenantRegistration
+## 인증 token
 
-`POST /api/v1/tenant-registrations`
+`local` profile이나 internal issuer를 켠 환경에서만 제공한다. 두 endpoint 모두 access token이 필요 없다.
 
-Request:
+### Token 갱신
+
+`POST /api/v1/auth/tokens/refresh`
+
+재시도를 구분하려면 `X-Request-ID` header를 보낸다(선택).
+
+```json
+{ "refreshToken": "opaque-refresh-token" }
+```
+
+```json
+{
+  "tokenType": "Bearer",
+  "accessToken": "jwt-access-token",
+  "accessTokenExpiresAt": "2026-04-29T01:15:00Z",
+  "refreshToken": "new-opaque-refresh-token",
+  "refreshTokenExpiresAt": "2026-05-06T00:00:00Z"
+}
+```
+
+기존 refresh token은 폐기된다. 만료됐거나 폐기됐거나 형식이 잘못된 token을 보내면 `401 CMN003`을 반환한다. 재시도와 재사용을 처리하는 규칙은 [인증과 JWT](../security/jwt-claim-design.md#access-token과-refresh-token)에 있다.
+
+### Token 폐기
+
+`POST /api/v1/auth/tokens/revoke`는 같은 request를 받고 `204`를 반환한다.
+
+## Tenant 등록
+
+JWT 없이 호출한다. 진행 순서는 다음과 같다.
+
+1. 등록을 요청하고 응답의 `managementToken`을 저장한다.
+2. 응답의 `verificationDnsName`에 `verificationTxtValue`를 TXT record로 등록한다.
+3. 서버가 10분마다 DNS를 확인한다. 등록을 조회해 상태가 `DOMAIN_VERIFIED`로 바뀌기를 기다린다.
+4. 7일 안에 활성화를 요청한다.
+
+상태와 기한은 [TenantRegistration](../domain/messenger-domain-model.md#tenantregistration)에 있다.
+
+### 등록 관리 토큰
+
+`managementToken`은 등록 응답에서 한 번만 준다. 서버는 hash만 저장하므로 다시 조회할 수 없다. 등록 이후의 모든 요청은 `X-Registration-Token: {managementToken}` header가 필요하다. header가 없거나 값이 다르거나 등록이 없으면 모두 `403 TNT403001`을 반환한다.
+
+### 등록 요청
+
+`POST /api/v1/tenant-registrations`는 `201`을 반환한다.
 
 ```json
 {
@@ -99,7 +83,7 @@ Request:
 }
 ```
 
-Response:
+`tenantName`은 최대 100자, `domainName`은 최대 253자다.
 
 ```json
 {
@@ -109,159 +93,55 @@ Response:
   "status": "PENDING_VERIFICATION",
   "verificationDnsName": "_pabal-verification.example.com",
   "verificationTxtValue": "pabal-verification=...",
-  "expiresAt": "2026-05-06T00:00:00Z",
-  "createdAt": "2026-04-29T00:00:00Z"
+  "verificationExpiresAt": "2026-05-06T00:00:00Z",
+  "activationExpiresAt": null,
+  "createdAt": "2026-04-29T00:00:00Z",
+  "managementToken": "..."
 }
 ```
 
-정책:
+`EXPIRED`가 아닌 등록이 같은 domain에 있으면 `TNT409001`을 반환한다.
 
-- domain은 canonical lower-case form으로 정규화한다.
-- 같은 domain에 대해 `PENDING_VERIFICATION`, `VERIFIED`, `ACTIVATED` registration이 있으면 새 요청을 거부한다.
-- client는 `verificationDnsName`에 `verificationTxtValue`를 TXT record로 등록해야 한다.
-- verification token은 registration마다 발급되며 현재 TTL은 7일이다.
-- 만료된 pending registration은 scheduled expiration sweep과 새 요청 진입 시점의 expiration sweep에서 `EXPIRED`로 닫힌다.
-- DNS TXT 검증은 pending registration을 queue item처럼 사용해 기본 600초 간격으로 자동 polling한다.
-- 즉시 recheck endpoint는 운영 public API로 공개하지 않고 local/test dev endpoint로만 유지한다.
-- token 소실/회전이 필요하면 `RenewTenantRegistrationToken` endpoint로 token과 만료 시각을 갱신한다.
+### 등록 이후 요청
 
-주요 오류:
+| 요청 | 가능한 상태 | 결과 |
+| --- | --- | --- |
+| `GET /api/v1/tenant-registrations/{registrationId}` | 모두 | 등록 응답의 필드(`managementToken` 제외)와 `tenantId`, `verifiedAt`, `activatedAt`, `updatedAt` |
+| `POST .../{registrationId}/verification-token` | `PENDING_VERIFICATION` | 새 TXT 값과 검증 기한. 응답은 등록 응답에서 `managementToken`을 뺀 것과 같다 |
+| `POST .../{registrationId}/activation` | `DOMAIN_VERIFIED` | tenant를 만들고 `ACTIVATED`로 바꾼다 |
+| `POST .../{registrationId}/reverification` | `REVERIFICATION_REQUIRED` | DNS를 바로 확인하고 `DOMAIN_VERIFIED`로 되돌린다 |
 
-- `TNT409001 TENANT_DOMAIN_ALREADY_REGISTERED`
-- `CMN002 INVALID_INPUT`
-
-### RenewTenantRegistrationToken
-
-`POST /api/v1/tenant-registrations/{registrationId}/verification-token`
-
-정책:
-
-- `PENDING_VERIFICATION` 상태에서만 허용한다.
-- 새 verification token을 발급하고 `expiresAt`을 현재 시각 기준 7일 뒤로 연장한다.
-- 기존 DNS TXT 값을 새 값으로 교체해야 한다.
-
-주요 오류:
-
-- `TNT404002 TENANT_REGISTRATION_NOT_FOUND`
-- `TNT409003 TENANT_REGISTRATION_NOT_PENDING`
-
-### GetTenantRegistration
-
-`GET /api/v1/tenant-registrations/{registrationId}` → `TenantRegistrationDetailResponse`
-
-주요 오류:
-
-- `TNT404002 TENANT_REGISTRATION_NOT_FOUND`
-
-### DevVerifyTenantDomain
-
-`POST /dev/tenant-registrations/{registrationId}/domain-verification`
-
-정책:
-
-- 운영 public API로는 직접 verification 요청을 노출하지 않는다. 운영 기본 흐름은 registration 생성 후 scheduler polling이다.
-- 이 endpoint는 local/test profile에서 즉시 검증 테스트와 seed/debug 목적으로만 사용한다.
-- 서버가 `_pabal-verification.{domain}` TXT record를 조회한다.
-- expected TXT value와 일치하면 tenant를 `ACTIVE`로 생성하고 registration을 `ACTIVATED`로 전환한다.
-- verification은 registration 만료 전에만 가능하다.
-- 자동 polling도 같은 handler를 사용하며, 불일치는 정상적인 pending 상태로 보고 다음 600초 polling까지 대기한다.
-- DNS TXT lookup timeout/retry는 현재 JNDI DNS provider 기본 동작을 따른다. 운영 DNS resolver timeout 정책은 별도 adapter 설정으로 분리할 수 있다.
-
-주요 오류:
-
-- `TNT404002 TENANT_REGISTRATION_NOT_FOUND`
-- `TNT409002 TENANT_DOMAIN_VERIFICATION_FAILED`
-- `TNT409003 TENANT_REGISTRATION_NOT_PENDING`
-- `TNT410001 TENANT_REGISTRATION_EXPIRED`
-
-## Tenant dev endpoints
-
-이 endpoint들은 local/test profile의 개발 지원용이다. 운영 onboarding은 `tenant-registrations`를 사용한다.
-
-### DevCreateTenant
-
-`POST /dev/tenants`
-
-Request:
+request body는 없다. 활성화 응답은 다음과 같다.
 
 ```json
 {
-  "name": "Acme"
-}
-```
-
-Response:
-
-```json
-{
+  "registrationId": "018f0000-0000-7000-8000-000000000201",
   "tenantId": "018f0000-0000-7000-8000-000000000101",
-  "name": "Acme",
-  "status": "ACTIVE",
-  "createdAt": "2026-04-29T00:00:00Z"
+  "tenantName": "Acme",
+  "domainName": "example.com",
+  "status": "ACTIVATED",
+  "verifiedAt": "2026-04-30T00:00:00Z",
+  "activatedAt": "2026-05-01T00:00:00Z"
 }
 ```
 
-정책:
+재검증 응답은 `registrationId`, `tenantName`, `domainName`, `status`, `verifiedAt`, `activationExpiresAt`이다.
 
-- 생성된 tenant는 `ACTIVE` 상태로 시작한다.
-- tenant id는 infrastructure JPA UUID v7 generator가 생성한다.
+| 오류 | 발생하는 경우 |
+| --- | --- |
+| `TNT409003` | 위 표에 없는 상태에서 요청했다 |
+| `TNT410001` | 검증 기한이 지난 뒤 token을 재발급하거나, 활성화 기한이 지난 뒤 활성화했다 |
+| `TNT409002` | 재검증할 때 TXT 값이 없거나 다르다. 상태는 바뀌지 않는다 |
 
-주요 오류:
+## User
 
-- `CMN002 INVALID_INPUT`
+| 요청 | 결과 |
+| --- | --- |
+| `POST /api/v1/users/me` | access token의 사용자로 user를 만든다 |
+| `GET /api/v1/users/me` | 자신의 user |
+| `GET /api/v1/users/{userId}` | 같은 tenant의 user |
 
-### DevGetTenant
-
-`GET /dev/tenants/{tenantId}` → `TenantDevResponse`
-
-주요 오류:
-
-- `TNT404001 TENANT_NOT_FOUND`
-
-## User endpoints
-
-### CreateMe
-
-`POST /api/v1/users/me`
-
-Request:
-
-```json
-{
-  "name": "Alice"
-}
-```
-
-Response:
-
-```json
-{
-  "userId": "018f0000-0000-7000-8000-000000000001",
-  "tenantId": "018f0000-0000-7000-8000-000000000101",
-  "name": "Alice",
-  "status": "ACTIVE",
-  "createdAt": "2026-04-29T00:00:00Z"
-}
-```
-
-정책:
-
-- userId와 tenantId는 `PabalPrincipal`에서 가져온다.
-- request body에는 name만 받는다.
-- `CreateUserCommandHandler`는 `TenantContract.existsActiveTenant`로 active tenant를 확인한다.
-- 이미 같은 tenant/user가 존재하면 중복 user로 거부한다.
-
-주요 오류:
-
-- `USR409001 DUPLICATE_USER`
-- `CMN002 INVALID_INPUT`
-
-### GetMe / GetUser
-
-- `GET /api/v1/users/me` → `UserResponse`
-- `GET /api/v1/users/{userId}` → `UserResponse`
-
-Response:
+생성 request는 `name`(최대 100자)만 받는다.
 
 ```json
 {
@@ -274,30 +154,18 @@ Response:
 }
 ```
 
-정책:
+생성 응답에는 `updatedAt`이 없다.
 
-- `/users/me`는 principal의 userId를 조회한다.
-- `/users/{userId}`는 principal tenant 범위에서 path userId를 조회한다.
+주요 오류는 `USR409001`(이미 있는 user), `USR404001`(없는 user), `CMN002`(활성 tenant가 아님)다.
 
-주요 오류:
+## Workspace
 
-- `USR404001 USER_NOT_FOUND`
+| 요청 | 결과 |
+| --- | --- |
+| `POST /api/v1/workspaces` | workspace를 만들고 요청자를 `OWNER`로 추가한다 |
+| `GET /api/v1/workspaces/{workspaceId}` | 같은 tenant의 workspace |
 
-## Workspace endpoints
-
-### CreateWorkspace
-
-`POST /api/v1/workspaces`
-
-Request:
-
-```json
-{
-  "name": "Engineering"
-}
-```
-
-Response:
+생성 request는 `name`(최대 100자)만 받는다.
 
 ```json
 {
@@ -310,202 +178,34 @@ Response:
 }
 ```
 
-정책:
+조회 응답은 `ownerId` 대신 `createdBy`를 쓰고 `updatedAt`을 추가로 준다.
 
-- tenantId와 ownerId는 `PabalPrincipal`에서 가져온다.
-- request body에는 name만 받는다.
-- active tenant가 아니면 생성하지 않는다.
-- owner는 같은 tenant의 active user여야 한다.
-- 생성 직후 owner는 `workspace_member`에 `OWNER`, `ACTIVE`로 저장된다.
+주요 오류는 `WSP404001`(없는 workspace), `CMN002`(활성 tenant나 활성 user가 아님)다.
 
-주요 오류:
+## 대화방 생성
 
-- `CMN002 INVALID_INPUT`
+### 1:1 대화방
 
-### GetWorkspace
-
-`GET /api/v1/workspaces/{workspaceId}` → `WorkspaceResponse`
-
-정책:
-
-- principal tenant 범위에서 workspace를 조회한다.
-
-주요 오류:
-
-- `WSP404001 WORKSPACE_NOT_FOUND`
-
-## Message endpoints
-
-### SendMessage
-
-`POST /api/v1/chat-rooms/{chatRoomId}/messages`
-
-Request:
+`POST /api/v1/chat-rooms/direct`는 기존 대화방이 있으면 그 ID를 반환하고 없으면 만든다.
 
 ```json
-{
-  "clientMessageId": "018f0000-0000-7000-8000-000000000001",
-  "content": "hello"
-}
+{ "participantId": "018f0000-0000-7000-8000-000000000201" }
 ```
-
-Response:
 
 ```json
-{
-  "messageId": "018f0000-0000-7000-8000-000000000101",
-  "sequence": 42,
-  "clientMessageId": "018f0000-0000-7000-8000-000000000001",
-  "createdAt": "2026-04-29T00:00:00Z",
-  "duplicated": false
-}
+{ "chatRoomId": "018f0000-0000-7000-8000-000000000501" }
 ```
 
-주요 오류:
+1:1 대화방에는 이름이 없다.
 
-- `MSG404001 CHAT_ROOM_NOT_FOUND`
-- `MSG403001 MEMBER_NOT_IN_ROOM`
-- `MSG403002 MEMBER_NOT_ACTIVE`
-- `MSG403006 ROOM_OPERATION_NOT_ALLOWED`
-- `CMN002 INVALID_INPUT`
-
-### SendReply
-
-`POST /api/v1/chat-rooms/{chatRoomId}/messages/{replyToMessageId}/replies`
-
-Request:
-
-```json
-{
-  "clientMessageId": "018f0000-0000-7000-8000-000000000002",
-  "content": "reply"
-}
-```
-
-Response shape는 `SendMessageResponse`와 동일하며 `sequence`를 포함한다.
-
-추가 오류:
-
-- `MSG404002 MESSAGE_NOT_FOUND`
-- `MSG400001 INVALID_REPLY_TARGET`
-
-### EditMessage
-
-`PATCH /api/v1/chat-rooms/{chatRoomId}/messages/{messageId}`
-
-Request:
-
-```json
-{
-  "newContent": "edited"
-}
-```
-
-Response:
-
-```json
-{
-  "messageId": "018f0000-0000-7000-8000-000000000101",
-  "sequence": 42,
-  "content": "edited",
-  "updatedAt": "2026-04-29T00:01:00Z"
-}
-```
-
-정책:
-
-- path의 `chatRoomId`와 `messageId`를 함께 사용해 메시지를 조회한다.
-- requester는 message sender여야 한다.
-- requester는 현재 해당 room의 active member여야 한다.
-- room은 send 가능한 상태여야 한다.
-
-주요 오류:
-
-- `MSG404002 MESSAGE_NOT_FOUND`
-- `MSG403001 MEMBER_NOT_IN_ROOM`
-- `MSG403002 MEMBER_NOT_ACTIVE`
-- `MSG403003 MESSAGE_EDIT_FORBIDDEN`
-- `MSG403006 ROOM_OPERATION_NOT_ALLOWED`
-- `MSG400005 MESSAGE_ALREADY_DELETED`
-
-### DeleteMessage
-
-`DELETE /api/v1/chat-rooms/{chatRoomId}/messages/{messageId}`
-
-Response:
-
-```json
-{
-  "messageId": "018f0000-0000-7000-8000-000000000101",
-  "sequence": 42,
-  "deletedAt": "2026-04-29T00:02:00Z"
-}
-```
-
-정책:
-
-- `EditMessage`와 동일하게 sender, active membership, room status를 재검증한다.
-- 삭제 시 원문 `content`는 tombstone 값 `[deleted]`로 대체한다.
-- 조회 응답도 `DELETED` 메시지의 content를 `[deleted]`로 마스킹한다.
-
-주요 오류:
-
-- `MSG404002 MESSAGE_NOT_FOUND`
-- `MSG403001 MEMBER_NOT_IN_ROOM`
-- `MSG403002 MEMBER_NOT_ACTIVE`
-- `MSG403005 MESSAGE_DELETE_FORBIDDEN`
-- `MSG403006 ROOM_OPERATION_NOT_ALLOWED`
-- `MSG400005 MESSAGE_ALREADY_DELETED`
-
-## Room state and membership endpoints
-
-### MarkRead
-
-`PUT /api/v1/chat-rooms/{chatRoomId}/read-state`
-
-Request:
-
-```json
-{
-  "lastReadMessageId": "018f0000-0000-7000-8000-000000000101"
-}
-```
-
-Success: `204 No Content`
-
-### Room membership
-
-- `PUT /api/v1/chat-rooms/{chatRoomId}/members/me` → `204 No Content`
-- `DELETE /api/v1/chat-rooms/{chatRoomId}/members/me` → `204 No Content`
-
-Join 정책:
-
-- self-join은 `ACTIVE` public channel만 허용한다.
-- private channel, direct room, group room은 roomId를 알아도 직접 join할 수 없다.
-
-주요 오류:
-
-- `MSG409004 MEMBER_ALREADY_ACTIVE`
-- `MSG403002 MEMBER_NOT_ACTIVE`
-- `MSG403006 ROOM_OPERATION_NOT_ALLOWED`
-- `MSG403007 ROOM_JOIN_FORBIDDEN`
-
-## Room creation endpoints
-
-### CreateGroupRoom
+### 그룹
 
 `POST /api/v1/chat-rooms/groups`
 
-Request:
-
-```json
-{
-  "participantIds": ["018f0000-0000-7000-8000-000000000201"],
-  "roomName": "team"
-}
-```
-
-Response:
+| 필드 | 규칙 |
+| --- | --- |
+| `participantIds` | 한 명 이상. 요청자는 자동으로 포함된다 |
+| `roomName` | 선택, 최대 50자. 없으면 서버가 만든다 |
 
 ```json
 {
@@ -514,132 +214,106 @@ Response:
 }
 ```
 
-정책:
+다른 참여자가 있으면 `messenger:room:invite` permission이 필요하다.
 
-- `participantIds`는 requester와 함께 tenant membership을 batch 검증한다.
-- 초대 대상이 있으면 `messenger:room:invite` fine-grained permission이 필요하다.
+### 채널
 
-주요 오류:
+`POST /api/v1/chat-rooms/channels`의 응답은 그룹과 같다.
 
-- `MSG403009 ROOM_INVITE_PERMISSION_DENIED`
-- `MSG403010 ROOM_PARTICIPANT_NOT_INVITABLE`
-- `CMN002 INVALID_INPUT`
+| 필드 | 규칙 |
+| --- | --- |
+| `workspaceId` | |
+| `channelName` | 1~50자. 한글, 영문, 숫자, `_`, `-`만 허용하고 소문자로 저장한다 |
+| `isPrivate` | 비공개 채널이면 `true`. 생략하면 `400`을 반환한다 |
+| `description` | 선택, 최대 255자 |
+| `participantIds` | 선택 |
 
-### CreateChannelRoom
+`messenger:channel:create` permission이 필요하다. 다른 참여자가 있으면 `messenger:channel:invite`도 필요하다. 누가 이 permission을 갖는지는 [권한 모델](../security/authorization-governance.md#messenger-permission)에 있다.
 
-`POST /api/v1/chat-rooms/channels`
+### 생성 오류
 
-Request:
+| 오류 | 발생하는 경우 |
+| --- | --- |
+| `MSG400006` | 자기 자신과 1:1 대화방을 만들려고 했다 |
+| `MSG403008` | 채널 생성이나 초대 permission이 없다 |
+| `MSG403009` | 그룹 초대 permission이 없다 |
+| `MSG403010` | 참여자가 활성 사용자가 아니거나 workspace 멤버가 아니다 |
+| `MSG409003` | 같은 이름의 채널이 있다 |
+
+## 참여, 읽음, 삭제
+
+모두 `204`를 반환한다.
+
+| 요청 | 동작 |
+| --- | --- |
+| `PUT /api/v1/chat-rooms/{chatRoomId}/members/me` | 공개 채널에 참여한다 |
+| `DELETE /api/v1/chat-rooms/{chatRoomId}/members/me` | 대화방에서 나간다 |
+| `PUT /api/v1/chat-rooms/{chatRoomId}/read-state` | `lastReadMessageId`까지 읽음으로 처리한다. 이전 위치로는 돌아가지 않는다 |
+| `PUT /api/v1/chat-rooms/{chatRoomId}/deletion-schedule` | 채널 삭제를 예약한다. 기본 30일 뒤에 삭제된다 |
+| `DELETE /api/v1/chat-rooms/{chatRoomId}` | 삭제를 예약한 채널을 바로 삭제한다 |
+
+| 오류 | 발생하는 경우 |
+| --- | --- |
+| `MSG403007` | 공개 채널이 아니거나 workspace 멤버가 아니라서 참여할 수 없다 |
+| `MSG409004` | 이미 참여 중이다 |
+| `MSG403006` | 활성 상태가 아닌 대화방에 참여하거나 읽음 처리를 요청했다 |
+| `MSG400002` | 채널이 아닌 대화방을 삭제하려고 했다 |
+| `MSG400004` | 활성 상태가 아닌 채널의 삭제를 예약했다 |
+| `MSG400003` | 삭제를 예약하지 않은 채널을 바로 삭제하려고 했다 |
+| `MSG403004` | 삭제 permission이 없다 |
+
+대화방, 메시지, 멤버를 찾지 못한 경우의 오류는 [메시지 오류](#메시지-오류)와 같다.
+
+## 메시지
+
+### 전송과 답장
+
+- `POST /api/v1/chat-rooms/{chatRoomId}/messages`
+- `POST /api/v1/chat-rooms/{chatRoomId}/messages/{replyToMessageId}/replies`
 
 ```json
 {
-  "workspaceId": "018f0000-0000-7000-8000-000000000401",
-  "channelName": "backend",
-  "isPrivate": false,
-  "description": "backend channel",
-  "participantIds": ["018f0000-0000-7000-8000-000000000201"]
+  "clientMessageId": "018f0000-0000-7000-8000-000000000001",
+  "content": "hello"
 }
 ```
 
-정책:
-
-- `messenger:channel:create` fine-grained permission이 필요하다.
-- `participantIds`는 requester와 함께 workspace membership을 batch 검증한다.
-- 초대 대상이 있으면 `messenger:channel:invite` fine-grained permission도 필요하다.
-- `ROLE_TENANT_OWNER`, `ROLE_TENANT_ADMIN`, `ROLE_PABAL_ADMIN`, `ROLE_WORKSPACE_OWNER`, `ROLE_WORKSPACE_ADMIN`과 active `workspace_member.role` `OWNER`/`ADMIN`은 RBAC adapter에서 channel create/invite permission으로 매핑된다.
-
-주요 오류:
-
-- `MSG403008 CHANNEL_PERMISSION_DENIED`
-- `MSG403010 ROOM_PARTICIPANT_NOT_INVITABLE`
-- `MSG409003 DUPLICATE_CHANNEL_NAME`
-- `CMN002 INVALID_INPUT`
-
-### GetOrCreateDirectRoom
-
-`POST /api/v1/chat-rooms/direct`
-
-Request:
+`content`는 최대 5000자다.
 
 ```json
 {
-  "participantId": "018f0000-0000-7000-8000-000000000201",
-  "roomName": null
+  "messageId": "018f0000-0000-7000-8000-000000000102",
+  "sequence": 42,
+  "clientMessageId": "018f0000-0000-7000-8000-000000000001",
+  "createdAt": "2026-04-29T00:00:00Z",
+  "duplicated": false
 }
 ```
 
-Response:
+`clientMessageId`는 client가 만든다. 응답을 받지 못해 다시 보낼 때는 같은 값을 쓴다. 이미 저장된 메시지라면 그 메시지를 `duplicated: true`로 반환한다.
 
-```json
-{
-  "chatRoomId": "018f0000-0000-7000-8000-000000000501"
-}
-```
+### 수정과 삭제
 
-정책:
+| 요청 | Request | Response |
+| --- | --- | --- |
+| `PATCH /api/v1/chat-rooms/{chatRoomId}/messages/{messageId}` | `newContent`(최대 5000자) | `messageId`, `sequence`, `content`, `updatedAt` |
+| `DELETE /api/v1/chat-rooms/{chatRoomId}/messages/{messageId}` | 없음 | `messageId`, `sequence`, `deletedAt` |
 
-- requester와 participant가 서로 다른 사용자여야 한다.
-- requester와 participant가 같은 tenant membership에 있는지 batch 검증한다.
+전송자만 수정하고 삭제할 수 있다.
 
-주요 오류:
+### 조회
 
-- `MSG400006 INVALID_DIRECT_CHAT_PARTICIPANTS`
-- `MSG403010 ROOM_PARTICIPANT_NOT_INVITABLE`
-
-## Channel deletion endpoints
-
-- `PUT /api/v1/chat-rooms/{chatRoomId}/deletion-schedule` → `204 No Content`
-- `DELETE /api/v1/chat-rooms/{chatRoomId}` → `204 No Content`
-
-권한:
-
-- 삭제 예약 owner scope: `messenger:channel:delete:schedule:own`
-- 삭제 예약 any scope: `messenger:channel:delete:schedule:any`
-- 즉시 삭제 owner scope: `messenger:channel:delete:execute:own`
-- 즉시 삭제 any scope: `messenger:channel:delete:execute:any`
-- persisted RBAC permission 또는 tenant owner/admin/pabal admin은 모든 channel 삭제 permission을 가진다. workspace owner/admin은 해당 workspace channel의 any 삭제 permission을 가진다.
-
-주요 오류:
-
-- `MSG400002 ROOM_CANNOT_BE_DELETED`
-- `MSG400003 INVALID_ROOM_STATUS`
-- `MSG400004 INVALID_ROOM_STATUS_TRANSITION`
-- `MSG403004 ROOM_DELETE_FORBIDDEN`
-
-## Query endpoints
-
-### ListRooms
-
-`GET /api/v1/chat-rooms`
-
-Response:
-
-```json
-[
-  {
-    "roomId": "018f0000-0000-7000-8000-000000000301",
-    "name": "team",
-    "type": "GROUP",
-    "status": "ACTIVE",
-    "lastMessageId": "018f0000-0000-7000-8000-000000000101",
-    "lastMessageAt": "2026-04-29T00:00:00Z",
-    "unreadCount": 3,
-    "joinedAt": "2026-04-29T00:00:00Z"
-  }
-]
-```
-
-### ListMessages
-
-`GET /api/v1/chat-rooms/{chatRoomId}/messages?cursor={sequence}&size=50`
-
-Response:
+| 요청 | Response |
+| --- | --- |
+| `GET /api/v1/chat-rooms/{chatRoomId}/messages?cursor={sequence}&size=50` | 메시지 목록 |
+| `GET /api/v1/chat-rooms/{chatRoomId}/messages/{messageId}` | 메시지 하나 |
+| `GET /api/v1/chat-rooms/{chatRoomId}/unread-count` | `unreadCount` |
 
 ```json
 {
   "messages": [
     {
-      "messageId": "018f0000-0000-7000-8000-000000000101",
+      "messageId": "018f0000-0000-7000-8000-000000000102",
       "chatRoomId": "018f0000-0000-7000-8000-000000000301",
       "senderId": "018f0000-0000-7000-8000-000000000001",
       "clientMessageId": "018f0000-0000-7000-8000-000000000001",
@@ -657,18 +331,53 @@ Response:
 }
 ```
 
-정책:
+- `size`는 1~100이고 기본값은 50이다.
+- `cursor`가 없으면 최신 메시지부터 조회한다. 더 오래된 메시지는 `nextCursor`를 `cursor`로 보내 조회한다.
+- 한 page 안에서는 오래된 메시지가 먼저 온다.
+- 삭제된 메시지도 목록에 포함되고 본문은 `[deleted]`다.
+- 읽지 않은 메시지 수에는 자신이 보낸 메시지와 삭제된 메시지를 넣지 않는다.
 
-- 삭제된 메시지도 pagination sequence 보존을 위해 목록에 포함될 수 있다.
-- `status = DELETED`인 메시지의 content는 항상 `[deleted]`로 반환한다.
+### 메시지 오류
 
-### ReadMessage / GetUnreadCount
+| 오류 | 발생하는 경우 |
+| --- | --- |
+| `MSG404001` | 대화방이 없다 |
+| `MSG404002` | 메시지가 없다 |
+| `MSG403001` | 대화방 멤버가 아니다 |
+| `MSG403002` | 대화방에서 나갔거나 참여 자격을 잃었다 |
+| `MSG403006` | 대화방이 활성 상태가 아니다 |
+| `MSG400001` | 다른 대화방의 메시지에 답장했다 |
+| `MSG403003`, `MSG403005` | 다른 사람의 메시지를 수정하거나 삭제하려고 했다 |
+| `MSG400005` | 이미 삭제된 메시지다 |
 
-- `GET /api/v1/chat-rooms/{chatRoomId}/messages/{messageId}` → `MessageResponse`
-- `GET /api/v1/chat-rooms/{chatRoomId}/unread-count` → `{ "unreadCount": 3 }`
+## 대화방 목록
 
-## 구현상 주의
+`GET /api/v1/chat-rooms`는 참여 중인 대화방을 배열로 반환한다.
 
-- `ListMessages`의 `size`는 1~100 범위다.
-- `SendMessageResponse`, `EditMessageResponse`, `DeleteMessageResponse`, `MessageResponse`는 room-local `sequence`를 외부 계약에 포함한다.
-- `SendMessageRequest.content`와 `MessageContent`는 5000자를 허용하고 DB는 `TEXT`와 check constraint로 같은 정책을 유지한다.
+```json
+[
+  {
+    "roomId": "018f0000-0000-7000-8000-000000000301",
+    "name": "team",
+    "type": "GROUP",
+    "status": "ACTIVE",
+    "lastMessageId": "018f0000-0000-7000-8000-000000000102",
+    "lastMessageAt": "2026-04-29T00:00:00Z",
+    "unreadCount": 3,
+    "joinedAt": "2026-04-29T00:00:00Z"
+  }
+]
+```
+
+마지막 메시지가 최신인 방부터 정렬한다. 메시지가 없는 방은 그 뒤에 참여 시각이 최신인 순서로 둔다. workspace에서 나간 사용자에게는 그 workspace의 채널을 보여 주지 않는다. 삭제를 예약했거나 삭제한 채널은 나가기 전까지 목록에 남으므로 `status`로 구분한다.
+
+## 개발용 API
+
+`local`과 `test` profile에만 있다. `test`에서 internal issuer를 끄면 `/dev/token`은 없고 나머지는 access token이 필요하다.
+
+| 요청 | 동작 |
+| --- | --- |
+| `POST /dev/tenants` | DNS 검증 없이 활성 tenant를 만든다. request는 `name` |
+| `GET /dev/tenants/{tenantId}` | tenant를 조회한다 |
+| `POST /dev/tenant-registrations/{registrationId}/domain-verification` | 다음 주기를 기다리지 않고 DNS를 확인한다 |
+| `GET /dev/token` | access token을 발급한다. 사용법은 [로컬 개발](../architecture/local-runtime.md#개발용-token)에 있다 |

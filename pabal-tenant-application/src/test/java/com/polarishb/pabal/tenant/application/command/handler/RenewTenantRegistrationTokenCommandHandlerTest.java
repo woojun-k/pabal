@@ -9,9 +9,12 @@ import com.polarishb.pabal.tenant.contract.persistence.PersistedTenantRegistrati
 import com.polarishb.pabal.tenant.contract.persistence.TenantRegistrationPersistenceMapper;
 import com.polarishb.pabal.tenant.contract.persistence.TenantRegistrationState;
 import com.polarishb.pabal.tenant.domain.exception.TenantRegistrationExpiredException;
+import com.polarishb.pabal.tenant.domain.exception.TenantRegistrationNotPendingException;
 import com.polarishb.pabal.tenant.domain.model.type.TenantRegistrationStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 
 import java.time.Duration;
@@ -29,6 +32,7 @@ class RenewTenantRegistrationTokenCommandHandlerTest {
     private static final Instant REQUESTED_AT = Instant.parse("2026-06-19T00:00:00Z");
     private static final Instant RENEWED_AT = Instant.parse("2026-06-19T00:05:00Z");
     private static final Duration VERIFICATION_TTL = Duration.ofDays(7);
+    private static final long DEFAULT_VERIFICATION_WINDOW_MS = 604_800_000L;
     private static final String TOKEN_ONE = "abcdefghijklmnopqrstuvwxyzABCDEF";
     private static final String TOKEN_TWO = "ABCDEFabcdefghijklmnopqrstuvwxyz";
 
@@ -43,7 +47,8 @@ class RenewTenantRegistrationTokenCommandHandlerTest {
         handler = new RenewTenantRegistrationTokenCommandHandler(
                 tenantRegistrationRepository,
                 tokenGeneratorPort,
-                clockPort
+                clockPort,
+                DEFAULT_VERIFICATION_WINDOW_MS
         );
     }
 
@@ -68,7 +73,8 @@ class RenewTenantRegistrationTokenCommandHandlerTest {
 
         assertThat(result.registrationId()).isEqualTo(registrationId);
         assertThat(result.verificationTxtValue()).isEqualTo("pabal-verification=" + TOKEN_TWO);
-        assertThat(result.expiresAt()).isEqualTo(RENEWED_AT.plus(VERIFICATION_TTL));
+        assertThat(result.verificationExpiresAt()).isEqualTo(RENEWED_AT.plus(VERIFICATION_TTL));
+        assertThat(result.activationExpiresAt()).isNull();
         assertThat(result.status()).isEqualTo("PENDING_VERIFICATION");
 
         ArgumentCaptor<PersistedTenantRegistration> registrationCaptor =
@@ -76,8 +82,37 @@ class RenewTenantRegistrationTokenCommandHandlerTest {
         verify(tenantRegistrationRepository).update(registrationCaptor.capture());
         assertThat(registrationCaptor.getValue().state().version()).isEqualTo(5L);
         assertThat(registrationCaptor.getValue().registration().getVerificationToken().value()).isEqualTo(TOKEN_TWO);
-        assertThat(registrationCaptor.getValue().registration().getExpiresAt())
+        assertThat(registrationCaptor.getValue().registration().getVerificationExpiresAt())
                 .isEqualTo(RENEWED_AT.plus(VERIFICATION_TTL));
+    }
+
+    @Test
+    void handle_uses_the_injected_verification_window_rather_than_a_hardcoded_default() {
+        long customWindowMs = Duration.ofDays(2).toMillis();
+        RenewTenantRegistrationTokenCommandHandler customHandler = new RenewTenantRegistrationTokenCommandHandler(
+                tenantRegistrationRepository,
+                tokenGeneratorPort,
+                clockPort,
+                customWindowMs
+        );
+        UUID registrationId = UUID.randomUUID();
+        when(clockPort.now()).thenReturn(RENEWED_AT);
+        when(tenantRegistrationRepository.findByIdForUpdate(registrationId))
+                .thenReturn(Optional.of(pendingRegistration(
+                        registrationId,
+                        TOKEN_ONE,
+                        REQUESTED_AT.plus(Duration.ofDays(1)),
+                        5L
+                )));
+        when(tokenGeneratorPort.generate()).thenReturn(TOKEN_TWO);
+        when(tenantRegistrationRepository.update(any(PersistedTenantRegistration.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        TenantRegistrationResult result = customHandler.handle(
+                new RenewTenantRegistrationTokenCommand(registrationId)
+        );
+
+        assertThat(result.verificationExpiresAt()).isEqualTo(RENEWED_AT.plus(Duration.ofDays(2)));
     }
 
     @Test
@@ -102,6 +137,37 @@ class RenewTenantRegistrationTokenCommandHandlerTest {
         assertThat(registrationCaptor.getValue().registration().getVerificationToken().value()).isEqualTo(TOKEN_ONE);
     }
 
+    @ParameterizedTest
+    @EnumSource(value = TenantRegistrationStatus.class, names = {"DOMAIN_VERIFIED", "REVERIFICATION_REQUIRED"})
+    void handle_rejects_verified_registration_without_expiring_it_after_verification_window(
+            TenantRegistrationStatus status
+    ) {
+        UUID registrationId = UUID.randomUUID();
+        when(clockPort.now()).thenReturn(RENEWED_AT);
+        when(tenantRegistrationRepository.findByIdForUpdate(registrationId))
+                .thenReturn(Optional.of(TenantRegistrationPersistenceMapper.toPersisted(new TenantRegistrationState(
+                        registrationId,
+                        "Acme",
+                        "example.com",
+                        TOKEN_ONE,
+                        status,
+                        RENEWED_AT.minusSeconds(1),
+                        RENEWED_AT.plus(Duration.ofDays(4)),
+                        REQUESTED_AT,
+                        null,
+                        null,
+                        REQUESTED_AT,
+                        REQUESTED_AT,
+                        3L
+                ))));
+        when(tokenGeneratorPort.generate()).thenReturn(TOKEN_TWO);
+
+        assertThatThrownBy(() -> handler.handle(new RenewTenantRegistrationTokenCommand(registrationId)))
+                .isInstanceOf(TenantRegistrationNotPendingException.class);
+
+        verify(tenantRegistrationRepository, never()).update(any(PersistedTenantRegistration.class));
+    }
+
     private PersistedTenantRegistration pendingRegistration(
             UUID registrationId,
             String token,
@@ -115,6 +181,7 @@ class RenewTenantRegistrationTokenCommandHandlerTest {
                 token,
                 TenantRegistrationStatus.PENDING_VERIFICATION,
                 expiresAt,
+                null,
                 null,
                 null,
                 null,

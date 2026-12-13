@@ -1,148 +1,103 @@
----
-tags:
-  - pabal
-  - architecture
-  - runtime
-  - local-dev
----
+# 로컬 개발과 런타임 구성
 
-# Pabal 로컬 개발과 런타임 구성
+## 빠른 시작
 
-> 상위 문서: [Pabal Wiki Home](../README.md)
-> 관련 문서: [Pabal Messenger 온보딩 가이드](../onboarding/messenger-onboarding.md), [Pabal 패키지 구조와 레이어](package-structure-and-layers.md), [Pabal 데이터베이스 스키마와 제약](database-schema-and-constraints.md), [Pabal Observability와 운영 설정](observability-and-operations.md), [Pabal 테스트 전략](../testing/testing-strategy.md), [Websocket 설정](../realtime/websocket-configuration.md)
+JDK 25와 실행 중인 Docker가 필요하다.
 
-## 개요
+1. `.env.example`을 복사해 `.env.local`을 만든다.
 
-Layer: App / Infrastructure / Security / Testing
-Status: Implemented
+   ```bash
+   cp .env.example .env.local
+   ```
 
-Pabal은 `pabal-app`을 실행 모듈로 사용하는 단일 배포 멀티모듈 모놀리스다. 로컬 개발은 `local` profile, 테스트는 `test` profile을 기준으로 분리한다.
+2. `local` profile로 실행한다. PostgreSQL, Redis, OpenTelemetry Collector 컨테이너는 애플리케이션과 함께 시작된다.
 
-현재 런타임 구성의 기준 파일은 다음과 같다.
+   ```bash
+   ./scripts/run-local.sh
+   ```
 
-- `pabal-app/src/main/resources/application.yaml`
-- `pabal-app/src/main/resources/application-local.yaml`
-- `pabal-app/src/test/resources/application-test.yaml`
-- `compose.local.yaml`
-- `scripts/run-local.sh`
-- `scripts/run-test.sh`
+   `ports are not available` 오류가 나면 `.env.local`의 `PABAL_POSTGRES_PORT`, `PABAL_REDIS_PORT`를 비어 있는 port로 바꾼다.
 
-## 실행 경로
+3. 개발용 tenant를 만들고 응답의 `tenantId`를 기록한다.
 
-### local profile
+   ```bash
+   curl -X POST -H "Content-Type: application/json" -d '{"name":"Acme"}' "http://localhost:8080/dev/tenants"
+   ```
 
-Layer: App / Infrastructure
+4. 그 tenant의 access token을 발급받는다. `userId`는 임의의 UUID를 쓴다.
 
-```text
-scripts/run-local.sh
-→ .env.local 로드
-→ ./gradlew bootRun --args='--spring.profiles.active=local'
-→ pabal-app 실행
-→ Spring Boot Docker Compose가 compose.local.yaml 시작/종료 관리
-```
+   ```bash
+   curl "http://localhost:8080/dev/token?userId=018f0000-0000-7000-8000-000000000001&tenantId=${TENANT_ID}"
+   ```
 
-`application-local.yaml`은 `spring.docker.compose.enabled: true`와 `lifecycle-management: start-and-stop`을 사용한다. 따라서 로컬 실행에서 PostgreSQL, Redis, OTel collector는 Spring Boot lifecycle에 묶인다.
+5. 응답의 `accessToken`으로 자신의 user를 만든다. `/dev/token`은 user를 만들지 않으므로, 이 단계를 건너뛰면 채팅 API가 `403`을 반환한다.
 
-### test profile
+   ```bash
+   curl -X POST -H "Authorization: Bearer ${ACCESS_TOKEN}" -H "Content-Type: application/json" -d '{"name":"Woo"}' "http://localhost:8080/api/v1/users/me"
+   ```
 
-Layer: Testing / App
+6. 채팅 API를 호출한다. STOMP `CONNECT`에도 같은 `Authorization` header를 넣는다.
 
-```text
-scripts/run-test.sh
-→ .env.test 로드
-→ ./gradlew test
-→ test profile resource 적용
-→ Testcontainers 기반 PostgreSQL/Redis 테스트 가능
-```
+   ```bash
+   curl -H "Authorization: Bearer ${ACCESS_TOKEN}" "http://localhost:8080/api/v1/chat-rooms"
+   ```
 
-`pabal-app/src/test/resources/application-test.yaml`은 WebSocket endpoint를 `/ws`로 둔다. local/default runtime은 `/websocket`을 사용하므로 STOMP 테스트와 문서 예시는 profile을 구분해야 한다.
+## 테스트 실행
 
-## Docker Compose 서비스
+1. `.env.example`을 복사해 `.env.test`를 만든다.
 
-Layer: Infrastructure / Observability
+   ```bash
+   cp .env.example .env.test
+   ```
 
-| Service | Image | 기본 포트 | 역할 |
+2. 전체 테스트를 실행한다. 통합 테스트는 Testcontainers로 PostgreSQL, Redis, OpenTelemetry Collector, RabbitMQ를 띄우므로 Docker가 필요하다.
+
+   ```bash
+   ./scripts/run-test.sh
+   ```
+
+## 환경 변수
+
+`local` profile은 `.env.local`에서 다음 값을 읽는다.
+
+| 변수 | 용도 |
+| --- | --- |
+| `PABAL_POSTGRES_DB`, `PABAL_POSTGRES_USER`, `PABAL_POSTGRES_PASSWORD`, `PABAL_POSTGRES_PORT` | PostgreSQL 접속과 컨테이너 설정 |
+| `PABAL_REDIS_PORT` | Redis 컨테이너 port |
+| `PABAL_JWT_LOCAL_SECRET` | local JWT 서명 key. 없으면 random key를 사용한다 |
+| `PABAL_OTEL_HTTP_PORT`, `PABAL_OTEL_GRPC_PORT` | OpenTelemetry Collector port |
+
+`test` profile은 `PABAL_TEST_OAUTH2_*`, `PABAL_TEST_JWT_*`, `PABAL_TEST_REFRESH_*`, `PABAL_TEST_REDIS_*`, `PABAL_TEST_STOMP_*`로 기본값을 바꿀 수 있다.
+
+운영 환경 변수는 [관측과 운영 설정](observability-and-operations.md#운영-환경-변수)에 있다.
+
+## Profile별 차이
+
+| 항목 | `local` | `test` | `prod` |
 | --- | --- | --- | --- |
-| `postgres` | `postgres:18.3` | `${PABAL_POSTGRES_PORT:-5432}` | Flyway/JPA runtime DB |
-| `redis` | `redis:8.6-alpine` | `${PABAL_REDIS_PORT:-6379}` | Redis dependency와 health 확인 |
-| `otel-collector` | `otel/opentelemetry-collector-contrib:0.151.0` | `${PABAL_OTEL_HTTP_PORT:-4318}`, `${PABAL_OTEL_GRPC_PORT:-4317}` | local trace/metric/log 수집 |
+| JWT claim과 audience | `uid`, `tenant_id`, `sub`, `pabal-api` | `sub`, `tenant_id`, `preferred_username`, `pabal-client` | `uid`, `tenant_id`, `sub`, `pabal-api` |
+| 설정 파일 | `application-local.yaml` | `application-test.yaml`(테스트 resource) | `application-prod.yaml` |
+| PostgreSQL, Redis | Docker Compose | Testcontainers | 외부 서버 |
+| JWT | process 내부 key로 발급 | internal issuer | external IdP(기본) 또는 internal issuer |
+| `/dev/**` endpoint | 인증 없이 사용 | internal issuer를 켜면 인증 없이 사용 | 없음 |
+| WebSocket endpoint | `/websocket` | `/ws` | `/websocket` |
+| STOMP broker | simple broker | simple broker | RabbitMQ relay |
 
-PostgreSQL과 Redis는 volume을 사용한다.
+`local` profile은 Spring Boot가 `compose.local.yaml`의 컨테이너를 함께 시작하고 종료한다. PostgreSQL과 Redis 데이터는 `pabal-postgres-data`, `pabal-redis-data` volume에 남는다.
 
-- `pabal-postgres-data`
-- `pabal-redis-data`
+## 개발용 token
 
-## Profile별 주요 차이
-
-| 항목 | default | local | test |
-| --- | --- | --- | --- |
-| datasource | 환경별 외부 설정 필요 | `jdbc:postgresql://localhost:${PABAL_POSTGRES_PORT:5432}/${PABAL_POSTGRES_DB:pabal}` | Testcontainers 또는 `PABAL_TEST_*` 기본값 |
-| Flyway | enabled, `classpath:db/migration` | enabled | enabled |
-| Hibernate DDL | `validate` | `validate` | `validate` |
-| Open Session in View | `false` | `false` | 설정 파일 기준 미지정, 기본값 확인 필요 |
-| JWT issuer | `${ISSUER_URI}` | `local-dev` | `PABAL_TEST_JWT_ISSUER_URI` 기본값 |
-| JWT local secret | 없음 | `${PABAL_JWT_LOCAL_SECRET}` | `${PABAL_TEST_JWT_LOCAL_SECRET:...}` |
-| WebSocket endpoint | `/websocket` | `/websocket` | `/ws` |
-| WebSocket origin | localhost 기반 | localhost 기반 | `*` |
-| STOMP broker | simple broker, relay disabled | simple broker, relay disabled | simple broker, relay disabled |
-
-## Local JWT
-
-Layer: Security
-
-`LocalDevTokenController`는 `local`, `test` profile에서만 활성화된다. 응답은 짧은 access token만 포함하며, refresh token row를 DB에 저장하지 않는다.
+`GET /dev/token`은 access token만 발급한다. 권한을 시험할 때는 `role`, `scope`, `permission`을 추가한다. 각 parameter는 여러 번 쓸 수 있다.
 
 ```text
-GET /dev/token?userId={uuid}&tenantId={uuid}
-GET /dev/token?userId={uuid}&tenantId={uuid}&role=workspace_admin&scope=messenger:channel:create
+GET /dev/token?userId={uuid}&tenantId={uuid}&role=workspace_admin
+GET /dev/token?userId={uuid}&tenantId={uuid}&scope=messenger:channel:create
+GET /dev/token?userId={uuid}&tenantId={uuid}&permission=messenger:channel:create
 ```
 
-발급된 token은 `PabalJwtAuthenticationConverter`를 거쳐 `PabalPrincipal(userId, tenantId, subject)`로 변환된다. `role`, `scope`, `permission` parameter는 JWT authority로 들어가 RBAC 테스트에 사용할 수 있다. HTTP command/query와 STOMP CONNECT는 모두 이 principal을 기준으로 tenant/user를 얻는다.
+서명 key는 profile마다 다르게 준비한다.
 
-관련 설계는 [Pabal 보안과 JWT Claim 설계](../security/jwt-claim-design.md)와 [Pabal Authorization Governance와 RBAC Permission 모델](../security/authorization-governance.md)을 기준으로 본다.
+- `local`: `PABAL_JWT_LOCAL_SECRET`이 비어 있으면 실행할 때마다 임의의 key를 만든다. 재시작한 뒤에도 같은 token을 쓰려면 `openssl rand -hex 32`로 만든 값을 `.env.local`에 저장한다.
+- `test`: 운영과 같은 규칙으로 key를 검증한다. `run-test.sh`는 `PABAL_TEST_JWT_INTERNAL_ISSUER_SIGNING_MATERIAL`이 비어 있으면 임의의 key를 넣는다. script 없이 실행할 때 이 변수가 빈 값으로 있으면 시작에 실패하고, 변수가 아예 없으면 테스트 전용 기본값을 쓴다.
 
-## App module의 소유 자원
-
-Layer: App
-
-`pabal-app`은 Spring Boot 실행과 조립을 담당하며 runtime resource를 소유한다.
-
-- `PabalApplication`
-- `application.yaml`
-- `application-local.yaml`
-- `db/migration/V1__postgres_extensions_and_uuidv7.sql`
-- `db/migration/V2__messenger_tables.sql`
-- `db/migration/V3__tombstone_deleted_message_content.sql`
-- `db/migration/V4__tenant_user_tables.sql`
-- `db/migration/V5__tenant_tables.sql`
-- `db/migration/V6__workspace_tables.sql`
-- `application-test.yaml`은 test resource에 위치
-
-도메인, application, API, infrastructure 모듈은 실행 resource를 직접 소유하지 않는다. DB schema 문서는 [Pabal 데이터베이스 스키마와 제약](database-schema-and-constraints.md)을 기준으로 본다.
-
-## 로컬 실행 체크리스트
-
-- [ ] `.env.local`이 존재하는가?
-- [ ] `PABAL_POSTGRES_DB`, `PABAL_POSTGRES_USER`, `PABAL_POSTGRES_PASSWORD`가 설정됐는가?
-- [ ] `PABAL_JWT_LOCAL_SECRET`이 HS256에 충분한 길이로 설정됐는가?
-- [ ] `/actuator/health`가 열리는가?
-- [ ] `/dev/token`으로 local access token을 받을 수 있는가?
-- [ ] `/websocket` STOMP CONNECT에서 bearer token이 통과하는가?
-- [ ] Flyway migration이 성공하고 JPA validate가 통과하는가?
-
-## 테스트 실행 체크리스트
-
-- [ ] `.env.test`가 존재하는가?
-- [ ] `./gradlew test`가 전체 멀티모듈에서 실행되는가?
-- [ ] PostgreSQL integration test는 `AbstractPostgresIntegrationTest`를 사용했는가?
-- [ ] Redis integration test는 `AbstractRedisIntegrationTest`를 사용했는가?
-- [ ] STOMP 테스트는 endpoint `/ws`를 기준으로 작성했는가?
-
-## 운영 전환 시 확인할 점
-
-Status: Planned
-
-- STOMP relay를 사용할 경우 `pabal.websocket.relay.enabled=true`와 relay host/login/passcode 설정이 필요하다.
-- local OTel collector는 debug exporter 중심이므로 운영 exporter 정책은 별도로 정해야 한다.
-- local/test JWT secret 기반 token은 운영 issuer decoder와 분리해야 한다.
-- `application.yaml`의 allowed origin은 실제 frontend origin에 맞춰 조정해야 한다.
+token의 claim과 발급 방식은 [인증과 JWT](../security/jwt-claim-design.md)에 있다.

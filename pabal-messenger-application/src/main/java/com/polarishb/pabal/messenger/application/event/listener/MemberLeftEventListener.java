@@ -10,6 +10,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+
 @Component
 @RequiredArgsConstructor
 public class MemberLeftEventListener {
@@ -23,6 +25,12 @@ public class MemberLeftEventListener {
                 event.chatRoomId(),
                 event.leftAt()
         );
+        chatRealtimePort.publishSubscriptionRevocations(
+                event.tenantId(),
+                List.of(event.userId()),
+                revocationPayload
+        );
+
         MemberLeftRealtimePayload payload = new MemberLeftRealtimePayload(
                 event.userId(),
                 event.chatRoomId(),
@@ -40,12 +48,6 @@ public class MemberLeftEventListener {
                         event.leftAt(),
                         payload
                 )
-        );
-
-        chatRealtimePort.publishSubscriptionRevocation(
-                event.tenantId(),
-                event.userId(),
-                revocationPayload
         );
     }
 }

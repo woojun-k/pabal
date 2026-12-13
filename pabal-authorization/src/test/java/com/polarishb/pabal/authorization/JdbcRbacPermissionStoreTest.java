@@ -2,8 +2,8 @@ package com.polarishb.pabal.authorization;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.data.redis.core.SetOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 import java.time.Duration;
@@ -13,6 +13,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -24,7 +25,6 @@ import static org.mockito.Mockito.when;
 class JdbcRbacPermissionStoreTest {
 
     private static final Duration CACHE_TTL = Duration.ofMinutes(5);
-    private static final String CACHE_MARKER = "__pabal_rbac_permissions_cached__";
 
     @Test
     void findPermissionValues_queriesDatabaseAndCachesOnRedisMiss() {
@@ -36,8 +36,7 @@ class JdbcRbacPermissionStoreTest {
                 "messenger:channel:create"
         ));
         StringRedisTemplate redisTemplate = mock(StringRedisTemplate.class);
-        SetOperations<String, String> setOperations = setOperations(redisTemplate);
-        when(redisTemplate.hasKey(cacheKey)).thenReturn(false);
+        ValueOperations<String, String> valueOperations = valueOperations(redisTemplate);
         JdbcRbacPermissionStore store = store(jdbcClient, redisTemplate);
 
         Set<String> permissions = store.findPermissionValues(tenantId, userId);
@@ -47,9 +46,11 @@ class JdbcRbacPermissionStoreTest {
                 "messenger:channel:create"
         );
         verify(jdbcClient).sql(anyString());
-        verify(redisTemplate).delete(cacheKey);
-        verify(setOperations).add(eq(cacheKey), any(String[].class));
-        verify(redisTemplate).expire(cacheKey, CACHE_TTL);
+        verify(valueOperations).set(
+                eq(cacheKey),
+                argThat(value -> Set.of(value.split("\n")).equals(permissions)),
+                eq(CACHE_TTL)
+        );
     }
 
     @Test
@@ -59,14 +60,13 @@ class JdbcRbacPermissionStoreTest {
         String cacheKey = cacheKey(tenantId, userId);
         JdbcClient jdbcClient = mock(JdbcClient.class);
         StringRedisTemplate redisTemplate = mock(StringRedisTemplate.class);
-        SetOperations<String, String> setOperations = setOperations(redisTemplate);
-        when(redisTemplate.hasKey(cacheKey)).thenReturn(true);
-        when(setOperations.members(cacheKey)).thenReturn(Set.of(CACHE_MARKER, "messenger:room:invite"));
+        ValueOperations<String, String> valueOperations = valueOperations(redisTemplate);
+        when(valueOperations.get(cacheKey)).thenReturn("messenger:room:invite\nmessenger:channel:create");
         JdbcRbacPermissionStore store = store(jdbcClient, redisTemplate);
 
         Set<String> permissions = store.findPermissionValues(tenantId, userId);
 
-        assertThat(permissions).containsExactly("messenger:room:invite");
+        assertThat(permissions).containsExactlyInAnyOrder("messenger:room:invite", "messenger:channel:create");
         verifyNoInteractions(jdbcClient);
         verify(redisTemplate, never()).delete(anyString());
     }
@@ -78,7 +78,7 @@ class JdbcRbacPermissionStoreTest {
         String cacheKey = cacheKey(tenantId, userId);
         JdbcClient jdbcClient = jdbcClientReturning(List.of("messenger:room:invite"));
         StringRedisTemplate redisTemplate = mock(StringRedisTemplate.class);
-        when(redisTemplate.hasKey(cacheKey)).thenThrow(new IllegalStateException("redis unavailable"));
+        when(valueOperations(redisTemplate).get(cacheKey)).thenThrow(new IllegalStateException("redis unavailable"));
         JdbcRbacPermissionStore store = store(jdbcClient, redisTemplate);
 
         Set<String> permissions = store.findPermissionValues(tenantId, userId);
@@ -88,21 +88,19 @@ class JdbcRbacPermissionStoreTest {
     }
 
     @Test
-    void findPermissionValues_cachesEmptyPermissionSetWithMarker() {
+    void findPermissionValues_cachesEmptyPermissionSet() {
         UUID tenantId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
         String cacheKey = cacheKey(tenantId, userId);
         JdbcClient jdbcClient = jdbcClientReturning(List.of());
         StringRedisTemplate redisTemplate = mock(StringRedisTemplate.class);
-        SetOperations<String, String> setOperations = setOperations(redisTemplate);
-        when(redisTemplate.hasKey(cacheKey)).thenReturn(false);
+        ValueOperations<String, String> valueOperations = valueOperations(redisTemplate);
         JdbcRbacPermissionStore store = store(jdbcClient, redisTemplate);
 
         Set<String> permissions = store.findPermissionValues(tenantId, userId);
 
         assertThat(permissions).isEmpty();
-        verify(setOperations).add(cacheKey, CACHE_MARKER);
-        verify(redisTemplate).expire(cacheKey, CACHE_TTL);
+        verify(valueOperations).set(cacheKey, "", CACHE_TTL);
     }
 
     @Test
@@ -115,25 +113,6 @@ class JdbcRbacPermissionStoreTest {
         store.evictPermissionValues(tenantId, userId);
 
         verify(redisTemplate).delete(cacheKey(tenantId, userId));
-    }
-
-    @Test
-    void findPermissionValues_treatsNullRedisMembersAsCacheMiss() {
-        UUID tenantId = UUID.randomUUID();
-        UUID userId = UUID.randomUUID();
-        String cacheKey = cacheKey(tenantId, userId);
-        JdbcClient jdbcClient = jdbcClientReturning(List.of("messenger:room:invite"));
-        StringRedisTemplate redisTemplate = mock(StringRedisTemplate.class);
-        SetOperations<String, String> setOperations = setOperations(redisTemplate);
-        when(redisTemplate.hasKey(cacheKey)).thenReturn(true);
-        when(setOperations.members(cacheKey)).thenReturn(null);
-        JdbcRbacPermissionStore store = store(jdbcClient, redisTemplate);
-
-        Set<String> permissions = store.findPermissionValues(tenantId, userId);
-
-        assertThat(permissions).containsExactly("messenger:room:invite");
-        verify(jdbcClient).sql(anyString());
-        verify(redisTemplate).delete(cacheKey);
     }
 
     private JdbcRbacPermissionStore store(JdbcClient jdbcClient, StringRedisTemplate redisTemplate) {
@@ -154,10 +133,10 @@ class JdbcRbacPermissionStoreTest {
     }
 
     @SuppressWarnings("unchecked")
-    private SetOperations<String, String> setOperations(StringRedisTemplate redisTemplate) {
-        SetOperations<String, String> setOperations = mock(SetOperations.class);
-        when(redisTemplate.opsForSet()).thenReturn(setOperations);
-        return setOperations;
+    private ValueOperations<String, String> valueOperations(StringRedisTemplate redisTemplate) {
+        ValueOperations<String, String> valueOperations = mock(ValueOperations.class);
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        return valueOperations;
     }
 
     private String cacheKey(UUID tenantId, UUID userId) {

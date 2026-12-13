@@ -23,11 +23,6 @@ spring:
     redis:
       host: ${PABAL_TEST_REDIS_HOST:localhost}
       port: ${PABAL_TEST_REDIS_PORT:6379}
-  kafka:
-    bootstrap-servers: ${PABAL_TEST_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
-    consumer:
-      group-id: ${PABAL_TEST_KAFKA_CONSUMER_GROUP_ID:test-group}
-      auto-offset-reset: ${PABAL_TEST_KAFKA_AUTO_OFFSET_RESET:earliest}
 
 pabal:
   security:
@@ -38,10 +33,13 @@ pabal:
       tenant-id-claim: ${PABAL_TEST_JWT_TENANT_ID_CLAIM:tenant_id}
       principal-claim: ${PABAL_TEST_JWT_PRINCIPAL_CLAIM:preferred_username}
       clock-skew: ${PABAL_TEST_JWT_CLOCK_SKEW:60s}
-      local-secret: ${PABAL_TEST_JWT_LOCAL_SECRET:01234567890123456789012345678901}
       access-token-min-ttl: ${PABAL_TEST_JWT_ACCESS_TOKEN_MIN_TTL:60m}
       access-token-max-ttl: ${PABAL_TEST_JWT_ACCESS_TOKEN_MAX_TTL:90m}
       refresh-token-ttl: ${PABAL_TEST_JWT_REFRESH_TOKEN_TTL:7d}
+      internal-issuer:
+        enabled: ${PABAL_TEST_JWT_INTERNAL_ISSUER_ENABLED:true}
+        signing-key-id: ${PABAL_TEST_JWT_INTERNAL_ISSUER_SIGNING_KEY_ID:test-internal-hs256}
+        signing-material: ${PABAL_TEST_JWT_INTERNAL_ISSUER_SIGNING_MATERIAL:pabal-test-only-internal-issuer-signing-material}
     refresh-token:
       reuse-grace-period: ${PABAL_TEST_REFRESH_TOKEN_REUSE_GRACE_PERIOD:3s}
       request-idempotency-ttl: ${PABAL_TEST_REFRESH_TOKEN_REQUEST_IDEMPOTENCY_TTL:30s}

@@ -26,9 +26,7 @@ public class GetUnreadCountHandler implements QueryHandler<GetUnreadCountQuery, 
                 query.userId()
         );
 
-        long lastReadSequence = access.member().member().getLastReadSequence() != null
-                ? access.member().member().getLastReadSequence()
-                : 0L;
+        long lastReadSequence = access.member().lastReadSequenceOrZero();
 
         return new UnreadCountResult(
                 messageReadRepository.countUnreadInRoom(

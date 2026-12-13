@@ -1,13 +1,10 @@
 package com.polarishb.pabal.messenger.infrastructure.realtime.ws.security;
 
-import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMemberRepository;
+import com.polarishb.pabal.messenger.application.port.out.identity.RoomParticipantDirectoryPort;
+import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMemberReadRepository;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomReadRepository;
-import com.polarishb.pabal.messenger.contract.persistence.chatroom.ChatRoomPersistenceMapper;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.ChatRoomState;
-import com.polarishb.pabal.messenger.contract.persistence.chatroom.PersistedChatRoom;
-import com.polarishb.pabal.messenger.contract.persistence.chatroommember.ChatRoomMemberPersistenceMapper;
 import com.polarishb.pabal.messenger.contract.persistence.chatroommember.ChatRoomMemberState;
-import com.polarishb.pabal.messenger.contract.persistence.chatroommember.PersistedChatRoomMember;
 import com.polarishb.pabal.messenger.domain.model.type.RoomStatus;
 import com.polarishb.pabal.messenger.domain.model.type.RoomType;
 import com.polarishb.pabal.security.authentication.PabalPrincipal;
@@ -35,7 +32,8 @@ class RoomSubscriptionAuthorizationManagerTest {
     private static final Instant NOW = Instant.parse("2026-06-19T00:00:00Z");
 
     private final ChatRoomReadRepository chatRoomReadRepository = mock(ChatRoomReadRepository.class);
-    private final ChatRoomMemberRepository chatRoomMemberRepository = mock(ChatRoomMemberRepository.class);
+    private final ChatRoomMemberReadRepository chatRoomMemberReadRepository = mock(ChatRoomMemberReadRepository.class);
+    private final RoomParticipantDirectoryPort participantDirectoryPort = mock(RoomParticipantDirectoryPort.class);
 
     private RoomSubscriptionAuthorizationManager manager;
 
@@ -43,7 +41,7 @@ class RoomSubscriptionAuthorizationManagerTest {
     void setUp() {
         manager = new RoomSubscriptionAuthorizationManager(
                 chatRoomReadRepository,
-                chatRoomMemberRepository
+                new RoomMemberAccess(chatRoomMemberReadRepository, participantDirectoryPort)
         );
     }
 
@@ -54,8 +52,9 @@ class RoomSubscriptionAuthorizationManagerTest {
         UUID userId = UUID.randomUUID();
         when(chatRoomReadRepository.findByTenantIdAndId(tenantId, chatRoomId))
                 .thenReturn(Optional.of(room(tenantId, chatRoomId, RoomStatus.ACTIVE)));
-        when(chatRoomMemberRepository.findByTenantIdAndChatRoomIdAndUserId(tenantId, chatRoomId, userId))
+        when(chatRoomMemberReadRepository.findByTenantIdAndChatRoomIdAndUserId(tenantId, chatRoomId, userId))
                 .thenReturn(Optional.of(member(tenantId, chatRoomId, userId, true)));
+        when(participantDirectoryPort.isEligibleParticipant(tenantId, null, userId)).thenReturn(true);
 
         AuthorizationResult result = authorize(
                 authentication(tenantId, userId),
@@ -66,13 +65,32 @@ class RoomSubscriptionAuthorizationManagerTest {
     }
 
     @Test
+    void authorize_denies_room_member_who_is_no_longer_an_eligible_participant() {
+        UUID tenantId = UUID.randomUUID();
+        UUID chatRoomId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        when(chatRoomReadRepository.findByTenantIdAndId(tenantId, chatRoomId))
+                .thenReturn(Optional.of(room(tenantId, chatRoomId, RoomStatus.ACTIVE)));
+        when(chatRoomMemberReadRepository.findByTenantIdAndChatRoomIdAndUserId(tenantId, chatRoomId, userId))
+                .thenReturn(Optional.of(member(tenantId, chatRoomId, userId, true)));
+        when(participantDirectoryPort.isEligibleParticipant(tenantId, null, userId)).thenReturn(false);
+
+        AuthorizationResult result = authorize(
+                authentication(tenantId, userId),
+                roomEventsTopic(tenantId, chatRoomId)
+        );
+
+        assertThat(result.isGranted()).isFalse();
+    }
+
+    @Test
     void authorize_denies_non_member_subscribe_even_when_room_is_active() {
         UUID tenantId = UUID.randomUUID();
         UUID chatRoomId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
         when(chatRoomReadRepository.findByTenantIdAndId(tenantId, chatRoomId))
                 .thenReturn(Optional.of(room(tenantId, chatRoomId, RoomStatus.ACTIVE)));
-        when(chatRoomMemberRepository.findByTenantIdAndChatRoomIdAndUserId(tenantId, chatRoomId, userId))
+        when(chatRoomMemberReadRepository.findByTenantIdAndChatRoomIdAndUserId(tenantId, chatRoomId, userId))
                 .thenReturn(Optional.empty());
 
         AuthorizationResult result = authorize(
@@ -81,7 +99,7 @@ class RoomSubscriptionAuthorizationManagerTest {
         );
 
         assertThat(result.isGranted()).isFalse();
-        verify(chatRoomMemberRepository).findByTenantIdAndChatRoomIdAndUserId(tenantId, chatRoomId, userId);
+        verify(chatRoomMemberReadRepository).findByTenantIdAndChatRoomIdAndUserId(tenantId, chatRoomId, userId);
     }
 
     @Test
@@ -98,7 +116,7 @@ class RoomSubscriptionAuthorizationManagerTest {
         );
 
         assertThat(result.isGranted()).isFalse();
-        verifyNoInteractions(chatRoomMemberRepository);
+        verifyNoInteractions(chatRoomMemberReadRepository);
     }
 
     @Test
@@ -112,7 +130,7 @@ class RoomSubscriptionAuthorizationManagerTest {
         );
 
         assertThat(result.isGranted()).isFalse();
-        verifyNoInteractions(chatRoomReadRepository, chatRoomMemberRepository);
+        verifyNoInteractions(chatRoomReadRepository, chatRoomMemberReadRepository);
     }
 
     @Test
@@ -128,7 +146,7 @@ class RoomSubscriptionAuthorizationManagerTest {
         );
 
         assertThat(result.isGranted()).isFalse();
-        verifyNoInteractions(chatRoomMemberRepository);
+        verifyNoInteractions(chatRoomMemberReadRepository);
     }
 
     private AuthorizationResult authorize(Authentication authentication, String destination) {
@@ -153,8 +171,8 @@ class RoomSubscriptionAuthorizationManagerTest {
         );
     }
 
-    private PersistedChatRoom room(UUID tenantId, UUID chatRoomId, RoomStatus status) {
-        ChatRoomState state = new ChatRoomState(
+    private ChatRoomState room(UUID tenantId, UUID chatRoomId, RoomStatus status) {
+        return new ChatRoomState(
                 chatRoomId,
                 RoomType.GROUP,
                 "Room",
@@ -168,18 +186,18 @@ class RoomSubscriptionAuthorizationManagerTest {
                 null,
                 NOW,
                 NOW,
+                null,
                 0L
         );
-        return ChatRoomPersistenceMapper.toPersisted(state);
     }
 
-    private PersistedChatRoomMember member(
+    private ChatRoomMemberState member(
             UUID tenantId,
             UUID chatRoomId,
             UUID userId,
             boolean active
     ) {
-        ChatRoomMemberState state = new ChatRoomMemberState(
+        return new ChatRoomMemberState(
                 UUID.randomUUID(),
                 tenantId,
                 chatRoomId,
@@ -193,7 +211,6 @@ class RoomSubscriptionAuthorizationManagerTest {
                 NOW,
                 0L
         );
-        return ChatRoomMemberPersistenceMapper.toPersisted(state);
     }
 
     private String roomEventsTopic(UUID tenantId, UUID chatRoomId) {

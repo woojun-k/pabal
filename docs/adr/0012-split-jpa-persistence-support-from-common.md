@@ -1,7 +1,7 @@
 # ADR-0012: JPA Persistence Support를 pabal-common에서 분리한다
 
 > 상위 문서: [ADR 목록](README.md)  
-> 관련 문서: [Pabal 공통 모듈 설계](../architecture/common-module-design.md), [Pabal 패키지 구조와 레이어](../architecture/package-structure-and-layers.md), [Pabal 멀티모듈 전환 전략](../architecture/multi-module-transition.md)
+> 관련 문서: [모듈 구조와 의존 규칙](../architecture/package-structure-and-layers.md)
 
 ## Status
 
@@ -38,5 +38,5 @@ JPA/Hibernate persistence support를 `pabal-persistence-support` 모듈로 분�
 
 ### Follow-up
 
-- [ ] module boundary 자동 검증에서 domain/application/API/contract → `pabal-persistence-support` 금지 규칙을 추가한다.
+- [x] module boundary 자동 검증에서 domain/application/API/contract → `pabal-persistence-support` 금지 규칙을 추가한다. (`PabalArchitectureTest.inner_layers_must_not_depend_on_persistence_support`)
 - [ ] 새 JPA support helper는 `pabal-common`이 아니라 `pabal-persistence-support`에 둔다.

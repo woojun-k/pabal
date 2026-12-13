@@ -24,7 +24,7 @@ public class CreateTenantCommandHandler implements CommandHandler<CreateTenantCo
     public CreateTenantResult handle(CreateTenantCommand command) {
         Tenant tenant = Tenant.create(command.name(), clockPort.now());
         PersistedTenant saved = tenantRepository.append(
-                new PersistedTenant(tenant, TenantPersistenceMapper.toState(tenant, null))
+                TenantPersistenceMapper.toDraft(tenant)
         );
         return new CreateTenantResult(
                 saved.state().id(),

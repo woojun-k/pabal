@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.infrastructure.persistence;
 
+import com.polarishb.pabal.common.util.UuidV7;
 import com.polarishb.pabal.messenger.application.port.out.persistence.*;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.ChatRoomPersistenceMapper;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.PersistedChatRoom;
@@ -8,6 +9,7 @@ import com.polarishb.pabal.messenger.contract.persistence.chatroommember.Persist
 import com.polarishb.pabal.messenger.contract.persistence.directchatmapping.DirectChatMappingPersistenceMapper;
 import com.polarishb.pabal.messenger.contract.persistence.directchatmapping.PersistedDirectChatMapping;
 import com.polarishb.pabal.messenger.contract.persistence.message.MessagePersistenceMapper;
+import com.polarishb.pabal.messenger.contract.persistence.message.MessageState;
 import com.polarishb.pabal.messenger.contract.persistence.message.PersistedMessage;
 import com.polarishb.pabal.messenger.domain.model.ChatRoom;
 import com.polarishb.pabal.messenger.domain.model.ChatRoomMember;
@@ -23,7 +25,6 @@ import org.springframework.dao.DataIntegrityViolationException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -80,24 +81,12 @@ class MessengerRepositoryAdapterIntegrationTest extends AbstractPostgresDataJpaT
         ));
         entityManager.flush();
 
-        long sequence = chatRoomSequenceRepository.allocateNextMessageSequence(tenantId, channelId);
-        PersistedMessage savedMessage = saveMessage(Message.create(
-                tenantId,
-                channelId,
-                ownerId,
-                clientMessageId,
-                "hello",
-                now
-        ), sequence);
-        chatRoomSequenceRepository.updateLastMessageSnapshot(
-                tenantId,
-                channelId,
-                savedMessage.state().id(),
-                savedMessage.state().sequence(),
-                now
-        );
+        Message message = Message.create(tenantId, channelId, ownerId, clientMessageId, "hello", now)
+                .assignId(UuidV7.monotonic());
+        long sequence = chatRoomSequenceRepository.appendMessageSequence(tenantId, channelId, message.getId(), now);
+        MessageState savedMessage = saveMessage(message, sequence);
 
-        PersistedChatRoom directRoom = saveRoom(ChatRoom.createDirect(null, ownerId, tenantId, now));
+        PersistedChatRoom directRoom = saveRoom(ChatRoom.createDirect(ownerId, tenantId, now));
         DirectChatMapping mapping = DirectChatMapping.create(
                 tenantId,
                 directRoom.state().id(),
@@ -138,16 +127,16 @@ class MessengerRepositoryAdapterIntegrationTest extends AbstractPostgresDataJpaT
         ).orElseThrow();
 
         assertThat(sequence).isEqualTo(1L);
-        assertThat(foundChannel.state().lastMessageId()).isEqualTo(savedMessage.state().id());
+        assertThat(foundChannel.state().lastMessageId()).isEqualTo(savedMessage.id());
         assertThat(foundChannel.state().lastMessageSequence()).isEqualTo(1L);
         assertThat(foundByName.state().id()).isEqualTo(channelId);
         assertThat(foundMember.state().userId()).isEqualTo(participantId);
         assertThat(chatRoomMemberReadRepository.findAllActiveByTenantIdAndUserId(tenantId, participantId))
-                .extracting(member -> member.state().chatRoomId())
+                .extracting(member -> member.chatRoomId())
                 .containsExactly(channelId);
         assertThat(foundMapping.state().id()).isEqualTo(directMapping.state().id());
-        assertThat(foundMessage.state().id()).isEqualTo(savedMessage.state().id());
-        assertThat(messageRepository.findByTenantIdAndChatRoomIdAndId(tenantId, channelId, savedMessage.state().id()))
+        assertThat(foundMessage.state().id()).isEqualTo(savedMessage.id());
+        assertThat(messageRepository.findByTenantIdAndChatRoomIdAndId(tenantId, channelId, savedMessage.id()))
                 .isPresent();
     }
 
@@ -222,7 +211,7 @@ class MessengerRepositoryAdapterIntegrationTest extends AbstractPostgresDataJpaT
         return new PersistedChatRoomMember(member, ChatRoomMemberPersistenceMapper.toState(member, null));
     }
 
-    private PersistedMessage saveMessage(Message message, long sequence) {
+    private MessageState saveMessage(Message message, long sequence) {
         Message sequenced = message.assignSequence(sequence);
         return messageRepository.append(
                 new PersistedMessage(sequenced, MessagePersistenceMapper.toState(sequenced, null))

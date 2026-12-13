@@ -1,239 +1,91 @@
----
-tags:
-  - pabal
-  - architecture
-  - package
-  - layer
----
+# 모듈 구조와 의존 규칙
 
-# Pabal 패키지 구조와 레이어
+## Context 모듈
 
-> 상위 문서: [Pabal 아키텍처 개요](overview.md)
-> 관련 문서: [Pabal 런타임 흐름](runtime-flow.md), [Pabal 크로스커팅 관심사](cross-cutting-concerns.md), [Pabal Authorization Governance와 RBAC Permission 모델](../security/authorization-governance.md), [Pabal Persistence 경계와 데이터 변환](persistence-boundary-and-mapping.md), [Pabal 멀티모듈 전환 전략](multi-module-transition.md)
+tenant, user, workspace, messenger는 같은 다섯 모듈로 나뉜다. 이름은 `pabal-{context}-{layer}` 형식이다.
 
-## 현재 모듈 구조
-
-```text
-pabal
-├─ pabal-app
-├─ pabal-common
-├─ pabal-web
-├─ pabal-security
-├─ pabal-authorization
-├─ pabal-infra-redis
-├─ pabal-persistence-support
-├─ pabal-tenant-domain
-├─ pabal-tenant-contract
-├─ pabal-tenant-application
-├─ pabal-tenant-api
-├─ pabal-tenant-infrastructure
-├─ pabal-workspace-domain
-├─ pabal-workspace-contract
-├─ pabal-workspace-application
-├─ pabal-workspace-api
-├─ pabal-workspace-infrastructure
-├─ pabal-user-domain
-├─ pabal-user-contract
-├─ pabal-user-application
-├─ pabal-user-api
-├─ pabal-user-infrastructure
-├─ pabal-messenger-domain
-├─ pabal-messenger-contract
-├─ pabal-messenger-application
-├─ pabal-messenger-api
-└─ pabal-messenger-infrastructure
-```
-
-현재 상태: 단일 배포 멀티모듈 모놀리스
-전환 목표: 모듈 경계를 기준으로 책임과 의존 방향을 고정
-장기 가능성: messenger bounded context를 MSA 후보로 분리
-
-## 모듈별 책임
-
-| 모듈 | Layer | 대표 패키지/클래스 | 책임 |
-| --- | --- | --- | --- |
-| `pabal-app` | App | `PabalApplication`, `application.yaml`, Flyway migration | 실행 애플리케이션, auto configuration 조립, resource 소유 |
-| `pabal-common` | Common | `CommandHandler`, `DomainEventPublisher`, `FineGrainedPermission`, `AuthorizationScope`, `TenantContract`, `WorkspaceContract`, `UserContract`, `WorkspaceMemberRole`, `UuidV7` | event/CQRS/UUID v7 primitive, permission abstraction, context 간 최소 contract |
-| `pabal-web` | Web Support | `ApiError`, `GlobalExceptionHandler`, `SpringDomainEventPublisher` | 전역 API error response, Spring MVC exception mapping, Spring event publisher 구현 |
-| `pabal-security` | Security | `PabalJwtAuthenticationConverter`, `PabalPrincipal`, `CurrentAuthenticationProvider`, `RefreshTokenService`, `JdbcRefreshTokenStore`, `SecurityConfig`, `LocalJwtConfig` | JWT 인증, principal/context mapping, access/refresh token lifecycle, HTTP security |
-| `pabal-authorization` | Authorization | `AuthorityNormalizer`, `PermissionAuthorityMatcher`, `RbacPermissionStore`, `JdbcRbacPermissionStore` | authority normalization/matching, RBAC permission 조회/cache, persisted authorization policy access |
-| `pabal-infra-redis` | Shared Infrastructure | Spring Data Redis starter dependencies | Redis 기반 cache/pub-sub adapter가 공통으로 사용할 Redis infrastructure dependency 집약 |
-| `pabal-persistence-support` | Shared Infrastructure Support | `BaseEntity`, `UpdatableEntity`, `DeletableEntity`, `UuidV7Generated`, `UuidV7IdGenerator` | JPA entity base field와 UUID v7 Hibernate generator |
-| `pabal-tenant-domain` | Domain | `Tenant`, `TenantName`, `TenantStatus` | tenant 상태, 이름 invariant, tenant domain exception |
-| `pabal-tenant-contract` | Contract | `TenantState`, `PersistedTenant`, `TenantPersistenceMapper` | tenant persistence 경계 shape와 mapper |
-| `pabal-tenant-application` | Application | `RequestTenantRegistrationCommandHandler`, `VerifyTenantDomainCommandHandler`, `CreateTenantCommandHandler`, `TenantContractService` | tenant registration orchestration, dev seed command/query, repository port, 공통 `TenantContract` 구현 |
-| `pabal-tenant-api` | API | `TenantRegistrationCommandController`, `TenantRegistrationQueryController`, `DevTenantCommandController`, `DevTenantQueryController` | `/api/v1/tenant-registrations/**` onboarding entrypoint, local/test `/dev/tenants/**` entrypoint |
-| `pabal-tenant-infrastructure` | Infrastructure | `TenantRepositoryImpl`, `TenantEntity`, `TenantJpaRepository` | `pabal_tenant` JPA 구현, tenant clock adapter |
-| `pabal-workspace-domain` | Domain | `Workspace`, `WorkspaceMember`, `WorkspaceRole` | workspace와 workspace member 상태, role/status invariant |
-| `pabal-workspace-contract` | Contract | `WorkspaceState`, `PersistedWorkspace`, `WorkspaceMemberState` | workspace persistence 경계 shape와 mapper |
-| `pabal-workspace-application` | Application | `CreateWorkspaceCommandHandler`, `GetWorkspaceQueryHandler`, `WorkspaceContractService` | workspace command/query orchestration, member repository port, 공통 `WorkspaceContract` 구현 |
-| `pabal-workspace-api` | API | `WorkspaceCommandController`, `WorkspaceQueryController` | `/api/v1/workspaces/**` HTTP entrypoint, principal 기반 request mapping |
-| `pabal-workspace-infrastructure` | Infrastructure | `WorkspaceRepositoryImpl`, `WorkspaceMemberRepositoryImpl`, `WorkspaceEntity`, `WorkspaceMemberEntity` | `workspace`, `workspace_member` JPA 구현, workspace clock adapter |
-| `pabal-user-domain` | Domain | `User`, `UserName`, `UserStatus` | tenant user 상태, 이름/상태 invariant, user domain exception |
-| `pabal-user-contract` | Contract | `UserState`, `PersistedUser`, `UserPersistenceMapper` | user persistence 경계 shape와 mapper |
-| `pabal-user-application` | Application | `CreateUserCommandHandler`, `GetUserQueryHandler`, `UserContractService` | user command/query orchestration, repository port, tenant 검증, 공통 `UserContract` 구현 |
-| `pabal-user-api` | API | `UserCommandController`, `UserQueryController`, `UserCommandMapper`, `UserQueryMapper` | `/api/v1/users/**` HTTP entrypoint, principal 기반 request mapping |
-| `pabal-user-infrastructure` | Infrastructure | `UserRepositoryImpl`, `TenantUserEntity`, `TenantUserJpaRepository` | tenant_user JPA 구현, user clock adapter |
-| `pabal-messenger-domain` | Domain | `ChatRoom`, `ChatRoomMember`, `Message`, `DirectChatMapping` | 비즈니스 상태 전이, invariant, domain event, domain exception |
-| `pabal-messenger-contract` | Contract | `MessageState`, `PersistedMessage`, `RoomEventEnvelope` | persistence/realtime 경계 shape와 mapper |
-| `pabal-messenger-application` | Application | `SendMessageCommandHandler`, `ChatRoomAccessSupport`, `MessageRepository`, `ChatRealtimePort` | command/query orchestration, outbound port, event listener |
-| `pabal-messenger-api` | API | `ChatCommandController`, `ChatQueryController`, `ChatRealtimeCommandController` | HTTP/STOMP entrypoint, request/auth mapping, response mapping |
-| `pabal-messenger-infrastructure` | Infrastructure | `MessageWriteRepositoryImpl`, `MessageEntity`, `WebSocketBrokerConfig`, `StompChatRealtimeAdapter`, `StompAuthenticationToken` | JPA/STOMP/WebSocket/security/time 구현 |
-
-## 의존 방향
-
-```mermaid
-flowchart LR
-    app["pabal-app"] --> common["pabal-common"]
-    app --> security["pabal-security"]
-    app --> authorization["pabal-authorization"]
-    app --> redis["pabal-infra-redis"]
-    app --> tenant_api["pabal-tenant-api"]
-    app --> tenant_application["pabal-tenant-application"]
-    app --> tenant_infrastructure["pabal-tenant-infrastructure"]
-    app --> workspace_api["pabal-workspace-api"]
-    app --> workspace_application["pabal-workspace-application"]
-    app --> workspace_infrastructure["pabal-workspace-infrastructure"]
-    app --> user_api["pabal-user-api"]
-    app --> user_application["pabal-user-application"]
-    app --> user_infrastructure["pabal-user-infrastructure"]
-    app --> messenger_api["pabal-messenger-api"]
-    app --> messenger_application["pabal-messenger-application"]
-    app --> messenger_infrastructure["pabal-messenger-infrastructure"]
-
-    security --> common
-    security --> authorization
-    authorization --> common
-    authorization --> redis
-    persistence_support["pabal-persistence-support"] --> common
-    tenant_domain["pabal-tenant-domain"] --> common
-    tenant_contract["pabal-tenant-contract"] --> tenant_domain
-    tenant_contract --> common
-    tenant_application --> tenant_domain
-    tenant_application --> tenant_contract
-    tenant_application --> common
-    tenant_api --> tenant_application
-    tenant_api --> common
-    tenant_infrastructure --> tenant_application
-    tenant_infrastructure --> tenant_domain
-    tenant_infrastructure --> tenant_contract
-    tenant_infrastructure --> persistence_support
-    tenant_infrastructure --> common
-
-    workspace_domain["pabal-workspace-domain"] --> common
-    workspace_contract["pabal-workspace-contract"] --> workspace_domain
-    workspace_contract --> common
-    workspace_application --> workspace_domain
-    workspace_application --> workspace_contract
-    workspace_application --> common
-    workspace_api --> workspace_application
-    workspace_api --> security
-    workspace_api --> common
-    workspace_infrastructure --> workspace_application
-    workspace_infrastructure --> workspace_domain
-    workspace_infrastructure --> workspace_contract
-    workspace_infrastructure --> persistence_support
-    workspace_infrastructure --> common
-
-    user_domain["pabal-user-domain"] --> common
-    user_contract["pabal-user-contract"] --> user_domain
-    user_contract --> common
-    user_application --> user_domain
-    user_application --> user_contract
-    user_application --> common
-    user_api --> user_application
-    user_api --> security
-    user_api --> common
-    user_infrastructure --> user_application
-    user_infrastructure --> user_domain
-    user_infrastructure --> user_contract
-    user_infrastructure --> persistence_support
-    user_infrastructure --> common
-
-    messenger_domain["pabal-messenger-domain"] --> common
-    messenger_contract["pabal-messenger-contract"] --> messenger_domain
-    messenger_contract --> common
-    messenger_application --> messenger_domain
-    messenger_application --> messenger_contract
-    messenger_application --> common
-    messenger_api --> messenger_application
-    messenger_api --> security
-    messenger_api --> common
-    messenger_infrastructure --> messenger_application
-    messenger_infrastructure --> messenger_domain
-    messenger_infrastructure --> messenger_contract
-    messenger_infrastructure --> security
-    messenger_infrastructure --> authorization
-    messenger_infrastructure --> redis
-    messenger_infrastructure --> persistence_support
-    messenger_infrastructure --> common
-```
-
-## 허용 의존
-
-- `{bounded-context}-api → {bounded-context}-application`
-- `{bounded-context}-api → security/common`
-- `{bounded-context}-application → {bounded-context}-domain`
-- `{bounded-context}-application → {bounded-context}-contract`
-- `{bounded-context}-application → common`
-- `{bounded-context}-contract → {bounded-context}-domain/common`
-- `{bounded-context}-infrastructure → {bounded-context}-application/domain/contract/common`
-- `{bounded-context}-infrastructure → pabal-persistence-support`
-- `pabal-persistence-support → common`
-- `messenger-infrastructure → security/authorization/infra-redis/common`
-- `user-api → security/common`
-- `security → authorization/common`
-- `authorization → infra-redis/common`
-- `{bounded-context}-domain → common`
-- `app → *-api/*-application/*-infrastructure/security/authorization/infra-redis/common`
-
-## 금지 의존
-
-- `{bounded-context}-domain → {bounded-context}-contract`
-- `{bounded-context}-domain → {bounded-context}-infrastructure`
-- `{bounded-context}-domain → {bounded-context}-api`
-- `{bounded-context}-application → {bounded-context}-infrastructure`
-- `{bounded-context}-api → {bounded-context}-infrastructure`
-- `{bounded-context}-contract → {bounded-context}-infrastructure`
-- `{bounded-context}-domain/application/api/contract → pabal-persistence-support`
-- `common → tenant-*` 또는 `workspace-*` 또는 `user-*` 또는 `messenger-*`
-- `security → tenant-*` 또는 `workspace-*` 또는 `user-*` 또는 `messenger-*`
-- `authorization → tenant-*` 또는 `workspace-*` 또는 `user-*` 또는 `messenger-*`
-- `pabal-security → spring-messaging`
-
-## 레이어 규칙 요약
-
-| Layer | 해야 할 일 | 하지 말아야 할 일 |
+| Layer | 하는 일 | 하지 않는 일 |
 | --- | --- | --- |
-| API | request/auth를 command/query로 변환 | 도메인 규칙 직접 구현 |
-| Application | 유스케이스 조립, 트랜잭션, port 호출 | JPA Entity 직접 사용 |
-| Domain | 상태 전이, invariant, 정책 | `State`, `Persisted*`, HTTP/STOMP/JPA 의존 |
-| Contract | persistence/realtime 경계 shape | 비즈니스 규칙 소유 |
-| Infrastructure | DB/WS/security/time 구현 | 유스케이스 정책 결정 |
-| Security | JWT 인증과 principal 정규화 | messenger room/member 정책, STOMP 전용 user-name provider |
-| Authorization | authority normalization과 RBAC permission lookup | bounded context repository/JPA 직접 접근 |
-| Common | 전역 공통 규약 제공 | 특정 bounded context 의존 |
-| Persistence Support | JPA entity base와 Hibernate generator 제공 | domain/application/API/contract 의존 대상 |
+| `domain` | 상태 전이, invariant, policy, domain event | `State`, `Persisted*`, HTTP, STOMP, JPA, Spring 사용 |
+| `contract` | persistence 모델(`State`, `Persisted*`, mapper)과 realtime payload 정의 | 비즈니스 판단 |
+| `application` | command/query handler, transaction 경계, outbound port, event listener | infrastructure 구현체나 JPA Entity 참조 |
+| `api` | request와 인증 정보를 command/query로 변환하고 결과를 response로 변환 | 도메인 규칙 구현 |
+| `infrastructure` | JPA, STOMP, WebSocket 인가, DNS, clock adapter, scheduler | 유스케이스 정책 결정 |
 
-## 코드 탐색 기준
+## 공통 모듈
 
-- 메시지 전송은 `ChatCommandController`에서 시작해 `SendMessageCommandHandler`, application `MessageSendSupport` port, infrastructure `MessageSendSupportAdapter`로 따라간다.
-- tenant 등록은 `TenantRegistrationCommandController`에서 시작해 `RequestTenantRegistrationCommandHandler`, scheduler의 `PollTenantDomainVerificationsCommandHandler`, `VerifyTenantDomainCommandHandler`, `TenantRegistrationRepository`, DNS TXT lookup adapter로 따라간다.
-- tenant 직접 생성/조회는 local/test profile의 `DevTenantCommandController`/`DevTenantQueryController`에서 시작한다. 운영 onboarding 경로로 사용하지 않는다.
-- workspace 생성/조회는 `WorkspaceCommandController`/`WorkspaceQueryController`에서 시작해 `CreateWorkspaceCommandHandler`/`GetWorkspaceQueryHandler`, `WorkspaceRepository`, `WorkspaceMemberRepository`, `WorkspaceRepositoryImpl`/`WorkspaceMemberRepositoryImpl`로 따라간다.
-- user 생성/조회는 `UserCommandController`/`UserQueryController`에서 시작해 `CreateUserCommandHandler`/`GetUserQueryHandler`, `UserRepository`, `UserRepositoryImpl`로 따라간다.
-- user 생성은 common `TenantContract`와 tenant application의 `TenantContractService`로 active tenant를 확인한다.
-- workspace 생성은 `TenantContract`와 `UserContract`로 active tenant와 owner tenant user를 확인한다.
-- messenger가 tenant user와 workspace member를 확인하는 경계는 `ContractRoomParticipantDirectoryAdapter`, common `UserContract`/`WorkspaceContract`, user/workspace application contract service다.
-- room/member 접근 검증은 `ChatRoomAccessSupport`, `ChatRoomReadAccessSupport`를 확인한다.
-- repository port는 `pabal-messenger-application/src/main/java/.../port/out/persistence`에 있다.
-- adapter 구현체는 `pabal-messenger-infrastructure/src/main/java/.../persistence` 아래에 있다.
-- JPA Entity는 `persistence.jpa.entity`, Spring Data repository는 `persistence.jpa.read/write`에 있다.
-- STOMP user destination adapter는 messenger infrastructure의 `StompAuthenticationToken`과 `RealtimePrincipal`에서 확인한다.
+| 모듈 | 책임 |
+| --- | --- |
+| `pabal-app` | 실행 애플리케이션. 모듈 조립, `application*.yaml`, Flyway migration을 소유한다 |
+| `pabal-common` | 예외 base와 공통 error code, CQRS marker, event 발행 interface, `FineGrainedPermission`, `AuthorizationScope`, `UuidV7`, `Sha256` |
+| `pabal-integration-contract` | context 간 조회 계약 `TenantContract`, `UserContract`, `WorkspaceContract`와 최소 DTO |
+| `pabal-web` | `ApiError`, `GlobalExceptionHandler`, `SpringDomainEventPublisher` |
+| `pabal-security` | JWT 검증과 발급, `PabalPrincipal`, refresh token의 저장과 재요청 cache, HTTP 보안 설정 |
+| `pabal-authorization` | authority 정규화와 비교, DB 기반 RBAC 권한 조회와 cache |
+| `pabal-infra-redis` | Redis client 의존성 |
+| `pabal-persistence-support` | JPA base entity, UUID v7 generator, version 검증과 제약 위반 판별 |
 
-## 같이 읽으면 좋은 문서
+`pabal-common`에는 여러 context가 함께 쓰고 특정 도메인의 의미가 없는 타입만 둔다. 다음은 넣지 않는다.
 
-- 멀티모듈 안정화 계획은 [Pabal 멀티모듈 전환 전략](multi-module-transition.md)
-- 흐름 중심 설명은 [Pabal 런타임 흐름](runtime-flow.md)
-- boundary 모델 설명은 [Pabal Persistence 경계와 데이터 변환](persistence-boundary-and-mapping.md)
-- 멀티테넌시/보안/예외처리는 [Pabal 크로스커팅 관심사](cross-cutting-concerns.md)
+- Spring, JPA, Hibernate 구현. `pabal-web`이나 `pabal-persistence-support`에 둔다.
+- context 간 조회 계약. `pabal-integration-contract`에 둔다.
+- 특정 context의 permission, DTO, 정책.
+
+분리한 이유는 [ADR-0012](../adr/0012-split-jpa-persistence-support-from-common.md)와 [ADR-0015](../adr/0015-split-integration-contract-from-common.md)에 있다.
+
+## 의존 규칙
+
+아래 표에 없는 production 의존은 빌드가 실패한다. 기준은 루트 `build.gradle.kts`의 `allowedProjectDependencies`다.
+
+| 모듈 | 의존할 수 있는 모듈 |
+| --- | --- |
+| `pabal-app` | `common`, `web`, `security`, `authorization`, `infra-redis`, 각 context의 `api`, `application`, `infrastructure` |
+| `pabal-common`, `pabal-integration-contract`, `pabal-infra-redis` | 없음 |
+| `pabal-web`, `pabal-persistence-support` | `common` |
+| `pabal-authorization` | `common`, `infra-redis` |
+| `pabal-security` | `common`, `authorization`, `infra-redis` |
+| `{context}-domain` | `common` |
+| `{context}-contract` | 자기 `domain` |
+| `{context}-application` | 자기 `domain`, `contract`, 그리고 `common` |
+| `{context}-api` | 자기 `application`, 그리고 `security`, `common` |
+| `{context}-infrastructure` | 자기 `application`, `domain`, `contract`, 그리고 `persistence-support`, `common` |
+
+추가로 허용하는 의존은 두 가지다.
+
+- tenant, user, workspace의 `application`은 `integration-contract`를 쓴다.
+- `messenger-infrastructure`는 `security`, `authorization`, `integration-contract`를 쓴다.
+
+## 자동 검증
+
+`./gradlew check`와 CI의 `./gradlew build`가 다음을 검사한다.
+
+- `checkProjectDependencyBoundaries`: 위 표의 Gradle 모듈 의존.
+- `PabalArchitectureTest`(ArchUnit): layer 방향, domain의 프레임워크 사용, JPA 누출, repository port 위치, 공통 모듈의 context 참조, `pabal-security`의 Spring Messaging 참조, `ThreadLocal` 사용.
+- `DependencyCycleTest`(ArchUnit): 운영 패키지와 최상위 클래스 사이의 순환. 중첩 클래스는 바깥 클래스와 함께 검사한다. Hibernate의 `UuidV7Generated`에서 `UuidV7IdGenerator`로 향하는 등록 참조만 예외로 둔다.
+
+순환 검사만 실행하려면 `./gradlew :pabal-app:test --tests '*DependencyCycleTest'`를 사용한다. `RoomEventPayload`의 `sealed permits` 선언은 유지하며, ArchUnit의 의존 그래프에는 이 선언이 포함되지 않는다.
+
+Java toolchain, Spring Boot BOM, Lombok, 테스트 설정은 `buildSrc`의 convention plugin이 관리한다. 라이브러리 모듈은 `pabal.java-library-conventions`를, `pabal-app`은 `pabal.java-conventions`를 적용한다.
+
+## 설정 클래스의 위치
+
+설정 클래스는 그 설정을 사용하는 모듈에 둔다.
+
+| 설정 | 모듈 | 이유 |
+| --- | --- | --- |
+| `JwtSecurityProperties` | `pabal-security` | HTTP Resource Server와 JWT principal 변환이 사용한다 |
+| `WebsocketEndpointProperties` | `pabal-security` | HTTP `SecurityFilterChain`이 WebSocket handshake path를 허용해야 한다 |
+| `WebsocketRelayProperties`, `WebsocketRoomAccessProperties` | `pabal-messenger-infrastructure` | STOMP relay 접속과 room event 전달은 messenger realtime 구현의 세부사항이다 |
+
+## 코드를 찾는 위치
+
+| 찾는 것 | 시작할 위치 |
+| --- | --- |
+| 메시지 전송 | `ChatCommandController`, `SendMessageCommandHandler`, `MessageSendSupport` |
+| 대화방 접근 검증 | `ChatRoomAccessSupport`, `ChatRoomReadAccessSupport` |
+| 초대 대상 검증 | `RoomParticipantPolicy`, `ContractRoomParticipantDirectoryAdapter` |
+| 권한 판정 | `ChatRoomAuthorizationService`, `RbacPermissionAdapter` |
+| STOMP 인증과 구독 인가 | `StompConnectAuthenticationInterceptor`, `RoomSubscriptionAuthorizationManager` |
+| realtime 전송 | `MessageSentEventListener`, `StompChatRealtimeAdapter`, `RealtimeOutboxDispatcher` |
+| tenant 등록 | `TenantRegistrationCommandController`, `TenantDomainVerificationPollScheduler` |
+| repository port와 구현 | `application`의 `port.out.persistence`, `infrastructure`의 `persistence` |

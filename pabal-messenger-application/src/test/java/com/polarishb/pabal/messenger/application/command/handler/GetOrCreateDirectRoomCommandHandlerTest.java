@@ -35,8 +35,7 @@ class GetOrCreateDirectRoomCommandHandlerTest {
         assertThatThrownBy(() -> new GetOrCreateDirectRoomCommand(
                 tenantId,
                 requesterId,
-                requesterId,
-                "self"
+                requesterId
         ))
                 .isInstanceOf(InvalidDirectChatParticipantsException.class);
 

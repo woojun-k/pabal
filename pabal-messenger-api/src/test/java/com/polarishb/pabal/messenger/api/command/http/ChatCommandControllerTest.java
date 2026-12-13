@@ -483,7 +483,6 @@ class ChatCommandControllerTest {
         assertThat(command.tenantId()).isEqualTo(tenantId);
         assertThat(command.requesterId()).isEqualTo(userId);
         assertThat(command.participantId()).isEqualTo(participantId);
-        assertThat(command.roomName()).isEqualTo("direct room");
     }
 
     @Test
@@ -851,31 +850,6 @@ class ChatCommandControllerTest {
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(createChannelRoomCommandHandler);
-    }
-
-    @Test
-    void getOrCreateDirectRoom_returns_bad_request_when_room_name_exceeds_max_length() throws Exception {
-        UUID tenantId = UUID.randomUUID();
-        UUID userId = UUID.randomUUID();
-        UUID participantId = UUID.randomUUID();
-
-        Authentication authentication = authentication(tenantId, userId);
-        String tooLongRoomName = "a".repeat(51);
-
-        mockMvc.perform(
-                        post("/api/v1/chat-rooms/direct")
-                                .principal(authentication)
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content("""
-                                        {
-                                          "participantId": "%s",
-                                          "roomName": "%s"
-                                        }
-                                        """.formatted(participantId, tooLongRoomName))
-                )
-                .andExpect(status().isBadRequest());
-
-        verifyNoInteractions(getOrCreateDirectRoomCommandHandler);
     }
 
     private Authentication authentication(UUID tenantId, UUID userId) {

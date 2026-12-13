@@ -9,6 +9,7 @@ import com.polarishb.pabal.messenger.domain.exception.MemberNotActiveException;
 import com.polarishb.pabal.messenger.domain.exception.MemberNotInRoomException;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMemberRepository;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomRepository;
+import com.polarishb.pabal.messenger.domain.exception.RoomJoinForbiddenException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -25,24 +26,34 @@ public class ChatRoomAccessSupport {
     public ChatRoomAccess loadSendableActiveMember(UUID tenantId, UUID chatRoomId, UUID userId) {
         PersistedChatRoom room = loadSendableRoom(tenantId, chatRoomId);
         PersistedChatRoomMember member = loadActiveMember(tenantId, chatRoomId, userId);
+        validateEligible(room, userId);
         return new ChatRoomAccess(room, member);
     }
 
     public ChatRoomAccess loadReadableActiveMember(UUID tenantId, UUID chatRoomId, UUID userId) {
         PersistedChatRoom room = loadReadableRoom(tenantId, chatRoomId);
         PersistedChatRoomMember member = loadActiveMember(tenantId, chatRoomId, userId);
+        validateEligible(room, userId);
         return new ChatRoomAccess(room, member);
     }
 
-    public PersistedChatRoom loadJoinableRoom(UUID tenantId, UUID chatRoomId) {
+    public PersistedChatRoom loadJoinableRoom(UUID tenantId, UUID chatRoomId, UUID userId) {
         PersistedChatRoom room = loadRoom(tenantId, chatRoomId);
         room.chatRoom().validateCanJoin();
+        if (!isEligible(room, userId)) {
+            throw new RoomJoinForbiddenException(
+                    chatRoomId,
+                    room.state().type(),
+                    room.state().channelSettings().isPrivate()
+            );
+        }
         return room;
     }
 
     public ChatRoomAccess loadLeavableMember(UUID tenantId, UUID chatRoomId, UUID userId) {
         PersistedChatRoom room = loadRoom(tenantId, chatRoomId);
         PersistedChatRoomMember member = loadActiveMember(tenantId, chatRoomId, userId);
+        validateActiveTenantMember(tenantId, userId);
         return new ChatRoomAccess(room, member);
     }
 
@@ -71,8 +82,21 @@ public class ChatRoomAccessSupport {
         ).orElseThrow(() -> new MemberNotInRoomException(userId));
 
         member.member().validateActive();
-        validateActiveTenantMember(tenantId, userId);
         return member;
+    }
+
+    private void validateEligible(PersistedChatRoom room, UUID userId) {
+        if (!isEligible(room, userId)) {
+            throw new MemberNotActiveException(userId);
+        }
+    }
+
+    private boolean isEligible(PersistedChatRoom room, UUID userId) {
+        return participantDirectoryPort.isEligibleParticipant(
+                room.state().tenantId(),
+                room.state().workspaceIdOrNull(),
+                userId
+        );
     }
 
     private void validateActiveTenantMember(UUID tenantId, UUID userId) {

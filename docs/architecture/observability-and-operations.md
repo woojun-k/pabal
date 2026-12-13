@@ -1,144 +1,93 @@
----
-tags:
-  - pabal
-  - architecture
-  - observability
-  - operations
----
+# 관측과 운영 설정
 
-# Pabal Observability와 운영 설정
+## 상태 확인
 
-> 상위 문서: [Pabal Wiki Home](../README.md)
-> 관련 문서: [Pabal 로컬 개발과 런타임 구성](local-runtime.md), [Pabal 크로스커팅 관심사](cross-cutting-concerns.md), [Pabal 공통 모듈 설계](common-module-design.md), [Pabal 에러 코드와 예외 매핑표](../use-cases/error-code-exception-mapping.md), [Websocket 설정](../realtime/websocket-configuration.md)
+| Endpoint | 확인하는 것 | 인증 |
+| --- | --- | --- |
+| `/actuator/health/liveness` | 애플리케이션 프로세스 | 불필요 |
+| `/actuator/health/readiness` | 애플리케이션, PostgreSQL, Redis | 불필요 |
+| `/actuator/info`, `/actuator/metrics` | 정보와 metric | 필요 |
 
-## 개요
+STOMP relay 상태는 readiness에 포함되지 않는다. 별도로 감시해야 한다.
 
-Layer: App / Common / Infrastructure
-Status: Partial
+## Metric
 
-현재 코드베이스에는 local observability 구성과 API 오류 trace id 연결이 구현되어 있다. 운영 exporter, alerting, dashboard, log correlation 정책은 아직 별도 운영 설계가 필요하다.
+새 메시지 전송의 결과를 `pabal.messenger.message.send.total` counter로 기록한다. HTTP와 STOMP를 모두 세고, 답장은 세지 않는다.
 
-현재 구현된 축은 다음이다.
-
-- Spring Boot Actuator
-- Spring Boot OpenTelemetry starter
-- OpenTelemetry API 기반 trace id 추출
-- local OTel collector
-- `GlobalExceptionHandler`의 traceId 포함 오류 응답
-- local profile의 WebSocket/Security/Flyway debug logging
-
-## Actuator
-
-Layer: App / Security
-
-`pabal-app`은 `spring-boot-starter-actuator`를 사용한다. `SecurityConfig`는 `/actuator/health`를 인증 없이 접근 가능하게 둔다.
-
-local profile에서는 Redis health가 켜져 있다.
-
-```yaml
-management:
-  health:
-    redis:
-      enabled: true
-```
-
-현재 문서 기준으로 health endpoint는 readiness 확인과 local wiring 점검 용도다.
-
-## OpenTelemetry 구성
-
-Layer: App / Common / Infrastructure
-
-사용 dependency:
-
-- `spring-boot-starter-opentelemetry`
-- `opentelemetry-api`
-
-local compose의 collector:
-
-| 항목 | 값 |
+| `outcome` tag | 의미 |
 | --- | --- |
-| Image | `otel/opentelemetry-collector-contrib:0.151.0` |
-| OTLP HTTP | `0.0.0.0:4318` |
-| OTLP gRPC | `0.0.0.0:4317` |
-| health_check | `0.0.0.0:13133` |
-| exporter | `debug`, `verbosity: detailed` |
-| pipelines | traces, metrics, logs |
+| `sent` | 새 메시지를 저장했다 |
+| `duplicate` | 이미 전송한 `clientMessageId`라서 기존 메시지를 반환했다 |
+| `failed` | 예외로 실패했다 |
 
-Collector config는 `docker/otel/otel-collector.local.yaml`에 있다.
+`tenantId`, `chatRoomId`, `messageId`처럼 값의 종류가 많은 항목은 tag에 넣지 않는다.
 
-## API error trace id
+## 로그와 trace
 
-Layer: Web / Common
+- 오류 응답의 `traceId`로 서버 로그를 찾을 수 있다. 값은 OpenTelemetry span에서 얻고, 없으면 MDC의 `traceId`를 쓴다.
+- 5xx 응답에는 공통 메시지만 담는다. 내부 메시지와 stack trace는 서버 로그에만 남긴다.
+- `local` profile은 WebSocket, security, Flyway 로그를 `DEBUG`나 `TRACE`로 기록한다. 민감한 정보가 남을 수 있으므로 운영에서 같은 수준을 쓰지 않는다.
+- 로컬 OpenTelemetry Collector는 받은 데이터를 컨테이너 로그에 출력한다. 설정은 `docker/otel/otel-collector.local.yaml`에 있다.
 
-`pabal-web`의 `GlobalExceptionHandler`는 `ApiError.traceId`를 채운다.
+## 운영 환경 변수
 
-```text
-Span.current().getSpanContext().getTraceId()
-또는
-MDC.get("traceId")
-```
+`prod` profile은 다음 변수가 하나라도 없으면 시작하지 않는다. 없는 변수의 이름은 오류 메시지에 모두 나온다. 값이 올바른지는 검사하지 않는다.
 
-오류 logging 시 `withTraceId`가 MDC에 trace id를 넣어 public error response와 internal log를 연결한다.
+| 범주 | 변수 |
+| --- | --- |
+| PostgreSQL | `PABAL_DATASOURCE_URL`, `PABAL_DATASOURCE_USERNAME`, `PABAL_DATASOURCE_PASSWORD` |
+| JWT | `PABAL_JWT_ISSUER_URI` |
+| Redis | `PABAL_REDIS_HOST` |
+| STOMP relay | `PABAL_STOMP_RELAY_HOST`, `PABAL_STOMP_CLIENT_LOGIN`, `PABAL_STOMP_CLIENT_PASSCODE`, `PABAL_STOMP_SYSTEM_LOGIN`, `PABAL_STOMP_SYSTEM_PASSCODE` |
+| WebSocket | `PABAL_WEBSOCKET_ALLOWED_ORIGIN_PATTERNS` |
 
-```text
-GlobalExceptionHandler
-→ currentTraceId
-→ ApiError.of(... traceId ...)
-→ logApiError
-→ MDC traceId 설정 후 warn/error/debug log
-```
+자주 바꾸는 선택 값은 다음과 같다. 전체 목록은 `application-prod.yaml`에 있다.
 
-이 설계 덕분에 client가 받은 `traceId`를 서버 로그 또는 trace 시스템에서 추적할 수 있다.
+| 변수 | 기본값 |
+| --- | --- |
+| `PABAL_REDIS_PORT` | `6379` |
+| `PABAL_REDIS_PASSWORD` | 빈 값 |
+| `PABAL_REDIS_SSL_ENABLED` | `true` |
+| `PABAL_STOMP_RELAY_PORT` | `61614` |
+| `PABAL_STOMP_RELAY_SSL_ENABLED` | `true` |
+| `PABAL_JWT_AUDIENCE` | `pabal-api` |
+| `PABAL_JWT_INTERNAL_ISSUER_ENABLED` | `false` |
+| `PABAL_JWT_INTERNAL_ISSUER_SIGNING_KEY_ID` | `pabal-internal-hs256` |
+| `PABAL_JWT_INTERNAL_ISSUER_SIGNING_MATERIAL` | 빈 값. internal issuer를 켜면 필수 |
 
-## Logging 설정
+## Redis와 STOMP relay의 TLS
 
-Layer: App / Infrastructure
+`prod`는 Redis와 STOMP relay에 TLS로 접속하고 서버 인증서와 hostname을 검증한다.
 
-`application-local.yaml`은 개발 편의를 위해 다음 로그 레벨을 높인다.
+사설 CA를 쓰는 경우:
 
-- `org.springframework.web.socket: DEBUG`
-- `org.springframework.messaging: DEBUG`
-- `org.springframework.security: DEBUG`
-- `com.polarishb.pabal.messenger.infrastructure.realtime.ws: TRACE`
-- `com.polarishb.pabal.messenger.infrastructure.config: TRACE`
-- `com.polarishb.pabal.security: TRACE`
-- `org.flywaydb: DEBUG`
-- `org.springframework.boot.flyway: DEBUG`
+1. `SPRING_SSL_BUNDLE_PEM_{name}_TRUSTSTORE_CERTIFICATE`로 SSL bundle을 정의한다.
+2. `SPRING_DATA_REDIS_SSL_BUNDLE`과 `PABAL_WEBSOCKET_RELAY_SSL_BUNDLE`에 bundle 이름을 지정한다.
 
-운영 profile에서는 이 레벨을 그대로 사용하면 민감 정보나 과도한 로그가 발생할 수 있으므로 별도 조정이 필요하다.
+TLS를 끄면 메시지 내용과 접속 비밀번호가 평문으로 전송된다. broker가 TLS를 지원하지 않을 때만 `PABAL_REDIS_SSL_ENABLED=false`, `PABAL_STOMP_RELAY_SSL_ENABLED=false`로 끈다. relay는 port도 평문 port(RabbitMQ 기본값 `61613`)로 바꾼다.
 
-## WebSocket 관측 포인트
+## JWT 서명 key 교체
 
-Layer: Infrastructure / Security
+internal issuer를 쓸 때만 해당한다.
 
-WebSocket 문제를 조사할 때 우선 확인할 지점은 다음이다.
+1. 새 key를 `PABAL_JWT_INTERNAL_ISSUER_SIGNING_KEY_ID`와 `PABAL_JWT_INTERNAL_ISSUER_SIGNING_MATERIAL`에 넣는다.
+2. 이전 key를 `PABAL_SECURITY_JWT_INTERNALISSUER_PREVIOUSVERIFICATIONKEYS_0_KEYID`와 `PABAL_SECURITY_JWT_INTERNALISSUER_PREVIOUSVERIFICATIONKEYS_0_MATERIAL`에 넣고 배포한다.
+3. access token 최대 수명(기본 90분)과 clock skew(기본 30초)가 지나면 이전 key를 제거하고 다시 배포한다.
 
-- STOMP CONNECT token 추출: `StompConnectAuthenticationInterceptor`
-- 인증 manager wiring: `WebSocketAuthenticationManagerConfig`
-- principal 변환: `PabalJwtAuthenticationConverter`
-- SUBSCRIBE authorization: `RoomSubscriptionAuthorizationManager`
-- outbound destination: `ChatRealtimeDestinations`
-- 실제 전송 adapter: `StompChatRealtimeAdapter`
+key 형식과 검증 규칙은 [인증과 JWT](../security/jwt-claim-design.md#internal-issuer의-서명-key)에 있다.
 
-연동 세부사항은 [Websocket 설정](../realtime/websocket-configuration.md)과 [Pabal STOMP 연동 가이드](../realtime/stomp-guide.md)를 기준으로 본다.
+## 외부 의존성이 실패할 때
 
-## 운영 보강 후보
+| 의존성 | 시작할 때 | 실행 중일 때 |
+| --- | --- | --- |
+| PostgreSQL | 연결, migration, schema 검증에 실패하면 시작하지 않는다 | readiness가 `DOWN`이 된다 |
+| External IdP | issuer 정보를 얻지 못하면 시작하지 않는다 | 새 서명 key를 얻지 못하면 token 검증이 실패할 수 있다 |
+| Redis | 시작을 막지 않는다 | 권한은 DB에서 조회한다. refresh token을 다시 보낸 요청은 이전 응답을 받지 못하고 `401`이 된다. readiness가 `DOWN`이 된다 |
+| STOMP relay | 시작을 막지 않는다 | 저장은 성공한다. 실시간 event는 `realtime_outbox`에 쌓였다가 다시 연결되면 전달된다 |
 
-Status: Planned
+장애를 조사하는 순서는 다음과 같다.
 
-- production exporter 결정
-- trace/log correlation format 표준화
-- actuator exposure 범위 정의
-- WebSocket CONNECT/SUBSCRIBE 실패 metric
-- realtime publish 실패 metric과 retry 정책
-- Flyway migration 실패 alert
-- PostgreSQL/Redis health check를 readiness/liveness로 분리할지 결정
-
-## 점검 체크리스트
-
-- [ ] `/actuator/health`가 기대한 status를 반환하는가?
-- [ ] local collector가 4317/4318을 열고 있는가?
-- [ ] API 오류 응답에 `traceId`가 포함되는가?
-- [ ] 서버 로그에서 같은 `traceId`를 찾을 수 있는가?
-- [ ] WebSocket 실패 시 CONNECT 인증 로그와 SUBSCRIBE 인가 로그를 분리해서 볼 수 있는가?
-- [ ] 운영 profile에서 DEBUG/TRACE 로그가 과도하게 켜져 있지 않은가?
+1. `/actuator/health/readiness`로 PostgreSQL과 Redis를 확인한다.
+2. `pabal.messenger.message.send.total{outcome="failed"}`가 늘었는지 확인한다.
+3. client가 받은 `traceId`로 로그를 찾는다.
+4. 실시간 전달 문제라면 `Failed to deliver realtime outbox` 로그와 broker 연결 상태를 확인한다. `SELECT count(*), min(created_at) FROM realtime_outbox`로 밀린 메시지를 확인한다. 연결과 구독 단계별 확인 위치는 [WebSocket 설정](../realtime/websocket-configuration.md#문제를-조사할-때)에 있다.

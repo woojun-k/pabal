@@ -50,7 +50,7 @@ class ChatRoomWriteRepositoryImplTest extends AbstractPostgresDataJpaTest {
                 "team room",
                 createdAt
         );
-        ChatRoom pending = room.scheduleForDeletion(scheduledAt);
+        ChatRoom pending = room.scheduleForDeletion(scheduledAt, 30);
 
         PersistedChatRoom saved = repository.append(draft(pending));
         ChatRoom deletedRoom = saved.chatRoom().deleteImmediately(deletedAt);
@@ -107,7 +107,8 @@ class ChatRoomWriteRepositoryImplTest extends AbstractPostgresDataJpaTest {
                 saved.state().lastMessageSequence(),
                 null,
                 createdAt,
-                createdAt
+                createdAt,
+                null
         );
         ChatRoomState wrongTenantState = new ChatRoomState(
                 saved.state().id(),
@@ -123,6 +124,7 @@ class ChatRoomWriteRepositoryImplTest extends AbstractPostgresDataJpaTest {
                 null,
                 createdAt,
                 createdAt,
+                null,
                 saved.state().version()
         );
 

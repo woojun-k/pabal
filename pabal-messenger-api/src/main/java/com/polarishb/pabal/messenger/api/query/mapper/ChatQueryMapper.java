@@ -13,7 +13,6 @@ import com.polarishb.pabal.messenger.application.query.output.MessagePageDto;
 import com.polarishb.pabal.messenger.application.query.output.RoomDto;
 import com.polarishb.pabal.messenger.application.query.output.UnreadCountResult;
 import com.polarishb.pabal.security.authentication.PabalPrincipal;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 
@@ -23,7 +22,7 @@ import java.util.UUID;
 public class ChatQueryMapper {
 
     public ListRoomsQuery toListRoomsQuery(Authentication authentication) {
-        PabalPrincipal principal = extractPrincipal(authentication);
+        PabalPrincipal principal = PabalPrincipal.require(authentication);
         return new ListRoomsQuery(principal.tenantId(), principal.userId());
     }
 
@@ -33,7 +32,7 @@ public class ChatQueryMapper {
             Integer size,
             Authentication authentication
     ) {
-        PabalPrincipal principal = extractPrincipal(authentication);
+        PabalPrincipal principal = PabalPrincipal.require(authentication);
         return new ListMessagesQuery(
                 principal.tenantId(),
                 chatRoomId,
@@ -44,12 +43,12 @@ public class ChatQueryMapper {
     }
 
     public ReadMessageQuery toReadMessageQuery(UUID chatRoomId, UUID messageId, Authentication authentication) {
-        PabalPrincipal principal = extractPrincipal(authentication);
+        PabalPrincipal principal = PabalPrincipal.require(authentication);
         return new ReadMessageQuery(principal.tenantId(), chatRoomId, messageId, principal.userId());
     }
 
     public GetUnreadCountQuery toGetUnreadCountQuery(UUID chatRoomId, Authentication authentication) {
-        PabalPrincipal principal = extractPrincipal(authentication);
+        PabalPrincipal principal = PabalPrincipal.require(authentication);
         return new GetUnreadCountQuery(principal.tenantId(), chatRoomId, principal.userId());
     }
 
@@ -94,12 +93,5 @@ public class ChatQueryMapper {
 
     public UnreadCountResponse toUnreadCountResponse(UnreadCountResult result) {
         return new UnreadCountResponse(result.unreadCount());
-    }
-
-    private PabalPrincipal extractPrincipal(Authentication authentication) {
-        if (authentication != null && authentication.getPrincipal() instanceof PabalPrincipal principal) {
-            return principal;
-        }
-        throw new AccessDeniedException("Missing authenticated principal");
     }
 }

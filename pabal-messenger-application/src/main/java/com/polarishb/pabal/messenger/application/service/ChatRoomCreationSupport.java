@@ -1,10 +1,8 @@
 package com.polarishb.pabal.messenger.application.service;
 
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.ChatRoomPersistenceMapper;
-import com.polarishb.pabal.messenger.contract.persistence.chatroom.ChatRoomState;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.PersistedChatRoom;
 import com.polarishb.pabal.messenger.contract.persistence.chatroommember.ChatRoomMemberPersistenceMapper;
-import com.polarishb.pabal.messenger.contract.persistence.chatroommember.ChatRoomMemberState;
 import com.polarishb.pabal.messenger.contract.persistence.chatroommember.PersistedChatRoomMember;
 import com.polarishb.pabal.messenger.domain.exception.DuplicateChannelNameException;
 import com.polarishb.pabal.messenger.domain.model.ChatRoom;
@@ -36,7 +34,7 @@ public class ChatRoomCreationSupport {
     }
 
     public PersistedChatRoom saveRoom(ChatRoom chatRoom) {
-        return chatRoomRepository.append(draft(chatRoom));
+        return chatRoomRepository.append(ChatRoomPersistenceMapper.toDraft(chatRoom));
     }
 
     public void addMembers(
@@ -49,7 +47,7 @@ public class ChatRoomCreationSupport {
     ) {
         List<PersistedChatRoomMember> members = Stream.concat(Stream.of(requesterId), participantIds.stream())
                 .distinct()
-                .map(memberId -> draft(ChatRoomMember.join(
+                .map(memberId -> ChatRoomMemberPersistenceMapper.toDraft(ChatRoomMember.join(
                         tenantId,
                         chatRoomId,
                         memberId,
@@ -63,15 +61,5 @@ public class ChatRoomCreationSupport {
         }
 
         chatRoomMemberRepository.appendAll(members);
-    }
-
-    private PersistedChatRoom draft(ChatRoom room) {
-        ChatRoomState state = ChatRoomPersistenceMapper.toState(room, null);
-        return new PersistedChatRoom(room, state);
-    }
-
-    private PersistedChatRoomMember draft(ChatRoomMember member) {
-        ChatRoomMemberState state = ChatRoomMemberPersistenceMapper.toState(member, null);
-        return new PersistedChatRoomMember(member, state);
     }
 }

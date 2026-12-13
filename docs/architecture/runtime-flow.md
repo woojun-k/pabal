@@ -1,235 +1,109 @@
----
-tags:
-  - pabal
-  - architecture
-  - runtime
-  - cqrs
-  - realtime
----
+# 런타임 흐름
 
-# Pabal 런타임 흐름
+요청이 들어와 저장되고 실시간 event로 나갈 때까지의 흐름과 transaction 경계를 설명한다. endpoint 목록은 [유스케이스 카탈로그](../use-cases/command-query-catalog.md)에 있다.
 
-> 상위 문서: [Pabal 아키텍처 개요](overview.md)
-> 관련 문서: [Pabal 패키지 구조와 레이어](package-structure-and-layers.md), [Pabal 크로스커팅 관심사](cross-cutting-concerns.md), [Pabal Persistence 경계와 데이터 변환](persistence-boundary-and-mapping.md), [Pabal Realtime 이벤트 스키마](../realtime/event-schema.md)
+## 공통 경로
 
-## 1. HTTP Command 흐름
+1. controller가 request를 검증하고 mapper에 넘긴다.
+2. mapper가 `PabalPrincipal`에서 `tenantId`와 `userId`를 꺼내 command나 query를 만든다.
+3. handler가 접근 권한을 검증하고 domain과 port를 호출한다.
+4. repository adapter가 domain, persistence 모델, JPA Entity를 변환한다.
+5. 상태가 바뀌면 listener가 같은 transaction에서 realtime payload를 outbox에 저장한다. 커밋된 뒤 dispatcher가 STOMP로 보낸다.
 
-Layer: API → Application → Domain → Application Port → Infrastructure Adapter
+query는 read repository를 쓰고 같은 방식으로 대화방 접근을 검증한다.
 
-대표 흐름: `sendMessage`
+## 메시지 전송
+
+HTTP와 STOMP가 같은 `SendMessageCommandHandler`를 사용한다.
 
 ```mermaid
-flowchart LR
-    req["POST /api/v1/chat-rooms/{chatRoomId}/messages"] --> controller["ChatCommandController"]
-    controller --> mapper["ChatCommandMapper"]
-    mapper --> command["SendMessageCommand"]
-    command --> handler["SendMessageCommandHandler"]
-    handler --> access["ChatRoomAccessSupport"]
-    handler --> support["MessageSendSupport port"]
-    support --> domain["Message.create"]
-    support --> port["MessageRepository / ChatRoomSequenceRepository"]
-    port --> adapter["MessageSendSupportAdapter / MessageRepositoryImpl"]
-    adapter --> entity["MessageEntity"]
-    entity --> db[(PostgreSQL)]
-    support --> eventPublisher["SpringDomainEventPublisher.publishAfterCommit"]
-    eventPublisher --> listener["MessageSentEventListener"]
-    listener --> realtime["StompChatRealtimeAdapter"]
+sequenceDiagram
+    participant C as Client
+    participant H as SendMessageCommandHandler
+    participant A as ChatRoomAccessSupport
+    participant S as MessageSendSupport
+    participant DB as PostgreSQL
+    participant D as RealtimeOutboxDispatcher
+    participant B as Broker
+
+    C->>H: SendMessageCommand
+    H->>A: loadSendableActiveMember
+    H->>S: findDuplicate(clientMessageId)
+    alt 이미 전송한 메시지
+        H-->>C: 기존 메시지, duplicated=true
+    else 새 메시지
+        H->>S: send(room, message)
+        rect rgb(235, 235, 235)
+            note over S,DB: REQUIRES_NEW transaction
+            S->>DB: 전송자의 멤버 행을 FOR SHARE로 잠금
+            S->>DB: 방 행을 잠그고 sequence와 마지막 메시지 기록
+            S->>DB: 메시지 저장
+            S->>DB: MESSAGE_SENT를 outbox에 저장
+        end
+        H-->>C: 새 메시지, duplicated=false
+        D->>DB: outbox를 순서대로 조회
+        D->>B: MESSAGE_SENT
+        D->>DB: 보낸 행 삭제
+    end
 ```
 
-코드 흐름:
+### 전송 transaction
 
-```text
-ChatCommandController
-→ ChatCommandMapper
-→ SendMessageCommand
-→ SendMessageCommandHandler
-→ ChatRoomAccessSupport.loadSendableActiveMember
-→ RoomParticipantDirectoryPort.existsActiveTenantMember
-→ MessageSendSupport.findDuplicate
-→ Message.create
-→ MessageSendSupportAdapter.send
-→ ChatRoomSequenceRepository.allocateNextMessageSequence
-→ MessageRepository.append
-→ MessageWriteRepositoryImpl
-→ MessageEntity
-→ SpringDomainEventPublisher.publishAfterCommit
-→ MessageSentEventListener
-→ StompChatRealtimeAdapter
-```
+`SendMessageCommandHandler`와 `SendReplyCommandHandler`는 transaction을 열지 않는다. 쓰기는 `MessageSendSupport.send`의 `REQUIRES_NEW` transaction 하나에서만 일어난다.
 
-포인트:
+handler가 바깥 transaction을 열면 전송 한 건이 DB connection 두 개를 동시에 점유한다. 그러면 connection pool 크기만큼의 동시 전송이 서로를 기다리며 멈춘다. `MessageSendConnectionUsageIntegrationTest`가 pool 크기 1에서 이 동작을 검증한다.
 
-- `tenantId`, `userId`는 `PabalPrincipal`에서 추출한다.
-- `ChatRoomAccessSupport.loadSendableActiveMember`는 room active member 여부와 별도로 `RoomParticipantDirectoryPort.existsActiveTenantMember`를 통해 sender가 user module의 active tenant user인지 확인한다.
-- 중복 전송은 `clientMessageId` 기반으로 흡수한다.
-- 메시지 sequence는 `ChatRoomSequenceRepositoryImpl`이 `chat_room.last_message_sequence`를 증가시켜 할당한다.
-- application은 `MessageSendSupport` interface만 의존하고, 실제 `REQUIRES_NEW` transaction은 infrastructure의 `MessageSendSupportAdapter`가 가진다.
-- room event는 transaction commit 이후 listener를 통해 전송된다.
+사전 검증과 저장 사이에 탈퇴나 방 삭제 예약이 커밋될 수 있다. 그래서 `send`는 transaction 안에서 두 가지를 다시 확인한다.
 
-## 2. HTTP Query 흐름
+- 전송자의 활성 멤버 행을 `FOR SHARE`로 잠근다. 진행 중인 전송이 있으면 탈퇴가 기다리고, 탈퇴가 먼저 커밋되면 전송이 거부된다.
+- sequence를 할당하는 `UPDATE`가 방 행을 잠그면서 상태가 `ACTIVE`인지 확인한다.
 
-Layer: API → Application → Application Port → Infrastructure Adapter → API
+### 같은 방에 전송이 몰릴 때
 
-대표 흐름: `listMessages`
+sequence는 방마다 빈 번호 없이 커밋 순서대로 늘어난다. 그래서 같은 방의 전송은 방 행의 잠금을 기다리며 한 건씩 처리된다. 방 하나의 처리량은 잠금을 잡고 있는 시간이 정하고, 방이 다르면 서로 기다리지 않는다.
 
-```mermaid
-flowchart LR
-    req["GET /api/v1/chat-rooms/{chatRoomId}/messages"] --> controller["ChatQueryController"]
-    controller --> mapper["ChatQueryMapper"]
-    mapper --> query["ListMessagesQuery"]
-    query --> handler["ListMessagesHandler"]
-    handler --> access["ChatRoomReadAccessSupport"]
-    handler --> port["MessageReadRepository"]
-    port --> adapter["MessageReadRepositoryImpl"]
-    adapter --> jpa["MessageReadJpaRepository"]
-    jpa --> entity["MessageEntity"]
-    entity --> dto["MessageQueryMapper / MessageDto"]
-    dto --> response["MessagePageResponse"]
-```
+잠금 시간을 줄이려고 다음 순서를 지킨다. `send`를 바꿀 때 방 행을 잠근 뒤에 조회나 검증을 넣지 않는다.
 
-포인트:
+- 멤버 확인은 방 행을 잠그기 전에 끝낸다.
+- sequence 할당과 `last_message_*` 기록은 `UPDATE` 한 번으로 한다. 이때 메시지는 아직 저장되지 않았으므로 `fk_chat_room_last_message`는 커밋할 때 검사한다.
+- 메시지 ID는 저장하기 전에 애플리케이션이 만든다.
 
-- read 흐름도 room/member 접근 검증을 먼저 수행한다.
-- cursor는 message `sequence` 기준이며, DB에서는 내림차순으로 읽고 response에는 오래된 순서로 뒤집는다.
-- `DELETED` 메시지는 sequence 보존을 위해 조회될 수 있으나 DTO content는 tombstone 값 `[deleted]`로 마스킹한다.
-- unread count는 sender 자신과 `DELETED` 메시지를 제외한다.
+### 중복 전송
 
-## 3. User HTTP 흐름
+같은 tenant, room, sender, `clientMessageId`의 재요청은 기존 메시지를 `duplicated=true`로 반환한다. 동시에 들어온 요청은 `uq_message_client_id` 제약이 막는다. 제약 위반은 `DuplicateMessageException`으로 바뀌고, handler가 기존 메시지를 다시 조회해 응답한다.
 
-Layer: API → Application → Domain → Application Port → Infrastructure Adapter
+## 1:1 대화방 생성
 
-대표 흐름: `createMe`
+`GetOrCreateDirectRoomCommandHandler`는 기존 mapping을 먼저 조회한다. 없으면 `DirectRoomCreationService`가 방, 멤버 두 명, mapping을 만든다. 두 요청이 동시에 생성하면 `uq_direct_chat_mapping` 제약이 하나를 거부하고, 거부된 요청은 먼저 생성된 mapping을 다시 조회해 반환한다.
 
-```mermaid
-flowchart LR
-    req["POST /api/v1/users/me"] --> controller["UserCommandController"]
-    controller --> mapper["UserCommandMapper"]
-    mapper --> command["CreateUserCommand"]
-    command --> handler["CreateUserCommandHandler"]
-    handler --> tenantContract["TenantContract.existsActiveTenant"]
-    handler --> domain["User.create"]
-    handler --> port["UserRepository"]
-    port --> adapter["UserRepositoryImpl"]
-    adapter --> entity["TenantUserEntity"]
-    entity --> db[(PostgreSQL)]
-```
+## 읽음 처리
 
-포인트:
+`MarkReadCommandHandler`는 요청한 메시지의 sequence를 현재 read cursor와 비교한다.
 
-- `tenantId`, `userId`는 `PabalPrincipal`에서 추출하고 request body에는 `name`만 받는다.
-- `CreateUserCommandHandler`는 `TenantContract.existsActiveTenant`로 active tenant를 먼저 확인한다. 중복 userId가 이미 있으면 duplicate user 예외가 tenant 검증보다 먼저 발생한다.
-- `tenant_user`는 user module의 source of truth다.
-- Messenger가 participant 존재를 확인할 때는 `UserContractService`를 통해 active tenant user 여부를 조회한다.
+| 요청 sequence | cursor 저장 | `MessageReadEvent` 발행 |
+| --- | --- | --- |
+| 현재보다 큼 | 함 | 함 |
+| 현재와 같음 | 읽은 시각과 메시지 ID만 갱신 | 안 함 |
+| 현재보다 작음 | 안 함 | 안 함 |
 
-## 4. Workspace HTTP 흐름
+## event 발행
 
-Layer: API → Application → Domain → Application Port → Infrastructure Adapter
+event는 업무 데이터와 같은 transaction에서 `realtime_outbox`에 저장한다. 둘은 함께 커밋되거나 함께 취소된다. 이 방식을 선택한 이유는 [ADR-0017](../adr/0017-deliver-realtime-events-through-outbox.md)에 있다.
 
-대표 흐름: `createWorkspace`
+1. handler가 상태를 저장하고 `DomainEventPublisher.publish`를 호출한다.
+2. application의 listener가 같은 transaction에서 payload를 만들고 `ChatRealtimePort`를 호출한다. listener가 실패하면 상태 변경도 취소된다.
+3. `StompChatRealtimeAdapter`가 destination과 payload를 outbox에 저장한다.
+4. 커밋되면 `RealtimeOutboxDispatcher`가 저장된 순서대로 broker에 보내고, 보낸 행을 지운다.
 
-```mermaid
-flowchart LR
-    req["POST /api/v1/workspaces"] --> controller["WorkspaceCommandController"]
-    controller --> mapper["WorkspaceCommandMapper"]
-    mapper --> command["CreateWorkspaceCommand"]
-    command --> handler["CreateWorkspaceCommandHandler"]
-    handler --> tenantContract["TenantContract.existsActiveTenant"]
-    handler --> userContract["UserContract.existsUserInTenant"]
-    handler --> workspace["Workspace.create"]
-    handler --> workspaceRepo["WorkspaceRepository"]
-    handler --> member["WorkspaceMember.joinOwner"]
-    handler --> memberRepo["WorkspaceMemberRepository"]
-    workspaceRepo --> workspaceAdapter["WorkspaceRepositoryImpl"]
-    memberRepo --> memberAdapter["WorkspaceMemberRepositoryImpl"]
-    workspaceAdapter --> db[(PostgreSQL)]
-    memberAdapter --> db
-```
+listener는 STOMP destination을 직접 만들지 않는다. event별 payload는 [STOMP 연동 가이드](../realtime/stomp-guide.md#room-event)에 있다.
 
-포인트:
+전달에서 보장하는 것과 보장하지 않는 것은 다음과 같다.
 
-- `tenantId`, `ownerId`는 `PabalPrincipal`에서 추출하고 request body에는 `name`만 받는다.
-- workspace 생성은 active tenant와 active tenant user owner를 모두 요구한다.
-- 생성된 workspace id로 owner `WorkspaceMember`를 만들고 `OWNER` role, `ACTIVE` status로 저장한다.
-- Messenger channel participant validation은 `WorkspaceContractService`를 통해 active workspace member를 batch 조회한다.
+- broker에 연결할 수 없거나 전송에 실패하면 행을 지우지 않고 다시 보낸다. 애플리케이션이 재시작해도 이어서 보낸다.
+- 같은 메시지를 두 번 보낼 수 있다. payload는 저장된 값 그대로라서 `eventId`가 같다.
+- 여러 instance가 있어도 한 번에 한 instance만 보내므로 저장된 순서를 지킨다. 앞 메시지를 보내지 못하면 뒤 메시지도 기다린다.
+- client 연결마다 broker가 보낸 순서대로 전달한다. 설정은 [WebSocket 설정](../realtime/websocket-configuration.md#전달-순서)에 있다.
+- broker에 전달하는 것까지만 보장한다. 그때 연결돼 있지 않은 client는 받지 못하므로 다시 연결한 뒤 메시지 목록을 조회해야 한다.
+- 입력 중 상태는 저장하지 않고 바로 보낸다. 실패하면 다시 보내지 않는다.
 
-## 5. Realtime inbound 흐름
-
-Layer: Infrastructure Security → API → Application → Application Port → Infrastructure Adapter
-
-```mermaid
-flowchart LR
-    client["STOMP Client"] --> connect["CONNECT"]
-    connect --> interceptor["StompConnectAuthenticationInterceptor"]
-    interceptor --> authManager["WebSocketAuthenticationManagerConfig"]
-    authManager --> converter["PabalJwtAuthenticationConverter"]
-    converter --> stompToken["StompAuthenticationToken"]
-    client --> send["SEND /app/chat.message.send|edit|delete|chat.typing.start|stop"]
-    send --> controller["ChatRealtimeCommandController"]
-    controller --> command["Message command / SendTypingCommand"]
-    command --> handler["Message command handler / SendTypingCommandHandler"]
-    handler --> access["ChatRoomAccessSupport"]
-    handler --> port["ChatRealtimePort"]
-    port --> adapter["StompChatRealtimeAdapter"]
-```
-
-코드 흐름:
-
-```text
-StompConnectAuthenticationInterceptor
-→ WebSocketAuthenticationManagerConfig
-→ PabalJwtAuthenticationConverter
-→ StompAuthenticationToken
-→ ChatRealtimeCommandController
-→ SendMessageCommandHandler / SendTypingCommandHandler
-→ Message persistence + after-commit room event / ChatRealtimePort.publishTyping
-→ StompChatRealtimeAdapter
-```
-
-포인트:
-
-- CONNECT 인증은 STOMP native header `Authorization: Bearer ...` 또는 `access_token`을 사용한다.
-- STOMP accessor user는 `PabalJwtAuthenticationToken`을 감싼 `StompAuthenticationToken`이며, principal은 `PabalPrincipal`로 유지된다.
-- `SendMessageWsRequest.tenantId`와 `TypingRequest.tenantId`는 principal tenant와 반드시 일치해야 한다.
-- message send는 HTTP `SendMessage`와 같은 application handler를 사용하고, commit 이후 room event로 broadcast된다.
-- typing은 DB 상태 변경 없이 `TypingEventPayload`를 topic으로 보낸다.
-
-## 6. Realtime outbound 흐름
-
-Layer: Domain Event → Application Listener → Application Port → Infrastructure Adapter
-
-```mermaid
-flowchart LR
-    stateChange["State Change"] --> event["DomainEvent"]
-    event --> afterCommit["publishAfterCommit"]
-    afterCommit --> listener["MessageSentEventListener 등"]
-    listener --> payload["Realtime Payload"]
-    payload --> envelope["RoomEventEnvelope"]
-    envelope --> port["ChatRealtimePort"]
-    port --> adapter["StompChatRealtimeAdapter"]
-    adapter --> topic["/topic/tenants/{tenantId}/chat-rooms/{chatRoomId}/events"]
-```
-
-주요 listener:
-
-- `MessageSentEventListener`
-- `MessageEditedEventListener`
-- `MessageDeletedEventListener`
-- `MessageReadEventListener`
-- `MemberJoinedEventListener`
-- `MemberLeftEventListener`
-
-## 7. 읽을 때 추천하는 디버깅 순서
-
-1. controller entry 확인
-2. mapper에서 principal이 command/query로 바뀌는 방식 확인
-3. handler에서 support/service와 port 호출 순서 확인
-4. domain entity가 어떤 invariant를 강제하는지 확인
-5. repository adapter가 `State`/JPA Entity를 변환하는 방식 확인
-6. event listener가 어떤 realtime payload를 보내는지 확인
-
-## 연결 문서
-
-- 레이어 책임은 [Pabal 패키지 구조와 레이어](package-structure-and-layers.md)
-- 인증/인가/멀티테넌시 관점은 [Pabal 크로스커팅 관심사](cross-cutting-concerns.md)
-- persistence 모델 변환은 [Pabal Persistence 경계와 데이터 변환](persistence-boundary-and-mapping.md)
-- realtime payload는 [Pabal Realtime 이벤트 스키마](../realtime/event-schema.md)
+알림을 놓쳐도 `pabal.messenger.realtime-outbox.poll-interval-ms`(기본 1초)마다 outbox를 다시 확인한다.

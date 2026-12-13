@@ -2,6 +2,7 @@ package com.polarishb.pabal.messenger.application.command.handler;
 
 import com.polarishb.pabal.messenger.application.command.input.SendMessageCommand;
 import com.polarishb.pabal.messenger.application.command.output.SendMessageResult;
+import com.polarishb.pabal.messenger.application.port.out.observability.MessageSendMetrics;
 import com.polarishb.pabal.messenger.application.port.out.time.ClockPort;
 import com.polarishb.pabal.messenger.application.service.ChatRoomAccessSupport;
 import com.polarishb.pabal.messenger.application.service.MessageSendSupport;
@@ -11,7 +12,6 @@ import com.polarishb.pabal.messenger.contract.persistence.chatroom.PersistedChat
 import com.polarishb.pabal.messenger.contract.persistence.chatroommember.ChatRoomMemberState;
 import com.polarishb.pabal.messenger.contract.persistence.chatroommember.PersistedChatRoomMember;
 import com.polarishb.pabal.messenger.contract.persistence.message.MessageState;
-import com.polarishb.pabal.messenger.contract.persistence.message.PersistedMessage;
 import com.polarishb.pabal.messenger.domain.exception.DuplicateMessageException;
 import com.polarishb.pabal.messenger.domain.model.ChatRoom;
 import com.polarishb.pabal.messenger.domain.model.ChatRoomMember;
@@ -33,6 +33,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -49,6 +50,9 @@ class SendMessageCommandHandlerTest {
 
     @Mock
     private ClockPort clockPort;
+
+    @Mock
+    private MessageSendMetrics messageSendMetrics;
 
     @InjectMocks
     private SendMessageCommandHandler sendMessageCommandHandler;
@@ -78,7 +82,8 @@ class SendMessageCommandHandlerTest {
                         0L,
                         null,
                         now,
-                        now
+                        now,
+                        null
                 ),
                 new ChatRoomState(
                         chatRoomId,
@@ -94,6 +99,7 @@ class SendMessageCommandHandlerTest {
                         null,
                         now,
                         now,
+                        null,
                         0L
                 )
         );
@@ -142,14 +148,12 @@ class SendMessageCommandHandlerTest {
                 null,
                 0L
         );
-        PersistedMessage saved = new PersistedMessage(Message.reconstitute(savedState.snapshot()), savedState);
-
         when(clockPort.now()).thenReturn(now);
         when(chatRoomAccessSupport.loadSendableActiveMember(tenantId, chatRoomId, senderId))
                 .thenReturn(new ChatRoomAccess(chatRoom, member));
         when(messageSendSupport.findDuplicate(command)).thenReturn(Optional.empty());
-        when(messageSendSupport.send(any(PersistedChatRoom.class), any(Message.class))).thenReturn(saved);
-        when(messageSendSupport.toSentResult(saved)).thenReturn(new SendMessageResult(messageId, 1L, clientMessageId, now, false));
+        when(messageSendSupport.send(any(PersistedChatRoom.class), any(Message.class))).thenReturn(savedState);
+        when(messageSendSupport.toSentResult(savedState)).thenReturn(new SendMessageResult(messageId, 1L, clientMessageId, now, false));
 
         SendMessageResult result = sendMessageCommandHandler.handle(command);
 
@@ -159,6 +163,9 @@ class SendMessageCommandHandlerTest {
         assertThat(messageCaptor.getValue().getCreatedAt()).isEqualTo(now);
         assertThat(messageCaptor.getValue().getSequence()).isNull();
         assertThat(result.createdAt()).isEqualTo(now);
+        verify(messageSendMetrics).recordSent();
+        verify(messageSendMetrics, never()).recordDuplicate();
+        verify(messageSendMetrics, never()).recordFailed();
     }
 
     @Test
@@ -186,7 +193,8 @@ class SendMessageCommandHandlerTest {
                         0L,
                         null,
                         now,
-                        now
+                        now,
+                        null
                 ),
                 new ChatRoomState(
                         chatRoomId,
@@ -202,6 +210,7 @@ class SendMessageCommandHandlerTest {
                         null,
                         now,
                         now,
+                        null,
                         0L
                 )
         );
@@ -250,7 +259,6 @@ class SendMessageCommandHandlerTest {
                 null,
                 0L
         );
-        PersistedMessage duplicate = new PersistedMessage(Message.reconstitute(duplicateState.snapshot()), duplicateState);
         SendMessageResult duplicateResult = new SendMessageResult(messageId, 1L, clientMessageId, now, true);
 
         when(clockPort.now()).thenReturn(now);
@@ -259,13 +267,37 @@ class SendMessageCommandHandlerTest {
         when(messageSendSupport.findDuplicate(command)).thenReturn(Optional.empty());
         when(messageSendSupport.send(any(PersistedChatRoom.class), any(Message.class)))
                 .thenThrow(new DuplicateMessageException());
-        when(messageSendSupport.loadDuplicate(command)).thenReturn(duplicate);
-        when(messageSendSupport.toDuplicateResult(duplicate)).thenReturn(duplicateResult);
+        when(messageSendSupport.loadDuplicate(command)).thenReturn(duplicateState);
+        when(messageSendSupport.toDuplicateResult(duplicateState)).thenReturn(duplicateResult);
 
         SendMessageResult result = sendMessageCommandHandler.handle(command);
 
         assertThat(result).isEqualTo(duplicateResult);
         verify(messageSendSupport).loadDuplicate(command);
         verify(messageSendSupport, never()).toSentResult(any());
+        verify(messageSendMetrics).recordDuplicate();
+        verify(messageSendMetrics, never()).recordSent();
+        verify(messageSendMetrics, never()).recordFailed();
+    }
+
+    @Test
+    void handle_records_failed_metric_when_send_flow_throws() {
+        UUID tenantId = UUID.randomUUID();
+        UUID chatRoomId = UUID.randomUUID();
+        UUID senderId = UUID.randomUUID();
+        UUID clientMessageId = UUID.randomUUID();
+
+        SendMessageCommand command = new SendMessageCommand(tenantId, senderId, chatRoomId, clientMessageId, "hello");
+
+        when(chatRoomAccessSupport.loadSendableActiveMember(tenantId, chatRoomId, senderId))
+                .thenThrow(new IllegalStateException("room unavailable"));
+
+        assertThatThrownBy(() -> sendMessageCommandHandler.handle(command))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("room unavailable");
+
+        verify(messageSendMetrics).recordFailed();
+        verify(messageSendMetrics, never()).recordSent();
+        verify(messageSendMetrics, never()).recordDuplicate();
     }
 }

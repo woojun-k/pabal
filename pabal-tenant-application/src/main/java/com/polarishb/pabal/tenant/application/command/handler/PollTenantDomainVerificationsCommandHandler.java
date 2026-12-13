@@ -28,7 +28,7 @@ public class PollTenantDomainVerificationsCommandHandler implements CommandHandl
     @Override
     public PollTenantDomainVerificationsResult handle(PollTenantDomainVerificationsCommand command) {
         Instant now = clockPort.now();
-        List<UUID> registrationIds = tenantRegistrationRepository.findPendingVerificationIds(now, command.limit());
+        List<UUID> registrationIds = tenantRegistrationRepository.claimPendingVerifications(now, command.limit());
 
         int verifiedCount = 0;
         int failedCount = 0;

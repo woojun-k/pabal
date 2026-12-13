@@ -17,7 +17,7 @@ public record PersistedChatRoomMember(
     }
 
     /**
-     * 불변 도메인 전이 결과(next)를 조회 당시 persistence 기준점(state)에 다시 묶는다.
+     * state는 조회 당시 version을 담은 optimistic lock 기준점이므로 전이 후에도 바꾸지 않는다.
      */
     public PersistedChatRoomMember withMember(ChatRoomMember next) {
         Objects.requireNonNull(next);

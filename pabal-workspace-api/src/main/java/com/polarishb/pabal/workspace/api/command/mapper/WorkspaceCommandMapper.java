@@ -5,7 +5,6 @@ import com.polarishb.pabal.workspace.api.command.http.request.CreateWorkspaceReq
 import com.polarishb.pabal.workspace.api.command.http.response.CreateWorkspaceResponse;
 import com.polarishb.pabal.workspace.application.command.input.CreateWorkspaceCommand;
 import com.polarishb.pabal.workspace.application.command.output.CreateWorkspaceResult;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 
@@ -16,7 +15,7 @@ public class WorkspaceCommandMapper {
             CreateWorkspaceRequest request,
             Authentication authentication
     ) {
-        PabalPrincipal principal = extractPrincipal(authentication);
+        PabalPrincipal principal = PabalPrincipal.require(authentication);
         return new CreateWorkspaceCommand(
                 principal.tenantId(),
                 principal.userId(),
@@ -33,12 +32,5 @@ public class WorkspaceCommandMapper {
                 result.ownerId(),
                 result.createdAt()
         );
-    }
-
-    private PabalPrincipal extractPrincipal(Authentication authentication) {
-        if (authentication != null && authentication.getPrincipal() instanceof PabalPrincipal principal) {
-            return principal;
-        }
-        throw new AccessDeniedException("Missing authenticated principal");
     }
 }

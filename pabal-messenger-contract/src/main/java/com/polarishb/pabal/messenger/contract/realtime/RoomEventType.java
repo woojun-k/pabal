@@ -6,5 +6,6 @@ public enum RoomEventType {
     MESSAGE_DELETED,
     MESSAGE_READ,
     MEMBER_JOINED,
-    MEMBER_LEFT
+    MEMBER_LEFT,
+    ROOM_DELETED
 }

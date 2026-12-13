@@ -1,223 +1,98 @@
----
-tags:
-  - pabal
-  - security
-  - jwt
----
+# 인증과 JWT
 
-# Pabal 보안과 JWT Claim 설계
+HTTP와 STOMP는 같은 JWT로 인증한다. 인증 결과는 항상 `PabalPrincipal(userId, tenantId, subject)`이다. 권한 판정은 [권한 모델](authorization-governance.md)에서 설명한다.
 
-> 상위 문서: [Pabal 상세 설계 허브](../design/design-hub.md)
-> 관련 문서: [Pabal Authorization Governance와 RBAC Permission 모델](authorization-governance.md), [Pabal 인가 경계와 멀티테넌시 체크포인트](authorization-and-multitenancy.md), [Pabal STOMP 연동 가이드](../realtime/stomp-guide.md), [Websocket 설정](../realtime/websocket-configuration.md)
+## Claim
 
-## 개요
-
-Layer: Security
-Status: Implemented
-
-Pabal은 JWT를 `PabalPrincipal(userId, tenantId, subject)`로 정규화한다. 이 principal이 HTTP command/query와 STOMP 인증/인가의 기준이며, role/permission authority는 application `PermissionPort` 구현에서 RBAC 판단의 입력으로만 사용한다. JWT converter는 authority normalization만 담당하고, role-permission matrix와 persisted user-role assignment는 [Authorization Governance 문서](authorization-governance.md)와 `rbac_*` 테이블을 기준으로 관리한다.
-
-`PabalPrincipal`은 Spring Messaging 타입을 노출하지 않는다. STOMP user destination에 필요한 `DestinationUserNameProvider` 구현은 messenger infrastructure의 adapter 타입이 담당한다.
-
-## 설정 속성
-
-Code: `JwtSecurityProperties`
-
-Prefix: `pabal.security.jwt`
-
-| Property | 기본/현재 값 | 의미 |
+| Claim | 쓰임 | 설정 |
 | --- | --- | --- |
-| `issuer-uri` | env 또는 local-dev | issuer 검증 |
-| `audience` | `pabal-api` | audience 검증 |
-| `user-id-claim` | `uid` | `PabalPrincipal.userId` source |
-| `tenant-id-claim` | `tenant_id` | `PabalPrincipal.tenantId` source |
-| `principal-claim` | `sub` | `PabalPrincipal.subject` source |
-| `clock-skew` | `30s` | token validation skew |
-| `access-token-min-ttl` | `60m` | 내부 issuer/local access token의 최소 TTL |
-| `access-token-max-ttl` | `90m` | 내부 issuer/local access token의 최대 TTL |
-| `refresh-token-ttl` | `7d` | 내부 issuer/local refresh token TTL |
-| `refresh-token.reuse-grace-period` | `3s` | used refresh token replay 허용 시간 |
-| `refresh-token.request-idempotency-ttl` | `30s` | `X-Request-ID` refresh 응답 Redis cache TTL |
-| `local-secret` | env | local/test HS256 token secret |
+| `uid` | `PabalPrincipal.userId` | `user-id-claim` |
+| `tenant_id` | `PabalPrincipal.tenantId` | `tenant-id-claim` |
+| `sub` | `PabalPrincipal.subject` | `principal-claim` |
+| `aud` | `audience`(기본 `pabal-api`)와 비교 | `audience` |
+| `iss` | `issuer-uri`와 비교. `local`에서는 비교하지 않는다 | `issuer-uri` |
 
-## principal mapping
+설정 이름은 `pabal.security.jwt` 아래에 있다. 위 claim 이름은 기본값이며 설정으로 바꿀 수 있다. `test` profile은 [다른 이름](../architecture/local-runtime.md#profile별-차이)을 쓴다. 필수 claim이 없거나 사용자와 tenant ID가 UUID가 아니면 인증에 실패한다.
 
-Code:
+Internal issuer가 허용하는 시계 오차는 `clock-skew`(기본 30초)다. External IdP와 `local`은 이 설정을 쓰지 않고 60초를 허용한다.
 
-- `PabalJwtAuthenticationConverter`
-- `PabalPrincipal`
-- `PabalJwtAuthenticationToken`
+권한에 쓰는 claim은 다음 authority로 바꾼다.
 
-흐름:
-
-```text
-Jwt
-→ PabalJwtAuthenticationConverter
-→ PabalPrincipal(userId, tenantId, subject)
-→ PabalJwtAuthenticationToken
-```
-
-필수 claim 중 하나라도 없으면 JWT conversion은 실패한다.
-
-## authority mapping
-
-Code:
-
-- `PabalJwtAuthenticationConverter`
-- `AuthorityNormalizer`
-
-기본 Spring scope mapping에 더해 다음 claim을 authority로 병합한다.
-
-| Claim | 입력 예 | Authority |
+| Claim | 예 | Authority |
 | --- | --- | --- |
 | `scope`, `scp` | `messenger:channel:create` | `SCOPE_messenger:channel:create` |
-| `permissions` | `["messenger:channel:create"]` | `messenger:channel:create` |
-| `roles` | `["tenant_admin"]` | `ROLE_TENANT_ADMIN` |
-| `roles` | `["tenant:{tenantId}:admin"]` | `ROLE_TENANT_{NORMALIZED_TENANT_ID}_ADMIN` |
-| `roles` | `["workspace:{workspaceId}:owner"]` | `ROLE_WORKSPACE_{NORMALIZED_WORKSPACE_ID}_OWNER` |
-| `realm_access.roles` | Keycloak realm role | `ROLE_*` |
-| `resource_access.*.roles` | Keycloak client role | `ROLE_*` |
+| `permissions` | `messenger:channel:create` | `messenger:channel:create` |
+| `roles` | `tenant_admin` | `ROLE_TENANT_ADMIN` |
+| `roles` | `workspace:{workspaceId}:owner` | `ROLE_WORKSPACE_{WORKSPACE_ID}_OWNER` |
+| `realm_access.roles`, `resource_access.*.roles` | `pabal-admin` | `ROLE_PABAL_ADMIN` |
 
-role은 대문자와 underscore로 정규화하고 `ROLE_` prefix가 없으면 추가한다. `:`와 `-`도 `_`로 바꿔 scoped role을 안정적으로 비교한다. permission 값은 bounded context application의 `FineGrainedPermission.value()`와 맞춰야 한다.
+역할 이름은 대문자로 바꾸고 `:`와 `-`를 `_`로 바꾼다. ID의 hyphen도 `_`가 된다.
 
-JWT claim 관리 원칙:
+## 발급 방식
 
-- JWT는 tenant/user identity와 authority input을 전달한다.
-- JWT는 permission source of truth가 아니다. 운영 권한 변경 반영은 `RbacPermissionStore`의 DB/cache 조회 경로가 담당한다.
-- JWT converter는 role-permission mapping을 알지 않는다.
-- role은 coarse-grained RBAC 입력이고, use case에서는 fine-grained permission으로 판정한다.
-- 가능하면 `tenant:{tenantId}:{permission}`, `workspace:{workspaceId}:{permission}`, `room:{chatRoomId}:{permission}` 같은 scoped authority를 사용한다.
-- workspace owner/admin 같은 업무 role source는 JWT만 신뢰하지 않고 `WorkspaceContract`로도 조회한다.
+`local`이 아닌 profile은 두 방식 중 하나를 쓴다. 나눈 이유는 [ADR-0016](../adr/0016-separate-external-idp-and-internal-jwt-issuer-modes.md)에 있다.
 
-## access token / refresh token lifecycle
+| | External IdP | Internal issuer |
+| --- | --- | --- |
+| `internal-issuer.enabled` | `false`(`prod` 기본값) | `true`(`test` 기본값) |
+| token 발급과 회전 | IdP | Pabal |
+| 서명 검증 | IdP의 공개 key | 설정한 HS256 key |
+| refresh, revoke endpoint | 없음. 요청하면 `401` | 있음 |
 
-Layer: Security / App
+`local` profile은 이 설정과 관계없이 `local-secret`의 key로 발급하고 검증한다. 값이 없으면 실행할 때마다 임의의 key를 만든다.
 
-Status: Implemented for internal/local issuer path; external IdP refresh remains provider-owned
+Internal issuer에는 아직 로그인 endpoint가 없다. 첫 token pair는 `RefreshTokenService.issueTokenPair`가 발급하지만 이를 호출하는 API가 없다.
 
-Pabal의 권장 운영 모델은 짧은 access token, opaque refresh token, DB/Redis-backed RBAC permission check 조합이다.
+## Internal issuer의 서명 key
 
-```text
-Access Token
-  - JWT
-  - 발급 시 TTL을 60~90분 사이에서 무작위로 할당
-  - tenant/user identity와 최소 authority input만 포함
+- `signing-material`은 UTF-8 문자열이나 `base64:`로 시작하는 Base64 값이다. 32 byte 이상이어야 한다.
+- 발급한 token의 header에 `signing-key-id`를 `kid`로 넣는다.
+- `previous-verification-keys`는 key를 교체하는 동안 이전 token을 검증할 때만 쓴다. 교체 순서는 [운영 문서](../architecture/observability-and-operations.md#jwt-서명-key-교체)에 있다.
+- key가 없거나 짧거나, Base64가 잘못됐거나, `kid`가 중복되면 애플리케이션이 시작하지 않는다.
 
-Refresh Token
-  - opaque random token
-  - DB에는 SHA-256 hash만 저장
-  - 기본 TTL 7일
-  - refresh 시 rotate: 기존 token에 used_at/revoked_at/replaced_by_token_id 기록, 새 token 저장
-  - used token replay가 3초 grace period 안이면 Redis cache의 기존 token pair 반환
-  - X-Request-ID가 같으면 30초 TTL 동안 Redis cache에서 동일 응답 반환
+## Access token과 refresh token
 
-Authorization Check
-  - JWT identity 확인
-  - RbacPermissionStore가 DB/Redis에서 current permission 조회
-```
+| | Access token | Refresh token |
+| --- | --- | --- |
+| 형식 | JWT | 임의의 32 byte를 Base64 URL로 바꾼 43자 문자열 |
+| 수명 | 60~90분 중 임의의 값(`access-token-min-ttl`, `access-token-max-ttl`) | 7일(`refresh-token-ttl`) |
+| 저장 | 저장하지 않음 | SHA-256 hash만 DB에 저장 |
 
-Code:
+`POST /api/v1/auth/tokens/refresh`는 기존 refresh token을 폐기하고 새 token pair를 발급한다.
 
-- `RefreshTokenService`
-- `RefreshTokenStore`
-- `JdbcRefreshTokenStore`
-- `RedisRefreshTokenReplayCache`
-- `RefreshTokenController`
-- Flyway `V9__security_refresh_tokens.sql`
+### 같은 요청이 두 번 올 때
 
-HTTP endpoint:
+network 재시도를 공격으로 오해하지 않도록 짧은 시간 동안 같은 응답을 다시 준다.
 
-```text
-POST /api/v1/auth/tokens/refresh
-POST /api/v1/auth/tokens/revoke
-```
+- 사용한 refresh token이 3초(`refresh-token.reuse-grace-period`) 안에 다시 오면 이미 발급한 token pair를 반환한다.
+- `X-Request-ID`와 refresh token이 같은 요청은 30초(`refresh-token.request-idempotency-ttl`) 동안 같은 응답을 받는다.
 
-`/api/v1/auth/tokens/refresh`는 refresh token 자체가 credential이므로 bearer access token 없이 접근 가능하다. 유효한 refresh token이면 새 access token과 새 refresh token을 반환하고, 기존 refresh token은 `used_at`과 함께 revoke한다. 서버는 성공 응답을 Redis에 짧게 저장한다. 같은 `X-Request-ID`와 refresh token hash 조합이 다시 들어오면 DB 조회 전에 동일 응답을 반환하고, 이미 사용된 refresh token이 grace period 안에 다시 들어오면 `used_at` 기준으로 Redis replay cache의 기존 token pair를 반환한다. DB `used_at` 기준 grace period는 탈취 replay가 정상 요청처럼 처리되는 시간을 줄이기 위해 3초로 짧게 유지하고, Redis `X-Request-ID` idempotency TTL은 네트워크 재시도 완충을 위해 30초로 둔다. grace period를 지난 재사용이 감지되면 replacement chain을 best-effort revoke해 탈취된 token family의 추가 사용을 차단한다. 서버는 Pabal이 발급하는 Base64 URL opaque token 형식과 맞지 않는 refresh token을 DB 조회 전에 거부한다.
+응답은 Redis에 보관한다. Redis를 쓸 수 없으면 다시 보낸 요청은 `401`이 된다. 반환하기 전에 그 refresh token이 DB에서 아직 유효한지 확인하므로, 로그아웃했거나 rollback된 token은 다시 주지 않는다.
 
-운영 profile에서는 refresh/revoke endpoint에 rate limiting을 적용해야 한다. 현재 repository 구현은 token format 검증과 DB hash 조회만 포함하고, request rate limiting은 gateway/filter 계층 후속 작업으로 남긴다.
+### 재사용을 감지할 때
 
-권한 변경 반영 규칙:
+3초가 지난 뒤 사용한 token이 다시 오면 탈취로 본다. 그 token에서 이어진 token을 모두 폐기하고 `401`로 응답한다. 폐기는 회전 transaction이 rollback된 뒤 별도 transaction에서 커밋한다.
 
-- access token claim 변경은 token 만료 또는 refresh 이후 반영된다.
-- persisted RBAC permission 변경은 `RbacPermissionStore` 조회 경로에서 반영된다.
-- role/assignment 변경 use case는 `RefreshTokenService.revokeUserTokens(tenantId, userId)`와 `RbacPermissionStore.evictPermissionValues(tenantId, userId)`를 호출해야 한다.
+### 권한 claim이 바뀔 때
 
-외부 IdP를 사용하는 운영 profile에서는 refresh token 발급/회전이 IdP 책임일 수 있다. 이 경우 Pabal은 resource server로 access token을 검증하고, application authorization은 동일하게 DB/Redis-backed RBAC check를 사용한다.
+refresh는 처음 발급할 때의 `scope`, `roles`, `permissions`를 그대로 복사한다. 역할을 회수해도 refresh만으로는 새 token에 반영되지 않는다. 역할을 바꿀 때는 그 사용자의 refresh token을 폐기해야 한다. 절차는 [권한을 변경할 때](authorization-governance.md#권한을-변경할-때)에 있다.
 
-## HTTP security
+## 인증 없이 접근할 수 있는 경로
 
-Code: `SecurityConfig`
+| 경로 | 조건 |
+| --- | --- |
+| `/actuator/health/**` | 항상 |
+| WebSocket endpoint | handshake만 허용한다. 인증은 STOMP `CONNECT`에서 한다 |
+| `/api/v1/tenant-registrations/**` | 항상. 생성 이후 요청은 등록 관리 토큰이 필요하다 |
+| `/api/v1/auth/tokens/refresh`, `/api/v1/auth/tokens/revoke` | `local`이거나 internal issuer를 켠 경우 |
+| `/dev/**` | `local`, 또는 internal issuer를 켠 `test`. `prod`에는 이 경로가 없다 |
 
-허용:
+나머지 요청은 access token이 필요하다. 서버 session을 만들지 않는다.
 
-- `/actuator/health`
-- websocket endpoint path와 하위 path
-- `/api/v1/tenant-registrations/**`
-- `/dev/**` only when `local` or `test` profile is active
+## STOMP 인증
 
-그 외:
+STOMP user destination에는 Spring Messaging의 `DestinationUserNameProvider`가 필요하다. `pabal-security`가 Spring Messaging에 의존하지 않도록 messenger infrastructure의 `StompAuthenticationToken`이 이 역할을 맡는다. 이유는 [ADR-0009](../adr/0009-keep-stomp-user-destination-adapter-outside-security.md)에 있다.
 
-- authenticated
-- stateless session
-- OAuth2 resource server JWT
-- basic/form/csrf disabled
+## 현재 사용자 조회
 
-## local/test token
-
-Code:
-
-- `LocalJwtConfig`
-- `LocalDevTokenController`
-
-`GET /dev/token?userId={uuid}&tenantId={uuid}`는 local/test profile에서 access token만 발급한다. 이 개발 편의 endpoint는 refresh token row를 DB에 저장하지 않으며, claim은 설정된 claim name에 맞춰 들어간다.
-
-권한 테스트가 필요하면 query parameter를 추가한다.
-
-```text
-GET /dev/token?userId={uuid}&tenantId={uuid}&role=workspace_admin
-GET /dev/token?userId={uuid}&tenantId={uuid}&scope=messenger:channel:create
-GET /dev/token?userId={uuid}&tenantId={uuid}&permission=messenger:channel:create
-```
-
-`role`, `scope`, `permission`은 반복 parameter로 여러 개 전달할 수 있다. 응답에는 `accessToken`, `accessTokenExpiresAt`이 포함된다.
-
-## current authentication provider
-
-Code:
-
-- `CurrentAuthenticationProvider`
-- `SecurityContextCurrentAuthenticationProvider`
-
-`SecurityContextHolder` 접근은 security module에 둔다. Messenger infrastructure는 이 provider를 통해 현재 `PabalPrincipal`과 authority set을 읽고, application에는 `PermissionPort` 결과만 전달한다.
-
-## 운영 profile decoder
-
-Code: `IssuerJwtDecoderConfig`
-
-- issuer location으로 `JwtDecoder`를 만든다.
-- issuer, audience, required claims를 검증한다.
-
-## WebSocket principal adapter
-
-Code:
-
-- `StompAuthenticationToken`
-- `RealtimePrincipal`
-
-`PabalPrincipal`은 security module의 protocol-neutral principal이다. STOMP CONNECT 인증 후 messenger infrastructure가 `PabalJwtAuthenticationToken`을 `StompAuthenticationToken`으로 감싸고, 이 adapter가 `DestinationUserNameProvider`를 구현한다.
-
-```text
-RealtimePrincipal.destinationUserName(tenantId, userId)
-= {tenantId}:{userId}
-```
-
-`StompChatRealtimeAdapter.publishSubscriptionRevocation`은 이 destination user name을 사용해 `/user/queue/chat.control`로 전송한다. 이 경계를 통해 `pabal-security`는 `spring-messaging`에 의존하지 않는다.
-
-## 보안 설계 원칙
-
-- 클라이언트가 제공한 userId/tenantId를 신뢰하지 않는다.
-- HTTP command/query는 authentication principal에서 tenant/user를 꺼낸다.
-- `pabal-security`는 HTTP/JWT principal 정규화를 담당하고, `pabal-authorization`은 cross-cutting RBAC permission lookup을 담당한다. STOMP 전용 user destination adapter는 어느 쪽도 소유하지 않는다.
-- STOMP typing payload의 tenantId는 principal tenant와 일치해야 한다.
-- room/topic subscribe는 tenant 일치와 active membership을 모두 확인한다.
-- role은 coarse-grained RBAC 입력이고, use case에서는 fine-grained permission으로 판정한다.
+`CurrentAuthenticationProvider`로 현재 principal과 authority를 조회한다. `SecurityContextHolder`는 `pabal-security` 안에서만 쓴다. 다른 thread에서 작업을 실행할 때는 `CurrentAuthenticationScope.wrapCurrent`로 인증 문맥을 넘긴다.

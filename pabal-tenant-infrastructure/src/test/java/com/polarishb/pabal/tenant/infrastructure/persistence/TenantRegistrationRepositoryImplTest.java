@@ -10,8 +10,10 @@ import com.polarishb.pabal.tenant.domain.model.vo.TenantDomainName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -75,7 +77,27 @@ class TenantRegistrationRepositoryImplTest extends AbstractTenantPostgresDataJpa
     }
 
     @Test
-    void findPendingVerificationIds_returns_unexpired_pending_rows() {
+    void expirePendingRegistrations_does_not_touch_lapsed_domain_verified_rows() {
+        Instant now = Instant.parse("2026-06-19T00:00:00Z");
+        PersistedTenantRegistration lapsedDomainVerified = saveDomainVerifiedRegistration(
+                "Acme",
+                "expire-sweep-domain-verified.example.com",
+                now.minus(Duration.ofDays(10)),
+                now.minus(Duration.ofDays(9)),
+                now.minus(Duration.ofDays(1))
+        );
+
+        int expiredCount = tenantRegistrationRepository.expirePendingRegistrations(now);
+        PersistedTenantRegistration found = tenantRegistrationRepository.findById(
+                lapsedDomainVerified.state().id()
+        ).orElseThrow();
+
+        assertThat(expiredCount).isZero();
+        assertThat(found.state().status()).isEqualTo(TenantRegistrationStatus.DOMAIN_VERIFIED);
+    }
+
+    @Test
+    void claimPendingVerifications_returns_unexpired_pending_rows() {
         Instant now = Instant.parse("2026-06-19T00:00:00Z");
         TenantRegistration registration = TenantRegistration.request(
                 "Acme",
@@ -91,7 +113,242 @@ class TenantRegistrationRepositoryImplTest extends AbstractTenantPostgresDataJpa
                 )
         );
 
-        assertThat(tenantRegistrationRepository.findPendingVerificationIds(now, 10))
+        assertThat(tenantRegistrationRepository.claimPendingVerifications(now, 10))
                 .containsExactly(saved.state().id());
+    }
+
+    @Test
+    void claimPendingVerifications_excludes_rows_whose_verification_window_has_lapsed() {
+        Instant now = Instant.parse("2026-06-19T00:00:00Z");
+        TenantRegistration lapsed = TenantRegistration.request(
+                "Acme",
+                "lapsed-verification.example.com",
+                "abcdefghijklmnopqrstuvwxyzABCDEF",
+                now.minus(Duration.ofDays(10)),
+                now.minus(Duration.ofDays(1))
+        );
+        tenantRegistrationRepository.append(
+                new PersistedTenantRegistration(
+                        lapsed,
+                        TenantRegistrationPersistenceMapper.toState(lapsed, null)
+                )
+        );
+
+        assertThat(tenantRegistrationRepository.claimPendingVerifications(now, 10)).isEmpty();
+    }
+
+    @Test
+    void existsOpenByDomainName_treats_domain_verified_as_open() {
+        Instant now = Instant.parse("2026-06-19T00:00:00Z");
+        saveDomainVerifiedRegistration(
+                "Acme",
+                "open-domain-verified.example.com",
+                now.minus(Duration.ofDays(1)),
+                now,
+                now.plus(Duration.ofDays(7))
+        );
+
+        assertThat(tenantRegistrationRepository.existsOpenByDomainName(
+                new TenantDomainName("open-domain-verified.example.com")
+        )).isTrue();
+    }
+
+    @Test
+    void existsOpenByDomainName_treats_reverification_required_as_open() {
+        Instant now = Instant.parse("2026-06-19T00:00:00Z");
+        saveReverificationRequiredRegistration(
+                "Acme",
+                "open-reverification-required.example.com",
+                now.minus(Duration.ofDays(2)),
+                now.minus(Duration.ofDays(1)),
+                now.minus(Duration.ofHours(1))
+        );
+
+        assertThat(tenantRegistrationRepository.existsOpenByDomainName(
+                new TenantDomainName("open-reverification-required.example.com")
+        )).isTrue();
+    }
+
+    @Test
+    void findLapsedDomainVerifiedIds_returns_only_lapsed_domain_verified_rows() {
+        Instant now = Instant.parse("2026-06-19T00:00:00Z");
+
+        PersistedTenantRegistration lapsed = saveDomainVerifiedRegistration(
+                "Acme",
+                "lapsed-activation.example.com",
+                now.minus(Duration.ofDays(10)),
+                now.minus(Duration.ofDays(9)),
+                now.minus(Duration.ofDays(1))
+        );
+        saveDomainVerifiedRegistration(
+                "Beta",
+                "open-activation.example.com",
+                now.minus(Duration.ofDays(1)),
+                now,
+                now.plus(Duration.ofDays(7))
+        );
+        TenantRegistration pending = TenantRegistration.request(
+                "Gamma",
+                "pending.example.com",
+                "ABCDEFabcdefghijklmnopqrstuvwxyz",
+                now,
+                now.plus(Duration.ofDays(7))
+        );
+        tenantRegistrationRepository.append(
+                new PersistedTenantRegistration(
+                        pending,
+                        TenantRegistrationPersistenceMapper.toState(pending, null)
+                )
+        );
+
+        assertThat(tenantRegistrationRepository.findLapsedDomainVerifiedIds(now, 10))
+                .containsExactly(lapsed.state().id());
+    }
+
+    @Test
+    void findLapsedDomainVerifiedIds_includes_row_at_exact_activationExpiresAt_boundary() {
+        Instant now = Instant.parse("2026-06-19T00:00:00Z");
+        PersistedTenantRegistration atBoundary = saveDomainVerifiedRegistration(
+                "Acme",
+                "boundary-activation.example.com",
+                now.minus(Duration.ofDays(2)),
+                now.minus(Duration.ofDays(1)),
+                now
+        );
+
+        assertThat(tenantRegistrationRepository.findLapsedDomainVerifiedIds(now, 10))
+                .containsExactly(atBoundary.state().id());
+    }
+
+    @Test
+    void expireLapsedReverificationRegistrations_expires_only_rows_past_the_grace_cutoff() {
+        Instant now = Instant.parse("2026-06-19T00:00:00Z");
+        long graceMs = Duration.ofDays(7).toMillis();
+
+        PersistedTenantRegistration pastGrace = saveReverificationRequiredRegistration(
+                "Acme",
+                "grace-past.example.com",
+                now.minus(Duration.ofDays(20)),
+                now.minus(Duration.ofDays(19)),
+                now.minus(Duration.ofDays(8))
+        );
+        PersistedTenantRegistration withinGrace = saveReverificationRequiredRegistration(
+                "Beta",
+                "grace-within.example.com",
+                now.minus(Duration.ofDays(5)),
+                now.minus(Duration.ofDays(4)),
+                now.minus(Duration.ofDays(3))
+        );
+
+        int expiredCount = tenantRegistrationRepository.expireLapsedReverificationRegistrations(now, graceMs);
+
+        PersistedTenantRegistration foundPastGrace = tenantRegistrationRepository.findById(
+                pastGrace.state().id()
+        ).orElseThrow();
+        PersistedTenantRegistration foundWithinGrace = tenantRegistrationRepository.findById(
+                withinGrace.state().id()
+        ).orElseThrow();
+
+        assertThat(expiredCount).isEqualTo(1);
+        assertThat(foundPastGrace.state().status()).isEqualTo(TenantRegistrationStatus.EXPIRED);
+        assertThat(foundWithinGrace.state().status()).isEqualTo(TenantRegistrationStatus.REVERIFICATION_REQUIRED);
+    }
+
+    /**
+     * Boundary case: a row exactly at the grace cutoff
+     * ({@code activationExpiresAt + reverification-grace-ms == now}) must be expired -
+     * the contract's WHERE clause uses {@code <=}, matching the existing
+     * {@code findLapsedDomainVerifiedIds} boundary convention.
+     */
+    @Test
+    void expireLapsedReverificationRegistrations_includes_row_at_exact_grace_boundary() {
+        Instant now = Instant.parse("2026-06-19T00:00:00Z");
+        long graceMs = Duration.ofDays(7).toMillis();
+        Instant activationExpiresAt = now.minus(Duration.ofDays(7));
+
+        PersistedTenantRegistration atBoundary = saveReverificationRequiredRegistration(
+                "Acme",
+                "grace-boundary.example.com",
+                now.minus(Duration.ofDays(20)),
+                now.minus(Duration.ofDays(19)),
+                activationExpiresAt
+        );
+
+        int expiredCount = tenantRegistrationRepository.expireLapsedReverificationRegistrations(now, graceMs);
+
+        PersistedTenantRegistration found = tenantRegistrationRepository.findById(
+                atBoundary.state().id()
+        ).orElseThrow();
+
+        assertThat(expiredCount).isEqualTo(1);
+        assertThat(found.state().status()).isEqualTo(TenantRegistrationStatus.EXPIRED);
+    }
+
+    @Test
+    void expireLapsedReverificationRegistrations_does_not_touch_domain_verified_rows() {
+        Instant now = Instant.parse("2026-06-19T00:00:00Z");
+        long graceMs = Duration.ofDays(7).toMillis();
+
+        PersistedTenantRegistration domainVerified = saveDomainVerifiedRegistration(
+                "Acme",
+                "grace-domain-verified.example.com",
+                now.minus(Duration.ofDays(30)),
+                now.minus(Duration.ofDays(29)),
+                now.minus(Duration.ofDays(20))
+        );
+
+        int expiredCount = tenantRegistrationRepository.expireLapsedReverificationRegistrations(now, graceMs);
+
+        PersistedTenantRegistration found = tenantRegistrationRepository.findById(
+                domainVerified.state().id()
+        ).orElseThrow();
+
+        assertThat(expiredCount).isZero();
+        assertThat(found.state().status()).isEqualTo(TenantRegistrationStatus.DOMAIN_VERIFIED);
+    }
+
+    private PersistedTenantRegistration saveDomainVerifiedRegistration(
+            String tenantName,
+            String domainName,
+            Instant requestedAt,
+            Instant verifiedAt,
+            Instant activationExpiresAt
+    ) {
+        TenantRegistration registration = TenantRegistration.request(
+                tenantName,
+                domainName,
+                UUID.randomUUID().toString().replace("-", "").substring(0, 32),
+                requestedAt,
+                verifiedAt.plusSeconds(1)
+        ).markVerified(verifiedAt, activationExpiresAt);
+        return tenantRegistrationRepository.append(
+                new PersistedTenantRegistration(
+                        registration,
+                        TenantRegistrationPersistenceMapper.toState(registration, null)
+                )
+        );
+    }
+
+    private PersistedTenantRegistration saveReverificationRequiredRegistration(
+            String tenantName,
+            String domainName,
+            Instant requestedAt,
+            Instant verifiedAt,
+            Instant activationExpiresAt
+    ) {
+        TenantRegistration domainVerified = TenantRegistration.request(
+                tenantName,
+                domainName,
+                UUID.randomUUID().toString().replace("-", "").substring(0, 32),
+                requestedAt,
+                verifiedAt.plusSeconds(1)
+        ).markVerified(verifiedAt, activationExpiresAt);
+        TenantRegistration lapsed = domainVerified.requireReverification(activationExpiresAt.plusSeconds(1));
+        return tenantRegistrationRepository.append(
+                new PersistedTenantRegistration(
+                        lapsed,
+                        TenantRegistrationPersistenceMapper.toState(lapsed, null)
+                )
+        );
     }
 }

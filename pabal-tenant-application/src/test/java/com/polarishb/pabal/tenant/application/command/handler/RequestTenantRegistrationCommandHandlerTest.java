@@ -29,6 +29,7 @@ class RequestTenantRegistrationCommandHandlerTest {
 
     private static final Instant NOW = Instant.parse("2026-06-19T00:00:00Z");
     private static final Duration VERIFICATION_TTL = Duration.ofDays(7);
+    private static final long DEFAULT_VERIFICATION_WINDOW_MS = 604_800_000L;
     private static final String TOKEN = "abcdefghijklmnopqrstuvwxyzABCDEF";
 
     private final TenantRegistrationRepository tenantRegistrationRepository = mock(TenantRegistrationRepository.class);
@@ -42,7 +43,8 @@ class RequestTenantRegistrationCommandHandlerTest {
         handler = new RequestTenantRegistrationCommandHandler(
                 tenantRegistrationRepository,
                 tokenGeneratorPort,
-                clockPort
+                clockPort,
+                DEFAULT_VERIFICATION_WINDOW_MS
         );
     }
 
@@ -66,7 +68,8 @@ class RequestTenantRegistrationCommandHandlerTest {
         assertThat(result.status()).isEqualTo("PENDING_VERIFICATION");
         assertThat(result.verificationDnsName()).isEqualTo("_pabal-verification.example.com");
         assertThat(result.verificationTxtValue()).isEqualTo("pabal-verification=" + TOKEN);
-        assertThat(result.expiresAt()).isEqualTo(NOW.plus(VERIFICATION_TTL));
+        assertThat(result.verificationExpiresAt()).isEqualTo(NOW.plus(VERIFICATION_TTL));
+        assertThat(result.activationExpiresAt()).isNull();
         assertThat(result.createdAt()).isEqualTo(NOW);
 
         verify(tenantRegistrationRepository).expirePendingRegistrations(NOW);
@@ -81,8 +84,32 @@ class RequestTenantRegistrationCommandHandlerTest {
         assertThat(appended.getTenantName().value()).isEqualTo("Acme");
         assertThat(appended.getDomainName().value()).isEqualTo("example.com");
         assertThat(appended.verificationTxtValue()).isEqualTo("pabal-verification=" + TOKEN);
-        assertThat(appended.getExpiresAt()).isEqualTo(NOW.plus(VERIFICATION_TTL));
+        assertThat(appended.getVerificationExpiresAt()).isEqualTo(NOW.plus(VERIFICATION_TTL));
         assertThat(registrationCaptor.getValue().state().version()).isNull();
+    }
+
+    @Test
+    void handle_uses_the_injected_verification_window_rather_than_a_hardcoded_default() {
+        long customWindowMs = Duration.ofDays(3).toMillis();
+        RequestTenantRegistrationCommandHandler customHandler = new RequestTenantRegistrationCommandHandler(
+                tenantRegistrationRepository,
+                tokenGeneratorPort,
+                clockPort,
+                customWindowMs
+        );
+        UUID registrationId = UUID.randomUUID();
+        when(clockPort.now()).thenReturn(NOW);
+        when(tenantRegistrationRepository.existsOpenByDomainName(new TenantDomainName("example.com")))
+                .thenReturn(false);
+        when(tokenGeneratorPort.generate()).thenReturn(TOKEN);
+        when(tenantRegistrationRepository.append(any(PersistedTenantRegistration.class)))
+                .thenAnswer(invocation -> savedRegistration(registrationId, invocation.getArgument(0)));
+
+        TenantRegistrationResult result = customHandler.handle(
+                new RequestTenantRegistrationCommand("Acme", "example.com")
+        );
+
+        assertThat(result.verificationExpiresAt()).isEqualTo(NOW.plus(Duration.ofDays(3)));
     }
 
     @Test
@@ -112,7 +139,8 @@ class RequestTenantRegistrationCommandHandlerTest {
                 registration.getDomainName().value(),
                 TOKEN,
                 TenantRegistrationStatus.PENDING_VERIFICATION,
-                registration.getExpiresAt(),
+                registration.getVerificationExpiresAt(),
+                null,
                 null,
                 null,
                 null,

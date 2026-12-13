@@ -25,3 +25,8 @@ ADR(Architecture Decision Record)은 프로젝트의 주요 설계 결정을 기
 | [0010](0010-own-tenant-workspace-membership-in-separate-contexts.md) | Accepted | Tenant와 Workspace membership은 별도 bounded context가 소유하고 Messenger는 contract로 조회한다. |
 | [0011](0011-manage-authorization-as-cross-cutting-policy.md) | Accepted | 인가는 cross-cutting RBAC permission policy로 관리한다. |
 | [0012](0012-split-jpa-persistence-support-from-common.md) | Accepted | JPA/Hibernate persistence support는 `pabal-common`이 아니라 `pabal-persistence-support`에 둔다. |
+| [0013](0013-split-overloaded-expiry-timestamp-into-verification-and-activation-windows.md) | Accepted | `TenantRegistration`의 단일 `expiresAt`을 `verificationExpiresAt`/`activationExpiresAt`으로 분리하고 `REVERIFICATION_REQUIRED` lapsed 상태를 도입한다. |
+| [0014](0014-domain-aggregates-are-immutable-with-copy-on-transition.md) | Accepted | Domain aggregate는 `final` 필드로 immutable하게 두고 상태 전이는 새 instance를 반환한다(copy-on-transition). |
+| [0015](0015-split-integration-contract-from-common.md) | Accepted | Bounded context 간 조회 contract(`TenantContract`/`WorkspaceContract`/`UserContract`)를 `pabal-common`이 아니라 `pabal-integration-contract`에 둔다. |
+| [0016](0016-separate-external-idp-and-internal-jwt-issuer-modes.md) | Accepted | `test`/`prod` 공통으로 external IdP resource-server mode와 명시적으로 활성화한 Pabal-managed internal JWT issuer mode를 분리한다. |
+| [0017](0017-deliver-realtime-events-through-outbox.md) | Accepted | Realtime event는 상태 변경과 같은 transaction에서 outbox에 저장하고 커밋 이후 전달한다. |

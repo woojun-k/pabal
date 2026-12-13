@@ -121,6 +121,7 @@ class CreateGroupRoomCommandHandlerTest {
                 room.getLastMessageAt(),
                 room.getCreatedAt(),
                 room.getUpdatedAt(),
+                null,
                 0L
         );
         return new PersistedChatRoom(room, state);

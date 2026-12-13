@@ -1,8 +1,11 @@
 package com.polarishb.pabal.security.dev;
 
-import com.polarishb.pabal.security.config.JwtSecurityProperties;
+import com.polarishb.pabal.security.properties.JwtSecurityProperties;
+import com.polarishb.pabal.security.time.ClockPort;
 import com.polarishb.pabal.security.token.JwtAuthorityClaims;
+import com.polarishb.pabal.security.token.RefreshTokenIssuanceCondition;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
@@ -21,9 +24,11 @@ import java.util.UUID;
 @RestController
 @RequiredArgsConstructor
 @Profile({"local", "test"})
+@Conditional(RefreshTokenIssuanceCondition.class)
 public class LocalDevTokenController {
     private final JwtSecurityProperties jwtProperties;
     private final JwtEncoder jwtEncoder;
+    private final ClockPort clockPort;
 
     @GetMapping("/dev/token")
     public Map<String, String> token(
@@ -34,7 +39,7 @@ public class LocalDevTokenController {
             @RequestParam(required = false, name = "permission") List<String> permissions
     ) {
         JwtAuthorityClaims authorityClaims = JwtAuthorityClaims.of(scopes, roles, permissions);
-        Instant now = Instant.now();
+        Instant now = clockPort.now();
         Instant expiresAt = now.plus(jwtProperties.accessTokenMaxTtl());
         JwtClaimsSet.Builder claimsBuilder = JwtClaimsSet.builder()
                 .issuer(jwtProperties.issuerUri())

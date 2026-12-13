@@ -124,6 +124,27 @@ public class Message {
         );
     }
 
+    public Message assignId(UUID id) {
+        if (this.id != null) {
+            throw new IllegalStateException("Message already has an id: " + this.id);
+        }
+        return new Message(
+                Objects.requireNonNull(id),
+                tenantId,
+                chatRoomId,
+                senderId,
+                clientMessageId,
+                sequence,
+                type,
+                content,
+                status,
+                replyToMessageId,
+                createdAt,
+                updatedAt,
+                deletedAt
+        );
+    }
+
     public Message assignSequence(long sequence) {
         if (this.sequence != null && this.sequence >= sequence) {
             return this;

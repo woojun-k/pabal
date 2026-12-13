@@ -80,6 +80,8 @@ class JoinRoomCommandHandlerTest {
 
         when(chatRoomRepository.findByTenantIdAndId(tenantId, chatRoomId))
                 .thenReturn(Optional.of(room));
+        when(participantDirectoryPort.isEligibleParticipant(tenantId, room.state().workspaceIdOrNull(), userId))
+                .thenReturn(true);
         when(clockPort.now()).thenReturn(now);
         when(chatRoomMemberRepository.findByTenantIdAndChatRoomIdAndUserId(tenantId, chatRoomId, userId))
                 .thenReturn(Optional.empty());
@@ -96,7 +98,7 @@ class JoinRoomCommandHandlerTest {
         assertThat(memberCaptor.getValue().member().getLastReadSequence()).isEqualTo(7L);
         assertThat(memberCaptor.getValue().member().getJoinedAt()).isEqualTo(now);
 
-        verify(eventPublisher).publishAfterCommit(new MemberJoinedEvent(tenantId, chatRoomId, userId, 7L, now, null));
+        verify(eventPublisher).publish(new MemberJoinedEvent(tenantId, chatRoomId, userId, 7L, now, null));
     }
 
     @Test
@@ -116,7 +118,7 @@ class JoinRoomCommandHandlerTest {
         verify(chatRoomMemberRepository, never()).findByTenantIdAndChatRoomIdAndUserId(any(), any(), any());
         verify(chatRoomMemberRepository, never()).append(any(PersistedChatRoomMember.class));
         verify(chatRoomMemberRepository, never()).update(any(PersistedChatRoomMember.class));
-        verify(eventPublisher, never()).publishAfterCommit(any());
+        verify(eventPublisher, never()).publish(any());
     }
 
     private static PersistedChatRoom persistedChannel(
@@ -139,7 +141,8 @@ class JoinRoomCommandHandlerTest {
                 lastMessageSequence,
                 null,
                 createdAt,
-                createdAt
+                createdAt,
+                null
         );
         ChatRoomState state = new ChatRoomState(
                 chatRoomId,
@@ -155,6 +158,7 @@ class JoinRoomCommandHandlerTest {
                 null,
                 createdAt,
                 createdAt,
+                null,
                 0L
         );
         return new PersistedChatRoom(room, state);

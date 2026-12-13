@@ -1,5 +1,5 @@
 plugins {
-    `java-library`
+    id("pabal.java-library-conventions")
 }
 
 dependencies {
@@ -9,6 +9,7 @@ dependencies {
 
     implementation(libs.spring.context)
     implementation(libs.spring.tx)
+    implementation(libs.slf4j.api)
 
     testImplementation(libs.spring.boot.starter.test)
     testImplementation(libs.spring.boot.starter.security.test)

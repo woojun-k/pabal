@@ -1,7 +1,7 @@
 # ADR-0011: Manage authorization as cross-cutting RBAC permission policy
 
 > 상위 문서: [ADR 목록](README.md)  
-> 관련 문서: [Pabal Authorization Governance와 RBAC Permission 모델](../security/authorization-governance.md), [Pabal 인가 경계와 멀티테넌시 체크포인트](../security/authorization-and-multitenancy.md), [Pabal 보안과 JWT Claim 설계](../security/jwt-claim-design.md)
+> 관련 문서: [권한 모델과 tenant 격리](../security/authorization-governance.md), [인증과 JWT](../security/jwt-claim-design.md)
 
 ## Status
 
@@ -17,13 +17,13 @@ Pabal은 `pabal-tenant-*`, `pabal-workspace-*`, `pabal-user-*`, `pabal-messenger
 
 Pabal은 authorization을 cross-cutting RBAC permission policy로 관리한다.
 
-- `pabal-security`는 JWT 검증, principal 생성, authenticated context, access/refresh token lifecycle, HTTP security를 담당한다.
+- `pabal-security`는 JWT 검증, principal 생성, authenticated context, internal/local issuer access/refresh token lifecycle, HTTP security를 담당한다.
 - `pabal-authorization`은 authority normalization, authority/permission matching, cross-cutting RBAC permission lookup/cache를 담당한다.
 - `pabal-infra-redis`는 Redis starter dependency를 모아 authorization cache와 향후 module cache layer가 재사용할 Redis infrastructure boundary를 제공한다.
 - JWT converter는 role-permission matrix를 알지 않는다.
 - `AuthorityNormalizer`와 `PermissionAuthorityMatcher`로 JWT role/scope/permission authority 비교 규칙을 공통화한다.
 - `pabal-authorization`은 `RbacPermissionStore`를 통해 tenant/user의 resolved permission value를 조회한다.
-- `pabal-security`는 opaque refresh token을 DB hash로 저장하고 refresh 시 rotate한다. 이 JDBC dependency는 refresh token 보안 인프라에 한정하고, RBAC authorization JDBC/Redis 구현은 `pabal-authorization`에 둔다.
+- `pabal-security`는 internal/local issuer path에서 opaque refresh token을 DB hash로 저장하고 refresh 시 rotate한다. 이 JDBC dependency는 refresh token 보안 인프라에 한정하고, RBAC authorization JDBC/Redis 구현은 `pabal-authorization`에 둔다.
 - `pabal-app` Flyway migration은 `rbac_permission`, `rbac_role`, `rbac_role_permission`, `rbac_user_role`을 cross-cutting authorization policy store로 관리한다.
 - `pabal-app` Flyway migration은 `security_refresh_token`을 refresh token revocation/rotation store로 관리한다.
 - `rbac_permission` catalog는 bounded context application module의 `FineGrainedPermission` enum과 동기화한다.
@@ -34,6 +34,8 @@ Pabal은 authorization을 cross-cutting RBAC permission policy로 관리한다.
 - Infrastructure authorization adapter는 JWT authority, persisted RBAC permission, module-owned role source를 application `PermissionPort` 결과로 변환한다.
 - Workspace owner/admin 판정은 `WorkspaceContract.findActiveMemberRole`을 통해 `workspace_member.role` source of truth를 조회한다.
 - Module 간 권한 판단은 JPA/repository 공유가 아니라 common contract와 application policy로 통제한다.
+
+> 이후 변경: bounded context 간 contract는 [ADR-0015](0015-split-integration-contract-from-common.md)에서 `pabal-common`이 아니라 `pabal-integration-contract`가 소유하게 됐다.
 
 ## Consequences
 
@@ -57,9 +59,9 @@ Pabal은 authorization을 cross-cutting RBAC permission policy로 관리한다.
 
 ### Follow-up
 
-- tenant owner/admin bootstrap과 role administration API를 구현한다.
-- workspace/user management permission enforcement를 use case에 연결한다.
-- role/assignment 관리 API에서 Redis permission cache evict와 refresh token revoke 호출을 연결한다.
-- authorization decision audit log를 설계한다.
-- Gradle/module dependency rule 자동 검증을 추가한다.
-- 운영 IAM에서 scoped role/permission claim 발급 규칙을 확정한다.
+- [ ] tenant owner/admin bootstrap과 role administration API를 구현한다.
+- [ ] workspace/user management permission enforcement를 use case에 연결한다.
+- [ ] role/assignment 관리 API에서 Redis permission cache evict와 refresh token revoke 호출을 연결한다.
+- [ ] authorization decision audit log를 설계한다.
+- [x] Gradle/module dependency rule 자동 검증을 추가한다. (`checkProjectDependencyBoundaries`, `PabalArchitectureTest`)
+- [ ] 운영 IAM에서 scoped role/permission claim 발급 규칙을 확정한다.

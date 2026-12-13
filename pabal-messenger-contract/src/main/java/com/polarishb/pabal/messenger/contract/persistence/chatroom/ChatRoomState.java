@@ -1,54 +1,53 @@
 package com.polarishb.pabal.messenger.contract.persistence.chatroom;
 
+import com.polarishb.pabal.common.exception.InvalidInputException;
 import com.polarishb.pabal.messenger.domain.model.snapshot.ChatRoomSnapshot;
 import com.polarishb.pabal.messenger.domain.model.type.RoomStatus;
 import com.polarishb.pabal.messenger.domain.model.type.RoomType;
+import com.polarishb.pabal.messenger.domain.model.vo.ChannelName;
 import com.polarishb.pabal.messenger.domain.model.vo.ChannelSettings;
+import com.polarishb.pabal.messenger.domain.model.vo.OptionalName;
 import com.polarishb.pabal.messenger.domain.model.vo.RoomName;
 
 import java.time.Instant;
-import java.util.Objects;
 import java.util.UUID;
 
 public record ChatRoomState(
-        ChatRoomSnapshot snapshot,
+        UUID id,
+        RoomType type,
+        String name,
+        UUID createdBy,
+        UUID tenantId,
+        ChannelSettings channelSettings,
+        RoomStatus status,
+        Instant scheduledDeletionAt,
+        UUID lastMessageId,
+        Long lastMessageSequence,
+        Instant lastMessageAt,
+        Instant createdAt,
+        Instant updatedAt,
+        Instant deletedAt,
         Long version
 ) {
-    public ChatRoomState {
-        Objects.requireNonNull(snapshot);
-    }
-
     public ChatRoomState(
-            UUID id,
-            RoomType type,
-            String name,
-            UUID createdBy,
-            UUID tenantId,
-            ChannelSettings channelSettings,
-            RoomStatus status,
-            Instant scheduledDeletionAt,
-            UUID lastMessageId,
-            Long lastMessageSequence,
-            Instant lastMessageAt,
-            Instant createdAt,
-            Instant updatedAt,
+            ChatRoomSnapshot snapshot,
             Long version
     ) {
         this(
-                id,
-                type,
-                name,
-                createdBy,
-                tenantId,
-                channelSettings,
-                status,
-                scheduledDeletionAt,
-                lastMessageId,
-                lastMessageSequence,
-                lastMessageAt,
-                createdAt,
-                updatedAt,
-                null,
+                snapshot.id(),
+                snapshot.type(),
+                snapshot.name().valueOrNull(),
+                snapshot.createdBy(),
+                snapshot.tenantId(),
+                snapshot.channelSettings(),
+                snapshot.status(),
+                snapshot.scheduledDeletionAt(),
+                snapshot.lastMessageId(),
+                snapshot.lastMessageSequence(),
+                snapshot.lastMessageAt(),
+                snapshot.createdAt(),
+                snapshot.updatedAt(),
+                snapshot.deletedAt(),
                 version
         );
     }
@@ -70,80 +69,57 @@ public record ChatRoomState(
             Instant deletedAt,
             Long version
     ) {
-        this(
-                new ChatRoomSnapshot(
-                        id,
-                        type,
-                        RoomName.of(type, name),
-                        createdBy,
-                        tenantId,
-                        channelSettings,
-                        status,
-                        scheduledDeletionAt,
-                        lastMessageId,
-                        lastMessageSequence,
-                        lastMessageAt,
-                        createdAt,
-                        updatedAt,
-                        deletedAt
-                ),
-                version
+        this.id = id;
+        this.type = type;
+        this.name = name;
+        this.createdBy = createdBy;
+        this.tenantId = tenantId;
+        this.channelSettings = channelSettings;
+        this.status = status;
+        this.scheduledDeletionAt = scheduledDeletionAt;
+        this.lastMessageId = lastMessageId;
+        this.lastMessageSequence = lastMessageSequence;
+        this.lastMessageAt = lastMessageAt;
+        this.createdAt = createdAt;
+        this.updatedAt = updatedAt;
+        this.deletedAt = deletedAt;
+        this.version = version;
+    }
+
+    public ChatRoomSnapshot snapshot() {
+        return new ChatRoomSnapshot(
+                id,
+                type,
+                roomName(),
+                createdBy,
+                tenantId,
+                channelSettings,
+                status,
+                scheduledDeletionAt,
+                lastMessageId,
+                lastMessageSequence,
+                lastMessageAt,
+                createdAt,
+                updatedAt,
+                deletedAt
         );
     }
 
-    public UUID id() {
-        return snapshot.id();
+    public long lastMessageSequenceOrZero() {
+        return lastMessageSequence != null ? lastMessageSequence : 0L;
     }
 
-    public RoomType type() {
-        return snapshot.type();
+    private RoomName roomName() {
+        if (type == null) {
+            throw new InvalidInputException("RoomType is required");
+        }
+        return switch (type) {
+            case CHANNEL -> new ChannelName(name);
+            case GROUP, DIRECT -> new OptionalName(name);
+        };
     }
 
-    public String name() {
-        return snapshot.name().valueOrNull();
-    }
-
-    public UUID createdBy() {
-        return snapshot.createdBy();
-    }
-
-    public UUID tenantId() {
-        return snapshot.tenantId();
-    }
-
-    public ChannelSettings channelSettings() {
-        return snapshot.channelSettings();
-    }
-
-    public RoomStatus status() {
-        return snapshot.status();
-    }
-
-    public Instant scheduledDeletionAt() {
-        return snapshot.scheduledDeletionAt();
-    }
-
-    public UUID lastMessageId() {
-        return snapshot.lastMessageId();
-    }
-
-    public Long lastMessageSequence() {
-        return snapshot.lastMessageSequence();
-    }
-
-    public Instant lastMessageAt() {
-        return snapshot.lastMessageAt();
-    }
-
-    public Instant createdAt() {
-        return snapshot.createdAt();
-    }
-
-    public Instant updatedAt() {
-        return snapshot.updatedAt();
-    }
-
-    public Instant deletedAt() {
-        return snapshot.deletedAt();
+    public UUID workspaceIdOrNull() {
+        return channelSettings != null ? channelSettings.workspaceId() : null;
     }
 }

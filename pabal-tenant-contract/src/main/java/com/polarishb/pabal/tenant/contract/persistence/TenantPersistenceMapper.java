@@ -18,4 +18,8 @@ public final class TenantPersistenceMapper {
     public static PersistedTenant toPersisted(TenantState state) {
         return new PersistedTenant(toDomain(state), state);
     }
+
+    public static PersistedTenant toDraft(Tenant tenant) {
+        return new PersistedTenant(tenant, toState(tenant, null));
+    }
 }

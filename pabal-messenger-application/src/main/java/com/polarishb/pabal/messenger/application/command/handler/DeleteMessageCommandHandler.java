@@ -6,6 +6,7 @@ import com.polarishb.pabal.messenger.application.command.input.DeleteMessageComm
 import com.polarishb.pabal.messenger.application.command.output.DeleteMessageResult;
 import com.polarishb.pabal.messenger.application.port.out.time.ClockPort;
 import com.polarishb.pabal.messenger.application.service.ChatRoomAccessSupport;
+import com.polarishb.pabal.messenger.contract.persistence.message.MessageState;
 import com.polarishb.pabal.messenger.contract.persistence.message.PersistedMessage;
 import com.polarishb.pabal.messenger.domain.event.MessageDeletedEvent;
 import com.polarishb.pabal.messenger.domain.exception.MessageDeleteForbiddenException;
@@ -29,14 +30,12 @@ public class DeleteMessageCommandHandler implements CommandHandler<DeleteMessage
     @Transactional
     public DeleteMessageResult handle(DeleteMessageCommand command) {
 
-        // 메시지 조회
         PersistedMessage persisted = messageRepository
                 .findByTenantIdAndChatRoomIdAndId(command.tenantId(), command.chatRoomId(), command.messageId())
                 .orElseThrow(() -> new MessageNotFoundException(command.messageId()));
 
         Message message = persisted.message();
 
-        // 권한 확인 (본인만 삭제 가능)
         if (!message.getSenderId().equals(command.requesterId())) {
             throw new MessageDeleteForbiddenException(
                     command.requesterId(),
@@ -50,31 +49,26 @@ public class DeleteMessageCommandHandler implements CommandHandler<DeleteMessage
                 command.requesterId()
         );
 
-        // 메시지 삭제 (불변 전이: 새 인스턴스를 state 기준점에 다시 묶는다)
         Message deleted = message.delete(clockPort.now());
 
-        // 저장
-        PersistedMessage updated = messageRepository.update(persisted.withMessage(deleted));
+        MessageState updated = messageRepository.update(persisted.withMessage(deleted));
 
-        message = updated.message();
-
-        // 이벤트 발행
-        eventPublisher.publishAfterCommit(
+        eventPublisher.publish(
                 new MessageDeletedEvent(
                         command.tenantId(),
-                        updated.state().id(),
-                        updated.state().chatRoomId(),
-                        updated.state().senderId(),
-                        updated.state().sequence(),
-                        updated.state().deletedAt(),
-                        updated.state().version()
+                        updated.id(),
+                        updated.chatRoomId(),
+                        updated.senderId(),
+                        updated.sequence(),
+                        updated.deletedAt(),
+                        updated.version()
                 )
         );
 
         return new DeleteMessageResult(
-                message.getId(),
-                updated.state().sequence(),
-                message.getDeletedAt()
+                updated.id(),
+                updated.sequence(),
+                updated.deletedAt()
         );
     }
 }

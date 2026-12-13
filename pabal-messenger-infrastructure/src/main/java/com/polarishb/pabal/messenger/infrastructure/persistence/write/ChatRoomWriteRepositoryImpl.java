@@ -10,19 +10,25 @@ import com.polarishb.pabal.messenger.domain.model.vo.ChannelName;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomWriteRepository;
 import com.polarishb.pabal.messenger.infrastructure.persistence.jpa.entity.ChatRoomEntity;
 import com.polarishb.pabal.messenger.infrastructure.persistence.jpa.write.ChatRoomWriteJpaRepository;
+import com.polarishb.pabal.persistence.jpa.ConstraintViolations;
+import com.polarishb.pabal.persistence.jpa.OptimisticLocks;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Objects;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 @Repository
 @RequiredArgsConstructor
 public class ChatRoomWriteRepositoryImpl implements ChatRoomWriteRepository {
+
+    private static final String CHANNEL_NAME_UNIQUE_CONSTRAINT = "uq_chat_room_channel_name_alive";
 
     private final ChatRoomWriteJpaRepository jpaRepository;
 
@@ -50,12 +56,7 @@ public class ChatRoomWriteRepositoryImpl implements ChatRoomWriteRepository {
         )
                 .orElseThrow(() -> new EntityNotFoundException("ChatRoom not found"));
 
-        if (!Objects.equals(entity.getVersion(), currentState.version())) {
-            throw new ObjectOptimisticLockingFailureException(
-                    ChatRoomEntity.class,
-                    currentState.id()
-            );
-        }
+        OptimisticLocks.requireVersion(ChatRoomEntity.class, currentState.id(), entity.getVersion(), currentState.version());
 
         ChatRoomState nextState = ChatRoomPersistenceMapper.toState(
                 chatRoom,
@@ -63,29 +64,31 @@ public class ChatRoomWriteRepositoryImpl implements ChatRoomWriteRepository {
         );
 
         entity.apply(nextState);
+        jpaRepository.flush();
 
         return ChatRoomPersistenceMapper.toPersisted(entity.toState());
     }
 
+    @Override
+    public List<UUID> findIdsDueForDeletion(Instant now, int limit) {
+        return jpaRepository.findIdsDueForDeletion(now, limit);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<PersistedChatRoom> lockDueForDeletion(UUID id, Instant now) {
+        return jpaRepository.lockDueForDeletion(id, now)
+                .map(ChatRoomEntity::toState)
+                .map(ChatRoomPersistenceMapper::toPersisted);
+    }
+
     private RuntimeException translateAppendViolation(ChatRoomState state, DataIntegrityViolationException cause) {
-        if (state.type() == RoomType.CHANNEL && isChannelNameUniqueViolation(cause)) {
+        if (state.type() == RoomType.CHANNEL && ConstraintViolations.isCausedBy(cause, CHANNEL_NAME_UNIQUE_CONSTRAINT)) {
             return new DuplicateChannelNameException(
                     state.channelSettings() == null ? null : state.channelSettings().workspaceId(),
                     state.name() == null ? null : new ChannelName(state.name())
             );
         }
         return cause;
-    }
-
-    private boolean isChannelNameUniqueViolation(DataIntegrityViolationException cause) {
-        Throwable current = cause;
-        while (current != null) {
-            String message = current.getMessage();
-            if (message != null && message.contains("uq_chat_room_channel_name_alive")) {
-                return true;
-            }
-            current = current.getCause();
-        }
-        return false;
     }
 }

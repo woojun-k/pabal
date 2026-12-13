@@ -24,7 +24,10 @@ public class StompMessageAuthorizationConfig {
         messages
                 .nullDestMatcher().authenticated()
                 .simpDestMatchers("/app/**").authenticated()
-                .simpSubscribeDestMatchers(ChatRealtimeDestinations.userControlSubscription()).authenticated()
+                .simpSubscribeDestMatchers(
+                        ChatRealtimeDestinations.userControlSubscription(),
+                        "/user/queue/chat.errors"
+                ).authenticated()
                 .simpSubscribeDestMatchers(
                         "/topic/tenants/{tenantId}/chat-rooms/{chatRoomId}/events",
                         "/topic/tenants/{tenantId}/chat-rooms/{chatRoomId}/typing"

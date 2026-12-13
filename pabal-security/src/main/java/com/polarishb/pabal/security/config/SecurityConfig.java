@@ -1,6 +1,10 @@
 package com.polarishb.pabal.security.config;
 
 import com.polarishb.pabal.security.authentication.PabalJwtAuthenticationConverter;
+import com.polarishb.pabal.security.context.CurrentAuthenticationScopeFilter;
+import com.polarishb.pabal.security.properties.JwtSecurityProperties;
+import com.polarishb.pabal.security.properties.RefreshTokenReplayProperties;
+import com.polarishb.pabal.security.token.RefreshTokenIssuanceCondition;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -9,6 +13,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 
 import java.util.Arrays;
@@ -27,6 +32,7 @@ public class SecurityConfig {
 
     private final WebsocketEndpointProperties websocketEndpointProperties;
     private final PabalJwtAuthenticationConverter jwtAuthenticationConverter;
+    private final CurrentAuthenticationScopeFilter currentAuthenticationScopeFilter;
     private final Environment environment;
 
     @Bean
@@ -35,16 +41,21 @@ public class SecurityConfig {
 
         http
                 .authorizeHttpRequests(auth -> {
-                    auth.requestMatchers("/actuator/health").permitAll()
+                    auth.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                             .requestMatchers(wsPath, wsPath + "/**").permitAll()
                             .requestMatchers(
-                                    "/api/v1/auth/tokens/refresh",
-                                    "/api/v1/auth/tokens/revoke",
                                     "/api/v1/tenant-registrations",
                                     "/api/v1/tenant-registrations/**"
                             ).permitAll();
 
-                    if (isDevTokenProfileActive()) {
+                    if (isRefreshTokenIssuanceEnabled()) {
+                        auth.requestMatchers(
+                                "/api/v1/auth/tokens/refresh",
+                                "/api/v1/auth/tokens/revoke"
+                        ).permitAll();
+                    }
+
+                    if (isDevTokenProfileActive() && isRefreshTokenIssuanceEnabled()) {
                         auth.requestMatchers("/dev/**").permitAll();
                     }
 
@@ -59,6 +70,7 @@ public class SecurityConfig {
                                 .jwtAuthenticationConverter(jwtAuthenticationConverter)
                         )
                 )
+                .addFilterAfter(currentAuthenticationScopeFilter, BearerTokenAuthenticationFilter.class)
                 .httpBasic(httpBasic -> httpBasic.disable())
                 .formLogin(form -> form.disable())
                 .csrf(csrf -> csrf.disable());
@@ -73,6 +85,10 @@ public class SecurityConfig {
         return path.endsWith("/") && path.length() > 1
                 ? path.substring(0, path.length() - 1)
                 : path;
+    }
+
+    private boolean isRefreshTokenIssuanceEnabled() {
+        return RefreshTokenIssuanceCondition.isIssuanceEnabled(environment);
     }
 
     private boolean isDevTokenProfileActive() {

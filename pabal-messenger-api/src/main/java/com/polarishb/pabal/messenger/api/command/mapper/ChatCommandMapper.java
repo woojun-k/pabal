@@ -5,7 +5,6 @@ import com.polarishb.pabal.messenger.api.command.http.response.*;
 import com.polarishb.pabal.messenger.application.command.input.*;
 import com.polarishb.pabal.messenger.application.command.output.*;
 import com.polarishb.pabal.security.authentication.PabalPrincipal;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 
@@ -20,7 +19,7 @@ public class ChatCommandMapper {
             SendMessageRequest request,
             Authentication authentication
     ) {
-        PabalPrincipal principal = extractPrincipal(authentication);
+        PabalPrincipal principal = PabalPrincipal.require(authentication);
         return new SendMessageCommand(
                 principal.tenantId(),
                 principal.userId(),
@@ -36,7 +35,7 @@ public class ChatCommandMapper {
             SendReplyRequest request,
             Authentication authentication
     ) {
-        PabalPrincipal principal = extractPrincipal(authentication);
+        PabalPrincipal principal = PabalPrincipal.require(authentication);
         return new SendReplyCommand(
                 principal.tenantId(),
                 principal.userId(),
@@ -53,7 +52,7 @@ public class ChatCommandMapper {
             EditMessageRequest request,
             Authentication authentication
     ) {
-        PabalPrincipal principal = extractPrincipal(authentication);
+        PabalPrincipal principal = PabalPrincipal.require(authentication);
         return new EditMessageCommand(
                 principal.tenantId(),
                 chatRoomId,
@@ -68,7 +67,7 @@ public class ChatCommandMapper {
             UUID messageId,
             Authentication authentication
     ) {
-        PabalPrincipal principal = extractPrincipal(authentication);
+        PabalPrincipal principal = PabalPrincipal.require(authentication);
         return new DeleteMessageCommand(
                 principal.tenantId(),
                 chatRoomId,
@@ -82,7 +81,7 @@ public class ChatCommandMapper {
             MarkReadRequest request,
             Authentication authentication
     ) {
-        PabalPrincipal principal = extractPrincipal(authentication);
+        PabalPrincipal principal = PabalPrincipal.require(authentication);
         return new MarkReadCommand(
                 principal.tenantId(),
                 chatRoomId,
@@ -95,7 +94,7 @@ public class ChatCommandMapper {
             UUID chatRoomId,
             Authentication authentication
     ) {
-        PabalPrincipal principal = extractPrincipal(authentication);
+        PabalPrincipal principal = PabalPrincipal.require(authentication);
         return new JoinRoomCommand(
                 principal.tenantId(),
                 chatRoomId,
@@ -107,7 +106,7 @@ public class ChatCommandMapper {
             UUID chatRoomId,
             Authentication authentication
     ) {
-        PabalPrincipal principal = extractPrincipal(authentication);
+        PabalPrincipal principal = PabalPrincipal.require(authentication);
         return new LeaveRoomCommand(
                 principal.tenantId(),
                 chatRoomId,
@@ -119,7 +118,7 @@ public class ChatCommandMapper {
             CreateGroupRoomRequest request,
             Authentication authentication
     ) {
-        PabalPrincipal principal = extractPrincipal(authentication);
+        PabalPrincipal principal = PabalPrincipal.require(authentication);
         return new CreateGroupRoomCommand(
                 principal.tenantId(),
                 principal.userId(),
@@ -132,7 +131,7 @@ public class ChatCommandMapper {
             CreateChannelRoomRequest request,
             Authentication authentication
     ) {
-        PabalPrincipal principal = extractPrincipal(authentication);
+        PabalPrincipal principal = PabalPrincipal.require(authentication);
         return new CreateChannelRoomCommand(
                 principal.tenantId(),
                 principal.userId(),
@@ -148,7 +147,7 @@ public class ChatCommandMapper {
             UUID chatRoomId,
             Authentication authentication
     ) {
-        PabalPrincipal principal = extractPrincipal(authentication);
+        PabalPrincipal principal = PabalPrincipal.require(authentication);
         return new ScheduleRoomDeletionCommand(
                 principal.tenantId(),
                 chatRoomId,
@@ -160,7 +159,7 @@ public class ChatCommandMapper {
             UUID chatRoomId,
             Authentication authentication
     ) {
-        PabalPrincipal principal = extractPrincipal(authentication);
+        PabalPrincipal principal = PabalPrincipal.require(authentication);
         return new DeleteRoomImmediatelyCommand(
                 principal.tenantId(),
                 chatRoomId,
@@ -172,12 +171,11 @@ public class ChatCommandMapper {
             GetOrCreateDirectRoomRequest request,
             Authentication authentication
     ) {
-        PabalPrincipal principal = extractPrincipal(authentication);
+        PabalPrincipal principal = PabalPrincipal.require(authentication);
         return new GetOrCreateDirectRoomCommand(
                 principal.tenantId(),
                 principal.userId(),
-                request.participantId(),
-                request.roomName()
+                request.participantId()
         );
     }
 
@@ -219,12 +217,5 @@ public class ChatCommandMapper {
         return new GetOrCreateDirectRoomResponse(
                 result.chatRoomId()
         );
-    }
-
-    private PabalPrincipal extractPrincipal(Authentication authentication) {
-        if (authentication != null && authentication.getPrincipal() instanceof PabalPrincipal principal) {
-            return principal;
-        }
-        throw new AccessDeniedException("Missing authenticated principal");
     }
 }

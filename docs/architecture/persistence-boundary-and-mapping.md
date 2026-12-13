@@ -1,148 +1,59 @@
----
-tags:
-  - pabal
-  - architecture
-  - persistence
-  - contract
-  - mapping
----
+# Persistence 경계와 데이터 변환
 
-# Pabal Persistence 경계와 데이터 변환
+domain model, persistence 모델, JPA Entity를 분리한다. 이유는 [ADR-0004](../adr/0004-separate-domain-from-persistence-contract.md)에 있다. table과 제약은 [데이터베이스 스키마와 제약](database-schema-and-constraints.md)에 있다.
 
-> 상위 문서: [Pabal 아키텍처 개요](overview.md)
-> 관련 문서: [Pabal 패키지 구조와 레이어](package-structure-and-layers.md), [Pabal 런타임 흐름](runtime-flow.md), [Pabal 도메인 모델 상세](../domain/messenger-domain-model.md), [Pabal 멀티모듈 전환 전략](multi-module-transition.md), [Pabal 데이터베이스 스키마와 제약](database-schema-and-constraints.md)
-
-## 왜 이 문서가 중요한가
-
-Pabal의 bounded context는 domain model과 JPA entity를 직접 연결하지 않는다. 현재 구현은 다음 세 표현을 분리한다.
+## 변환 단계
 
 ```text
-Domain Model
-↔ Persistence State / Persisted Wrapper
-↔ JPA Entity
+Message ↔ MessageSnapshot ↔ MessageState / PersistedMessage ↔ MessageEntity ↔ message table
+domain    domain            contract                          infrastructure
 ```
 
-## 핵심 경계 규칙
+| 타입 | 위치 | 역할 |
+| --- | --- | --- |
+| `*Snapshot` | domain | aggregate의 전체 값. 필수 값을 검사하고, 상태와 시각이 맞아야 하는 aggregate는 그 정합성도 검증한다 |
+| `*State` | contract | 저장된 행의 값과 `version`. 비즈니스 규칙을 갖지 않는다 |
+| `Persisted*` | contract | domain 객체와 그 객체를 읽어 온 시점의 `State`를 묶은 wrapper |
+| `*PersistenceMapper` | contract | domain과 `State`를 서로 변환한다 |
+| `*Entity` | infrastructure | JPA mapping. infrastructure 밖으로 나가지 않는다 |
 
-- Layer: Domain - `Tenant`, `Workspace`, `WorkspaceMember`, `User`, `Message`, `ChatRoom`, `ChatRoomMember`, `DirectChatMapping`은 JPA Entity를 모른다.
-- Layer: Domain - domain은 `MessageState`, `PersistedMessage` 같은 contract persistence 모델을 import하지 않는다.
-- Layer: Contract - `State`, `Persisted*`, `PersistenceMapper`가 domain ↔ persistence shape 변환을 담당한다.
-- Layer: Application - repository port는 각 bounded context의 application `port.out.persistence`에 있다.
-- Layer: Infrastructure - JPA Entity와 Spring Data repository는 각 bounded context의 infrastructure 안에만 둔다.
+모든 aggregate가 이 이름 규칙을 따른다. `User`의 Entity만 table 이름에 맞춰 `TenantUserEntity`다.
 
-## Message 기준 변환 흐름
+## 수정과 version 검증
 
-```mermaid
-flowchart LR
-    message["Message"] --> snapshot["MessageSnapshot"]
-    snapshot --> state["MessageState"]
-    state --> persisted["PersistedMessage"]
-    persisted --> entity["MessageEntity"]
-    entity --> db[(message table)]
+aggregate는 변경할 때마다 새 객체를 만든다. 그래서 수정할 때는 새 객체를 처음 읽은 `State`에 다시 묶어 저장한다.
 
-    db --> entity2["MessageEntity"]
-    entity2 --> state2["MessageState"]
-    state2 --> persisted2["PersistedMessage"]
-    persisted2 --> message2["Message"]
+```java
+PersistedChatRoomMember updated = repository.update(persisted.withMember(nextMember));
 ```
 
-코드 흐름:
+`withMember` 같은 wrapper의 `with*` method는 식별자(`id`, `tenantId`, 소속 id)가 원래 `State`와 다르면 `IllegalArgumentException`을 던진다. 상태나 역할처럼 바뀔 수 있는 값은 비교하지 않는다. `withRegistration`은 tenant ID 대신 tenant 이름과 domain을 비교한다.
 
-```text
-Message.snapshot
-→ MessageState
-→ PersistedMessage
-→ MessageEntity.fromNewState
-→ MessageEntity.toState
-→ MessagePersistenceMapper.toPersisted
-→ Message.reconstitute
-```
+`User`와 `Tenant`에는 아직 수정하는 use case가 없어 `with*`와 `update`도 없다.
 
-## Aggregate별 persistence 모델
+repository의 `update`는 다음 순서로 동작한다.
 
-| Domain Model | State | Persisted Wrapper | JPA Entity |
-| --- | --- | --- | --- |
-| `Tenant` | `TenantState` | `PersistedTenant` | `TenantEntity` |
-| `Workspace` | `WorkspaceState` | `PersistedWorkspace` | `WorkspaceEntity` |
-| `WorkspaceMember` | `WorkspaceMemberState` | `PersistedWorkspaceMember` | `WorkspaceMemberEntity` |
-| `User` | `UserState` | `PersistedUser` | `TenantUserEntity` |
-| `Message` | `MessageState` | `PersistedMessage` | `MessageEntity` |
-| `ChatRoom` | `ChatRoomState` | `PersistedChatRoom` | `ChatRoomEntity` |
-| `ChatRoomMember` | `ChatRoomMemberState` | `PersistedChatRoomMember` | `ChatRoomMemberEntity` |
-| `DirectChatMapping` | `DirectChatMappingState` | `PersistedDirectChatMapping` | `DirectChatMappingEntity` |
+1. `State`의 `tenantId`와 `id`로 기존 행을 찾는다. 없으면 실패하고 새 행을 만들지 않는다. tenant가 아직 없는 `TenantRegistration`은 `id`로만 찾는다.
+2. `State.version()`과 현재 version을 비교한다. 다르면 `ObjectOptimisticLockingFailureException`을 던진다.
+3. 바뀔 수 있는 필드만 Entity에 반영한다. 식별자와 생성 시각은 바꾸지 않는다.
 
-각 aggregate는 domain snapshot을 통해 persistence shape로 넘어간다. `TenantSnapshot`, `WorkspaceSnapshot`, `WorkspaceMemberSnapshot`, `UserSnapshot`, `ChatRoomSnapshot`, `ChatRoomMemberSnapshot`, `DirectChatMappingSnapshot`, `MessageSnapshot`이 domain에 있고, contract `State`는 해당 snapshot을 감싼다. 예를 들어 `ChatRoomSnapshot`과 `ChatRoomState`는 `deletedAt`을 포함하며, `DELETED` 상태와 `deletedAt` 정합성을 snapshot 생성 시 검증한다.
+`chat_room`의 마지막 메시지 정보는 이 경로로 저장하지 않는다. 이유는 [런타임 흐름](runtime-flow.md#전송-transaction)에 있다.
 
-## Repository port와 adapter
+## 제약 위반 변환
 
-Layer: Application
+unique 제약 위반은 repository adapter가 domain 예외로 바꾼다.
 
-- `UserRepository`
-- `TenantRepository`
-- `WorkspaceRepository`
-- `WorkspaceMemberRepository`
-- `MessageRepository`, `MessageReadRepository`, `MessageWriteRepository`
-- `ChatRoomRepository`, `ChatRoomReadRepository`, `ChatRoomWriteRepository`
-- `ChatRoomMemberRepository`, `ChatRoomMemberReadRepository`, `ChatRoomMemberWriteRepository`
-- `DirectChatMappingRepository`, `DirectChatMappingReadRepository`, `DirectChatMappingWriteRepository`
-- `ChatRoomSequenceRepository`
+| 제약 | 예외 |
+| --- | --- |
+| `uq_message_client_id` | `DuplicateMessageException` |
+| `uq_direct_chat_mapping` | `DuplicateDirectChatMappingException` |
+| `uq_chat_room_channel_name_alive` | `DuplicateChannelNameException` |
+| `uq_tenant_registration_domain_open` | `TenantDomainAlreadyRegisteredException` |
 
-Layer: Infrastructure
+어떤 제약을 위반했는지는 `pabal-persistence-support`의 `ConstraintViolations`로 구분한다. `direct_chat_mapping`만 제약 이름을 구분하지 않고 모든 무결성 위반을 중복으로 처리한다.
 
-- `UserRepositoryImpl`은 `TenantUserEntity`와 `TenantUserJpaRepository`를 통해 user persistence port를 구현한다.
-- `TenantRepositoryImpl`은 `TenantEntity`와 `TenantJpaRepository`를 통해 tenant persistence port를 구현한다.
-- `WorkspaceRepositoryImpl`은 `WorkspaceEntity`와 `WorkspaceJpaRepository`를 통해 workspace persistence port를 구현한다.
-- `WorkspaceMemberRepositoryImpl`은 `WorkspaceMemberEntity`와 `WorkspaceMemberJpaRepository`를 통해 workspace membership persistence port를 구현한다.
-- `MessageRepositoryImpl`은 read/write port를 조합하는 facade adapter다.
-- `MessageWriteRepositoryImpl`은 `MessageEntity` 저장과 optimistic locking/version 검증을 담당한다.
-- `MessageReadRepositoryImpl`은 조회와 unread count native query를 담당한다.
-- `ChatRoomSequenceRepositoryImpl`은 room 단위 message sequence 할당과 last message snapshot 갱신을 담당한다.
+변환하지 않은 `DataIntegrityViolationException`은 `409`로 응답한다.
 
-## DB schema 경계
+## Value object 검증을 강화할 때
 
-Layer: App / Infrastructure
-
-Flyway migration은 `pabal-app/src/main/resources/db/migration`에 있다.
-
-- `V1__postgres_extensions_and_uuidv7.sql`: `pgcrypto`, `uuidv7()` 함수
-- `V2__messenger_tables.sql`: `chat_room`, `chat_room_member`, `direct_chat_mapping`, `message`
-- `V3__tombstone_deleted_message_content.sql`: 기존 deleted message tombstone 보정
-- `V4__tenant_user_tables.sql`: `tenant_user`
-- `V5__tenant_tables.sql`: `pabal_tenant`
-- `V6__workspace_tables.sql`: `workspace`, `workspace_member`
-
-중요 제약:
-
-- `chk_pabal_tenant_status`: tenant 상태 `ACTIVE`, `SUSPENDED`, `DELETED`
-- `uq_workspace_tenant_id_id`: tenant 포함 workspace 식별 target
-- `uq_workspace_member_tenant_workspace_user`: tenant/workspace/user 중복 membership 방지
-- `fk_workspace_member_workspace`: tenant + workspace FK
-- `uq_tenant_user_tenant_id_id`: tenant/user identity uniqueness
-- `uq_message_client_id`: room/sender/clientMessageId 기반 idempotency
-- `uq_message_room_sequence`: room 내부 sequence uniqueness
-- `uq_direct_chat_mapping`: tenant/user pair direct room uniqueness
-- `uq_chat_room_channel_name_alive`: tenant/workspace/channel name uniqueness
-- `chk_message_content_length`: message content 1~5000자 정책
-
-전체 schema와 제약 설명은 [Pabal 데이터베이스 스키마와 제약](database-schema-and-constraints.md)에서 관리한다.
-
-## 메시지 길이 정합성
-
-Status: Implemented
-
-현재 기준으로 API, Domain, DB의 메시지 길이 정책은 5000자로 정렬되어 있다.
-
-- `SendMessageRequest.content`: `@Size(max = 5000)`
-- `SendReplyRequest.content`: `@Size(max = 5000)`
-- `EditMessageRequest.newContent`: `@Size(max = 5000)`
-- `MessageContent.MAX_LENGTH = 5000`
-- Flyway `message.content`: `TEXT NOT NULL` + `chk_message_content_length`
-
-향후 이 정책을 바꾸면 API validation, domain VO, Flyway check constraint, 테스트를 함께 갱신해야 한다.
-
-## 이 구조의 장점
-
-- 도메인 순수성을 유지한다.
-- DB schema, JPA Entity, 도메인 상태 전이의 책임이 섞이지 않는다.
-- application handler 테스트와 infrastructure persistence 테스트를 분리하기 쉽다.
-- 이후 read model, outbox, audit log, 외부 메시징으로 확장할 때 변경 지점을 찾기 쉽다.
+저장된 행을 읽을 때도 domain value object를 다시 만든다. 검증 규칙을 강화하면 기존 행을 읽다가 실패할 수 있다. 배포하기 전에 기존 데이터를 migration으로 맞춘다.

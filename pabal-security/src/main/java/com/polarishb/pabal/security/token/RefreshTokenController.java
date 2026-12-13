@@ -1,6 +1,7 @@
 package com.polarishb.pabal.security.token;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -15,6 +16,7 @@ import java.time.Instant;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/auth/tokens")
+@Conditional(RefreshTokenIssuanceCondition.class)
 public class RefreshTokenController {
 
     private final RefreshTokenService refreshTokenService;

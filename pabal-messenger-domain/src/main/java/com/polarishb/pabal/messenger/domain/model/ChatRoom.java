@@ -2,6 +2,7 @@ package com.polarishb.pabal.messenger.domain.model;
 
 import com.polarishb.pabal.messenger.domain.exception.InvalidRoomStatusTransitionException;
 import com.polarishb.pabal.messenger.domain.exception.RoomCannotBeDeletedException;
+import com.polarishb.pabal.messenger.domain.exception.RoomJoinForbiddenException;
 import com.polarishb.pabal.messenger.domain.exception.RoomMustBePendingDeletionException;
 import com.polarishb.pabal.messenger.domain.exception.RoomOperationNotAllowedException;
 import com.polarishb.pabal.messenger.domain.model.snapshot.ChatRoomSnapshot;
@@ -12,7 +13,6 @@ import com.polarishb.pabal.messenger.domain.model.vo.ChannelName;
 import com.polarishb.pabal.messenger.domain.model.vo.ChannelSettings;
 import com.polarishb.pabal.messenger.domain.model.vo.OptionalName;
 import com.polarishb.pabal.messenger.domain.model.vo.RoomName;
-import com.polarishb.pabal.messenger.domain.policy.RoomMembershipPolicy;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
@@ -27,8 +27,6 @@ import java.util.UUID;
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 public class ChatRoom {
-
-    private static final int DEFAULT_RETENTION_DAYS = 30;
 
     @EqualsAndHashCode.Include
     private final UUID id;
@@ -71,41 +69,8 @@ public class ChatRoom {
             0L,
             null,
             createdAt,
-            createdAt, // updatedAt
+            createdAt,
             null
-        );
-    }
-
-    public static ChatRoom reconstitute(
-            UUID id,
-            RoomType type,
-            RoomName name,
-            UUID createdBy,
-            UUID tenantId,
-            ChannelSettings channelSettings,
-            RoomStatus status,
-            Instant scheduledDeletionAt,
-            UUID lastMessageId,
-            Long lastMessageSequence,
-            Instant lastMessageAt,
-            Instant createdAt,
-            Instant updatedAt
-    ) {
-        return reconstitute(
-                id,
-                type,
-                name,
-                createdBy,
-                tenantId,
-                channelSettings,
-                status,
-                scheduledDeletionAt,
-                lastMessageId,
-                lastMessageSequence,
-                lastMessageAt,
-                createdAt,
-                updatedAt,
-                null
         );
     }
 
@@ -182,32 +147,8 @@ public class ChatRoom {
         );
     }
 
-    public ChatRoom updateLastMessage(UUID messageId, long messageSequence, Instant messageAt) {
-
-        if (this.lastMessageSequence != null && this.lastMessageSequence > messageSequence) {
-            return this;
-        }
-
-        return new ChatRoom(
-                id,
-                type,
-                name,
-                createdBy,
-                tenantId,
-                channelSettings,
-                status,
-                scheduledDeletionAt,
-                messageId,
-                messageSequence,
-                messageAt,
-                createdAt,
-                messageAt,
-                deletedAt
-        );
-    }
-
-    public static ChatRoom createDirect(String nameOrNull, UUID createdBy, UUID tenantId, Instant createdAt) {
-        return create(RoomType.DIRECT, new OptionalName(nameOrNull), createdBy, tenantId, null, createdAt);
+    public static ChatRoom createDirect(UUID createdBy, UUID tenantId, Instant createdAt) {
+        return create(RoomType.DIRECT, new OptionalName(null), createdBy, tenantId, null, createdAt);
     }
 
     public static ChatRoom createGroup(String nameOrNull, UUID createdBy, UUID tenantId, Instant createdAt) {
@@ -226,23 +167,7 @@ public class ChatRoom {
         ChannelSettings settings = ChannelSettings.create(workspaceId)
                 .withPrivacy(isPrivate)
                 .withDescription(description);
-
-        return new ChatRoom(
-                null,
-                RoomType.CHANNEL,
-                new ChannelName(name),
-                createdBy,
-                tenantId,
-                settings,
-                RoomStatus.ACTIVE,
-                null,
-                null,
-                0L,
-                null,
-                createdAt,
-                createdAt,
-                null
-        );
+        return create(RoomType.CHANNEL, new ChannelName(name), createdBy, tenantId, settings, createdAt);
     }
 
     public boolean canSend() {
@@ -258,7 +183,10 @@ public class ChatRoom {
     }
 
     public boolean canJoin() {
-        return RoomMembershipPolicy.canSelfJoin(this);
+        return this.status == RoomStatus.ACTIVE
+                && this.type == RoomType.CHANNEL
+                && this.channelSettings != null
+                && !this.channelSettings.isPrivate();
     }
 
     public void validateCanSend() {
@@ -274,17 +202,20 @@ public class ChatRoom {
     }
 
     public void validateCanJoin() {
-        RoomMembershipPolicy.validateSelfJoin(this);
+        validateOperationAllowed(RoomAccessOperation.JOIN);
+        if (!canJoin()) {
+            throw new RoomJoinForbiddenException(
+                    this.id,
+                    this.type,
+                    this.channelSettings != null ? this.channelSettings.isPrivate() : null
+            );
+        }
     }
 
     private void validateOperationAllowed(RoomAccessOperation operation) {
         if (this.status != RoomStatus.ACTIVE) {
             throw new RoomOperationNotAllowedException(this.id, this.status, operation);
         }
-    }
-
-    public ChatRoom scheduleForDeletion(Instant now) {
-        return scheduleForDeletion(now, DEFAULT_RETENTION_DAYS);
     }
 
     public ChatRoom scheduleForDeletion(Instant now, int retentionDays) {

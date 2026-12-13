@@ -8,18 +8,16 @@ import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Component
 public class JdbcRbacPermissionStore implements RbacPermissionStore {
 
     private static final Duration CACHE_TTL = Duration.ofMinutes(5);
-    private static final String CACHE_MARKER = "__pabal_rbac_permissions_cached__";
+    private static final String VALUE_DELIMITER = "\n";
 
     private static final String FIND_PERMISSION_VALUES = """
             SELECT DISTINCT p.value
@@ -112,16 +110,11 @@ public class JdbcRbacPermissionStore implements RbacPermissionStore {
 
         String cacheKey = cacheKey(tenantId, userId);
         try {
-            if (!Boolean.TRUE.equals(redisTemplate.hasKey(cacheKey))) {
+            String cachedValue = redisTemplate.opsForValue().get(cacheKey);
+            if (cachedValue == null) {
                 return null;
             }
-            Set<String> cachedValues = redisTemplate.opsForSet().members(cacheKey);
-            if (cachedValues == null) {
-                return null;
-            }
-            return cachedValues.stream()
-                    .filter(value -> !CACHE_MARKER.equals(value))
-                    .collect(Collectors.toUnmodifiableSet());
+            return cachedValue.isEmpty() ? Set.of() : Set.of(cachedValue.split(VALUE_DELIMITER));
         } catch (RuntimeException ignored) {
             return null;
         }
@@ -133,15 +126,13 @@ public class JdbcRbacPermissionStore implements RbacPermissionStore {
             return;
         }
 
-        String cacheKey = cacheKey(tenantId, userId);
-        List<String> values = new ArrayList<>(permissionValues.size() + 1);
-        values.add(CACHE_MARKER);
-        values.addAll(permissionValues);
-
         try {
-            redisTemplate.delete(cacheKey);
-            redisTemplate.opsForSet().add(cacheKey, values.toArray(String[]::new));
-            redisTemplate.expire(cacheKey, CACHE_TTL);
+            // 값과 TTL을 한 명령으로 기록한다. 나누면 중간에 실패했을 때 만료되지 않는 권한 캐시가 남는다.
+            redisTemplate.opsForValue().set(
+                    cacheKey(tenantId, userId),
+                    String.join(VALUE_DELIMITER, permissionValues),
+                    CACHE_TTL
+            );
         } catch (RuntimeException ignored) {
             // Cache failures must not change authorization truth; fall back to DB on the next request.
         }

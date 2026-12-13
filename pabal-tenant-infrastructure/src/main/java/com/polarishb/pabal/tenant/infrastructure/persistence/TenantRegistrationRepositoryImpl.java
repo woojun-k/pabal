@@ -1,5 +1,7 @@
 package com.polarishb.pabal.tenant.infrastructure.persistence;
 
+import com.polarishb.pabal.persistence.jpa.ConstraintViolations;
+import com.polarishb.pabal.persistence.jpa.OptimisticLocks;
 import com.polarishb.pabal.tenant.application.port.out.persistence.TenantRegistrationRepository;
 import com.polarishb.pabal.tenant.contract.persistence.PersistedTenantRegistration;
 import com.polarishb.pabal.tenant.contract.persistence.TenantRegistrationPersistenceMapper;
@@ -13,12 +15,11 @@ import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -26,9 +27,12 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class TenantRegistrationRepositoryImpl implements TenantRegistrationRepository {
 
+    private static final String OPEN_DOMAIN_UNIQUE_CONSTRAINT = "uq_tenant_registration_domain_open";
+
     private static final List<TenantRegistrationStatus> OPEN_STATUSES = List.of(
             TenantRegistrationStatus.PENDING_VERIFICATION,
-            TenantRegistrationStatus.VERIFIED,
+            TenantRegistrationStatus.DOMAIN_VERIFIED,
+            TenantRegistrationStatus.REVERIFICATION_REQUIRED,
             TenantRegistrationStatus.ACTIVATED
     );
 
@@ -41,7 +45,7 @@ public class TenantRegistrationRepositoryImpl implements TenantRegistrationRepos
             TenantRegistrationEntity saved = jpaRepository.save(TenantRegistrationEntity.fromNewState(state));
             return TenantRegistrationPersistenceMapper.toPersisted(saved.toState());
         } catch (DataIntegrityViolationException e) {
-            if (isDomainUniqueViolation(e)) {
+            if (ConstraintViolations.isCausedBy(e, OPEN_DOMAIN_UNIQUE_CONSTRAINT)) {
                 throw new TenantDomainAlreadyRegisteredException(new TenantDomainName(state.domainName()));
             }
             throw e;
@@ -54,18 +58,14 @@ public class TenantRegistrationRepositoryImpl implements TenantRegistrationRepos
         TenantRegistrationEntity entity = jpaRepository.findById(currentState.id())
                 .orElseThrow(() -> new EntityNotFoundException("TenantRegistration not found"));
 
-        if (!Objects.equals(entity.getVersion(), currentState.version())) {
-            throw new ObjectOptimisticLockingFailureException(
-                    TenantRegistrationEntity.class,
-                    currentState.id()
-            );
-        }
+        OptimisticLocks.requireVersion(TenantRegistrationEntity.class, currentState.id(), entity.getVersion(), currentState.version());
 
         TenantRegistrationState nextState = TenantRegistrationPersistenceMapper.toState(
                 registration.registration(),
                 currentState.version()
         );
         entity.apply(nextState);
+        jpaRepository.flush();
 
         return TenantRegistrationPersistenceMapper.toPersisted(entity.toState());
     }
@@ -75,6 +75,12 @@ public class TenantRegistrationRepositoryImpl implements TenantRegistrationRepos
         return jpaRepository.findById(registrationId)
                 .map(TenantRegistrationEntity::toState)
                 .map(TenantRegistrationPersistenceMapper::toPersisted);
+    }
+
+    @Override
+    public Optional<TenantRegistrationState> findStateById(UUID registrationId) {
+        return jpaRepository.findById(registrationId)
+                .map(TenantRegistrationEntity::toState);
     }
 
     @Override
@@ -90,12 +96,9 @@ public class TenantRegistrationRepositoryImpl implements TenantRegistrationRepos
     }
 
     @Override
-    public List<UUID> findPendingVerificationIds(Instant now, int limit) {
-        return jpaRepository.findPendingVerificationIds(
-                TenantRegistrationStatus.PENDING_VERIFICATION,
-                now,
-                PageRequest.of(0, limit)
-        );
+    @Transactional
+    public List<UUID> claimPendingVerifications(Instant now, int limit) {
+        return jpaRepository.claimPendingVerifications(now, limit);
     }
 
     @Override
@@ -107,15 +110,22 @@ public class TenantRegistrationRepositoryImpl implements TenantRegistrationRepos
         );
     }
 
-    private boolean isDomainUniqueViolation(DataIntegrityViolationException cause) {
-        Throwable current = cause;
-        while (current != null) {
-            String message = current.getMessage();
-            if (message != null && message.contains("uq_tenant_registration_domain_open")) {
-                return true;
-            }
-            current = current.getCause();
-        }
-        return false;
+    @Override
+    public List<UUID> findLapsedDomainVerifiedIds(Instant now, int limit) {
+        return jpaRepository.findLapsedDomainVerifiedIds(
+                TenantRegistrationStatus.DOMAIN_VERIFIED,
+                now,
+                PageRequest.of(0, limit)
+        );
+    }
+
+    @Override
+    public int expireLapsedReverificationRegistrations(Instant now, long graceMs) {
+        return jpaRepository.expireLapsedReverificationRegistrations(
+                TenantRegistrationStatus.REVERIFICATION_REQUIRED,
+                TenantRegistrationStatus.EXPIRED,
+                now,
+                now.minusMillis(graceMs)
+        );
     }
 }

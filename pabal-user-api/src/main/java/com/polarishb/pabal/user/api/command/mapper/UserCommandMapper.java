@@ -5,7 +5,6 @@ import com.polarishb.pabal.user.api.command.http.request.CreateUserRequest;
 import com.polarishb.pabal.user.api.command.http.response.CreateUserResponse;
 import com.polarishb.pabal.user.application.command.input.CreateUserCommand;
 import com.polarishb.pabal.user.application.command.output.CreateUserResult;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 
@@ -13,7 +12,7 @@ import org.springframework.stereotype.Component;
 public class UserCommandMapper {
 
     public CreateUserCommand toCreateUserCommand(CreateUserRequest request, Authentication authentication) {
-        PabalPrincipal principal = extractPrincipal(authentication);
+        PabalPrincipal principal = PabalPrincipal.require(authentication);
         return new CreateUserCommand(
                 principal.userId(),
                 principal.tenantId(),
@@ -29,12 +28,5 @@ public class UserCommandMapper {
                 result.status(),
                 result.createdAt()
         );
-    }
-
-    private PabalPrincipal extractPrincipal(Authentication authentication) {
-        if (authentication != null && authentication.getPrincipal() instanceof PabalPrincipal principal) {
-            return principal;
-        }
-        throw new AccessDeniedException("Missing authenticated principal");
     }
 }

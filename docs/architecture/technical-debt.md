@@ -1,266 +1,79 @@
----
-tags:
-  - pabal
-  - architecture
-  - backlog
-  - technical-debt
----
+# 기술 부채와 보강 목록
 
-# Pabal 기술 부채와 보강 목록
+아직 끝나지 않은 작업만 적는다. 작업을 마치면 항목을 삭제하고, 남겨야 할 결정은 [ADR](../adr/README.md)로 옮긴다.
 
-> 상위 문서: [Pabal 상세 설계 허브](../design/design-hub.md)
-> 관련 문서: [Pabal 아키텍처 개요](overview.md), [Pabal 멀티모듈 전환 전략](multi-module-transition.md), [Pabal MSA 전환 준비 체크리스트](msa-readiness-checklist.md), [Pabal 테스트 전략](../testing/testing-strategy.md), [Pabal Authorization Governance와 RBAC Permission 모델](../security/authorization-governance.md), [Pabal 인가 경계와 멀티테넌시 체크포인트](../security/authorization-and-multitenancy.md), [Pabal 데이터베이스 스키마와 제약](database-schema-and-constraints.md), [Pabal 이벤트 발행과 트랜잭션 경계](event-and-transaction-boundary.md)
+| 우선순위 | 항목 |
+| --- | --- |
+| P1 | [역할 관리와 권한 적용](#역할-관리와-권한-적용) |
+| P1 | [인증 endpoint 보완](#인증-endpoint-보완) |
+| P1 | [WebSocket 보안 테스트](#websocket-보안-테스트) |
+| P2 | [저장소 테스트](#저장소-테스트) |
+| P2 | [Realtime event 전달](#realtime-event-전달) |
+| P3 | [운영 관측](#운영-관측) |
+| P3 | [코드 일관성](#코드-일관성) |
+| 보류 | [서비스 분리 조건](#서비스-분리-조건) |
 
-## 목적
+## 역할 관리와 권한 적용
 
-현재 코드베이스를 읽으면서 확인된 구현 보강 후보를 모은다. 이 문서는 wiki 항목 목록이 아니라 구현 backlog 성격이다. 위키 문서 항목은 [Pabal Wiki Home](../README.md), [Pabal 상세 설계 허브](../design/design-hub.md), [Pabal Messenger 온보딩 가이드](../onboarding/messenger-onboarding.md)에서 관리한다.
+- tenant를 활성화할 때 첫 tenant owner를 지정하는 절차가 없다.
+- 역할을 만들고 할당하는 API가 없다. 구현할 때 [권한 변경 절차](../security/authorization-governance.md#권한을-변경할-때)를 지켜야 한다.
+- `TenantPermission`, `UserPermission`, `WorkspacePermission`은 정의만 있고 use case에서 검사하지 않는다.
+- 비공개 채널에 멤버를 추가하는 초대나 승인 절차가 없다.
+- 권한 판정 결과를 남기는 audit log가 없다.
+- PostgreSQL Row Level Security를 쓰지 않는다. 적용하려면 요청의 tenant를 DB session에 전달하는 방법을 정해야 한다.
 
-## 현재 정합성 메모
+## 인증 endpoint 보완
 
-Status: Implemented
+- internal issuer mode에서 사용자를 인증하고 첫 token pair를 발급하는 로그인 endpoint가 없다.
+- `/api/v1/auth/tokens/refresh`와 `/api/v1/auth/tokens/revoke`에 rate limiting이 없다.
+- STOMP 입력 중 요청에 rate limiting이 없다.
+- Spring Security filter가 거부한 요청은 `ApiError` 형식으로 응답하지 않는다.
 
-이전 문서에서 보강 후보로 다뤘던 메시지 길이 정책은 현재 migration 기준으로 정렬되어 있다.
+## WebSocket 보안 테스트
 
-- API request: `@Size(max = 5000)`
-- Domain: `MessageContent.MAX_LENGTH = 5000`
-- DB: `message.content TEXT NOT NULL` + `chk_message_content_length`
+다음 경우를 검증하는 테스트가 없다.
 
-상세 내용은 [Pabal 데이터베이스 스키마와 제약](database-schema-and-constraints.md)과 [Pabal Persistence 경계와 데이터 변환](persistence-boundary-and-mapping.md)에서 본다.
+- 방을 나간 멤버의 새 `SUBSCRIBE`
+- 인증하지 않은 session의 `/app/**` 전송
+- 허용하지 않은 destination으로 보낸 `SEND`
 
-## 우선순위 요약
+## 저장소 테스트
 
-| 우선순위 | 항목 | 상태 | 관련 문서 |
-| --- | --- | --- | --- |
-| P1 | WebSocket 보안 테스트 보강 | Proposed | [Pabal STOMP 연동 가이드](../realtime/stomp-guide.md), [Pabal 테스트 전략](../testing/testing-strategy.md) |
-| P1 | module boundary 자동 검증 | Planned | [Pabal 멀티모듈 전환 전략](multi-module-transition.md), [Pabal 패키지 구조와 레이어](package-structure-and-layers.md) |
-| P1 | authorization governance 후속 정책 | Proposed | [Pabal Authorization Governance와 RBAC Permission 모델](../security/authorization-governance.md) |
-| P2 | TypingStatus enum과 STOMP typing 구현 정렬 | Proposed | [Pabal Realtime 이벤트 스키마](../realtime/event-schema.md) |
-| P2 | unused realtime security 타입 정리 | Proposed | [Websocket 설정](../realtime/websocket-configuration.md), [Pabal 보안과 JWT Claim 설계](../security/jwt-claim-design.md) |
-| P2 | Persistence 테스트 확장 | Proposed | [Pabal 테스트 케이스 카탈로그](../testing/test-case-catalog.md), [Pabal 데이터베이스 스키마와 제약](database-schema-and-constraints.md) |
-| P2 | realtime event delivery 고도화 | Planned | [Pabal Realtime 이벤트 스키마](../realtime/event-schema.md), [Pabal MSA 전환 준비 체크리스트](msa-readiness-checklist.md) |
-| P3 | outbox/event delivery 검토 | Planned | [Pabal 이벤트 발행과 트랜잭션 경계](event-and-transaction-boundary.md), [Pabal MSA 전환 준비 체크리스트](msa-readiness-checklist.md) |
-| P3 | 첫 PR 체크리스트 보강 | Planned | [Pabal Messenger 온보딩 가이드](../onboarding/messenger-onboarding.md) |
+다음 경우를 검증하는 테스트가 없다.
 
-## 1. TypingStatus enum과 STOMP typing 구현 정렬
+- 같은 두 사용자의 1:1 대화방 동시 생성
+- messenger table의 version 충돌
+- 삭제한 채널과 같은 이름의 채널 생성
+- 본문 길이 제약 `chk_message_content_length`
 
-Status: Proposed
-Layer: Domain / API / Contract
+## Realtime event 전달
 
-현재 확인된 상태:
+- 밀린 outbox 메시지 수와 가장 오래된 시각을 보여 주는 metric이 없다.
+- relay가 오래 끊기면 outbox가 계속 커진다. 보관 기간 제한이 없다.
+- 채널 삭제를 예약할 때는 event를 보내지 않는다. 멤버는 전송이나 조회가 거부된 뒤에야 알 수 있다.
+- 알림, 감사, 검색처럼 realtime이 아닌 소비자에게는 event를 전달하지 않는다.
 
-- `TypingStatus` enum은 domain에 있다.
-- `ChatRealtimeCommandController`는 `"STARTED"`, `"STOPPED"` 문자열 상수를 직접 사용한다.
-- `TypingEventPayload.status`는 `String`이다.
+## 운영 관측
 
-선택지:
+- 운영 환경에서 metric과 trace를 보낼 곳을 정하지 않았다.
+- `CONNECT`와 `SUBSCRIBE` 실패, 실시간 전송 실패를 세는 metric이 없다.
+- 알림 규칙과 dashboard가 없다.
 
-- contract payload를 string으로 유지하고 controller 상수만 enum 기반으로 바꾼다.
-- `TypingEventPayload.status`를 enum으로 바꾸고 JSON serialization 계약을 명시한다.
-- domain enum이 실제 domain invariant가 아니라 contract enum이라면 contract layer로 옮긴다.
+## 코드 일관성
 
-권장 방향:
+- `clock-skew` 설정은 internal issuer에만 적용된다. external IdP와 `local`은 Spring Security 기본값 60초를 쓴다.
+- 답장은 메시지 전송 metric에 포함되지 않는다.
+- `CMN001`과 `MSG404003`은 정의만 있고 쓰이지 않는다.
+- `ConstraintViolations`는 Hibernate가 제약 이름을 주지 않으면 오류 메시지 문자열을 비교한다. 문자열 비교 없이 동작하는지 확인한다.
+- collection을 가진 command, query, result record의 방어적 복사 방식이 통일되지 않았다.
 
-- 외부 payload 안정성을 우선하면 `TypingEventPayload.status`는 string을 유지하고, 내부 생성만 `TypingStatus.name()`으로 정렬한다.
+## 서비스 분리 조건
 
-## 2. unused realtime security 타입 정리
+현재는 서비스를 나누지 않는다. 이유는 [ADR-0002](../adr/0002-use-modular-monolith-before-msa.md)에 있다. 나중에 분리하려면 먼저 다음을 갖춰야 한다.
 
-Status: Proposed
-Layer: Infrastructure / Security
-
-현재 확인된 상태:
-
-- `RealtimeAccessTokenAuthenticator`는 참조되지 않는다.
-- `RealtimePrincipal`은 user destination name 생성에 사용된다.
-- 현재 STOMP 인증은 `StompConnectAuthenticationInterceptor` + `WebSocketAuthenticationManagerConfig` + `PabalJwtAuthenticationConverter` + `StompAuthenticationToken` 흐름이다.
-
-선택지:
-
-- `RealtimeAccessTokenAuthenticator`가 사용되지 않는 타입이면 삭제한다.
-- Realtime Gateway 분리 준비 타입이면 `Status: Planned`로 문서화하고 실제 사용 계획을 남긴다.
-
-검증 방법:
-
-- `rg "RealtimeAccessTokenAuthenticator"`로 참조 여부 확인.
-- 삭제 시 WebSocket 인증 테스트가 현재 흐름을 보호해야 한다.
-
-## 3. module boundary 자동 검증
-
-Status: Planned
-Layer: Architecture / Testing
-
-필요한 이유:
-
-- 멀티모듈 구조는 이미 구현됐지만, 금지 의존은 코드 리뷰만으로 유지하기 어렵다.
-- 특히 `application → infrastructure`, `domain → contract`, `api → infrastructure`는 컴파일 또는 테스트 수준에서 막아야 한다.
-
-검증 후보:
-
-- ArchUnit test
-- Gradle dependency analysis
-- module convention plugin
-
-최소 규칙:
-
-```text
-domain must not depend on contract/infrastructure/api
-application must not depend on infrastructure
-api must not depend on infrastructure
-contract must not depend on infrastructure
-common/security must not depend on messenger-*
-```
-
-## 4. WebSocket 보안 테스트 보강
-
-Status: Proposed
-Layer: Security / Infrastructure / Testing
-
-보강 대상:
-
-- `StompConnectAuthenticationInterceptor`
-- `WebSocketAuthenticationManagerConfig`
-- `StompMessageAuthorizationConfig`
-- `RoomSubscriptionAuthorizationManager`
-
-필수 테스트:
-
-- CONNECT token 누락 시 실패
-- CONNECT invalid token 시 실패
-- CONNECT valid token 시 `PabalPrincipal` 설정
-- SUBSCRIBE tenant mismatch deny
-- SUBSCRIBE inactive member deny
-- SUBSCRIBE missing/deleted/non-subscribable room deny
-- SUBSCRIBE active member grant
-- `/app/**`는 authenticated only
-- unknown MESSAGE/SUBSCRIBE deny
-
-## 5. authorization governance 후속 정책
-
-Status: Proposed
-Layer: Application / Security / Infrastructure
-
-현재 확인된 상태:
-
-- workspace와 workspace membership의 source of truth는 `workspace`, `workspace_member`와 `WorkspaceContract`로 구현되어 있다.
-- `RoomParticipantPolicy`는 channel participant validation 시 `WorkspaceContract`로 active workspace member를 batch 조회한다.
-- `ChatRoomAuthorizationService`는 channel create와 channel deletion을 fine-grained `MessengerPermission`으로 판정한다.
-- `PermissionPort`는 application boundary에 있고, `RbacPermissionAdapter`가 JWT authority, DB RBAC permission, workspace-owned role을 permission으로 변환한다.
-- `pabal-authorization`의 `RbacPermissionStore`/`JdbcRbacPermissionStore`가 `rbac_*` 테이블 기반 tenant/user별 persisted permission 조회와 optional Redis read-through cache를 제공한다.
-- `security_refresh_token`과 `RefreshTokenService`가 짧은 access token + opaque refresh token rotation을 제공한다. `JdbcRefreshTokenStore`의 JDBC 의존은 refresh token 보안 인프라이므로 `pabal-security`에 남긴다.
-- `pabal-infra-redis`가 Redis dependency boundary를 제공해 authorization cache와 향후 module별 cache layer가 Redis starter를 직접 중복 선언하지 않게 한다.
-- `TenantPermission`, `UserPermission`, `WorkspacePermission`, `MessengerPermission` catalog가 `rbac_permission` seed와 연결되어 있다.
-- tenant owner/admin/pabal admin은 모든 Messenger permission, workspace owner/admin은 channel create/invite와 any deletion, channel owner는 own deletion을 가진다.
-- workspace owner/admin은 `workspace_member.role` 조회와 JWT role authority 양쪽에서 판정한다.
-- 세부 설계와 module별 role/permission ownership은 [Pabal Authorization Governance와 RBAC Permission 모델](../security/authorization-governance.md)에 정리되어 있다.
-
-결정해야 할 정책:
-
-- room-scoped permission과 workspace-scoped permission을 운영 IAM에서 어떤 claim 형태로 발급할 것인가?
-- tenant owner/admin bootstrap과 role administration API를 어떻게 제공할 것인가?
-- workspace/user management permission enforcement를 어떤 use case부터 연결할 것인가?
-- role/assignment 관리 API에서 RBAC permission cache evict와 refresh token revoke를 어떻게 호출할 것인가?
-- authorization 관리 API가 커질 때 `pabal-authorization` 내부의 API/application/infrastructure 세분화를 언제 적용할 것인가?
-- authorization decision audit log를 어떤 shape로 남길 것인가?
-- `/api/v1/auth/tokens/refresh`, `/api/v1/auth/tokens/revoke`에 운영 rate limiting을 어떤 filter/gateway 계층에서 적용할 것인가?
-- private channel invite/admin approval 정책을 join flow에 어떻게 연결할 것인가?
-- PostgreSQL RLS를 적용한다면 request tenant context를 DB session에 어떻게 주입할 것인가?
-
-권장 분리:
-
-- room 상태 전이 가능 여부는 domain `ChatRoom`이 검증한다.
-- requester 권한 판정은 application policy/service에서 수행한다.
-- JWT authority만으로 부족하면 workspace membership/role 조회 port가 필요하다.
-
-## 6. realtime event delivery 고도화
-
-Status: Partially Implemented
-Layer: Contract / Realtime / Infrastructure
-
-현재 확인된 상태:
-
-- `RoomEventEnvelope`는 `eventId`, `schemaVersion`, `tenantId`, `chatRoomId`, `sequence`, `aggregateVersion`, `occurredAt`, typed `RoomEventPayload`를 가진다.
-- message/member/read realtime payload에도 room-local `sequence`가 포함된다.
-- 아직 durable outbox, broker delivery, correlation id는 없다.
-
-다음 고도화 후보:
-
-```json
-{
-  "eventId": "uuid",
-  "schemaVersion": 1,
-  "type": "MESSAGE_SENT",
-  "tenantId": "uuid",
-  "chatRoomId": "uuid",
-  "sequence": 42,
-  "aggregateVersion": 7,
-  "occurredAt": "2026-04-29T00:00:00Z"
-}
-```
-
-주의:
-
-- envelope 필드 추가/삭제는 client contract migration이 필요하다.
-- outbox나 외부 broker를 도입하면 [Pabal Realtime 이벤트 스키마](../realtime/event-schema.md)와 [Pabal STOMP 연동 가이드](../realtime/stomp-guide.md)를 함께 갱신해야 한다.
-
-## 7. outbox/event delivery 검토
-
-Status: Planned
-Layer: Application / Infrastructure / MSA Readiness
-
-현재 확인된 상태:
-
-- `SpringDomainEventPublisher.publishAfterCommit`은 in-process after-commit 이벤트를 발행한다.
-- listener도 같은 애플리케이션 프로세스 안에서 실행된다.
-
-한계:
-
-- process crash 이후 realtime event 재전송이 어렵다.
-- 외부 broker로 durable delivery를 보장하지 않는다.
-- MSA 분리 시 in-process event는 서비스 간 이벤트 계약이 될 수 없다.
-
-검토 시점:
-
-- realtime event 손실 허용 범위가 낮아질 때
-- notification/audit/search projection 같은 consumer가 늘어날 때
-- messenger를 독립 서비스로 분리할 때
-
-## 8. Persistence 테스트 확장
-
-Status: Proposed
-Layer: Infrastructure / Testing
-
-보강 후보:
-
-- `ChatRoomSequenceRepositoryImpl.allocateNextMessageSequence` 동시성 테스트
-- `MessageReadRepositoryImpl.countUnreadByRooms` native query tenant filter 테스트
-- `uq_chat_room_channel_name_alive` 대소문자/삭제 상태 테스트
-- `uq_direct_chat_mapping` 동시 생성 race 테스트
-- optimistic locking version mismatch 테스트
-- `MessageEntity`/`ChatRoomEntity` state round-trip 테스트
-- message content 1~5000 정책 회귀 테스트
-
-우선순위:
-
-1. unread native query tenant filter
-2. direct mapping race
-3. room sequence allocation
-4. message content boundary regression
-
-## 9. 첫 PR 체크리스트 보강
-
-Status: Planned
-Layer: Onboarding / Testing / Documentation
-
-신규 기능 추가 시 확인 순서:
-
-- [ ] API request/response가 필요한가?
-- [ ] command/query input/output이 필요한가?
-- [ ] handler가 어떤 support/service와 port를 호출하는가?
-- [ ] domain invariant 변경이 필요한가?
-- [ ] persistence `State`/`Persisted*`/JPA Entity 변경이 필요한가?
-- [ ] Flyway migration 또는 DB constraint 변경이 필요한가?
-- [ ] repository port와 adapter를 모두 갱신했는가?
-- [ ] realtime event 또는 payload가 필요한가?
-- [ ] `MessengerErrorCode`와 예외 매핑이 필요한가?
-- [ ] tenant/user authorization checkpoint가 있는가?
-- [ ] domain/application/api/infrastructure 테스트를 어디에 둘지 결정했는가?
-- [ ] 관련 `docs/` 문서를 갱신했는가?
+- 다른 서비스가 받을 수 있는 event 계약과 전달 방식
+- HTTP API와 realtime payload의 version 정책
+- context별 schema와 migration 분리
+- 서비스 간 인증과 권한 확인 방식
+- `TenantContract`, `UserContract`, `WorkspaceContract`를 대신할 조회 방식(동기 API, 복제한 read model, event 기반 projection 중 선택)
+- 서비스별 계약 테스트와 로컬 실행 방법

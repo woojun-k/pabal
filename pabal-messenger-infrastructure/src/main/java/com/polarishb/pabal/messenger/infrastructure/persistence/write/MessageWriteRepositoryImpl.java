@@ -8,16 +8,14 @@ import com.polarishb.pabal.messenger.domain.model.Message;
 import com.polarishb.pabal.messenger.application.port.out.persistence.MessageWriteRepository;
 import com.polarishb.pabal.messenger.infrastructure.persistence.jpa.entity.MessageEntity;
 import com.polarishb.pabal.messenger.infrastructure.persistence.jpa.write.MessageWriteJpaRepository;
+import com.polarishb.pabal.persistence.jpa.ConstraintViolations;
+import com.polarishb.pabal.persistence.jpa.OptimisticLocks;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
-import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.Objects;
 
 @Repository
 @RequiredArgsConstructor
@@ -29,11 +27,11 @@ public class MessageWriteRepositoryImpl implements MessageWriteRepository {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public PersistedMessage append(PersistedMessage persistedMessage) {
+    public MessageState append(PersistedMessage persistedMessage) {
         MessageState state = persistedMessage.state();
         try {
             MessageEntity saved = jpaRepository.saveAndFlush(MessageEntity.fromNewState(state));
-            return MessagePersistenceMapper.toPersisted(saved.toState());
+            return saved.toState();
         } catch (DataIntegrityViolationException e) {
             throw translateAppendViolation(state, e);
         }
@@ -41,7 +39,7 @@ public class MessageWriteRepositoryImpl implements MessageWriteRepository {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public PersistedMessage update(PersistedMessage persistedMessage) {
+    public MessageState update(PersistedMessage persistedMessage) {
         MessageState currentState = persistedMessage.state();
         Message message = persistedMessage.message();
 
@@ -50,12 +48,7 @@ public class MessageWriteRepositoryImpl implements MessageWriteRepository {
                 currentState.id()
         ).orElseThrow(() -> new EntityNotFoundException("Message not found"));
 
-        if (!Objects.equals(entity.getVersion(), currentState.version())) {
-            throw new ObjectOptimisticLockingFailureException(
-                    MessageEntity.class,
-                    currentState.id()
-            );
-        }
+        OptimisticLocks.requireVersion(MessageEntity.class, currentState.id(), entity.getVersion(), currentState.version());
 
         MessageState nextState = MessagePersistenceMapper.toState(
                 message,
@@ -63,12 +56,13 @@ public class MessageWriteRepositoryImpl implements MessageWriteRepository {
         );
 
         entity.apply(nextState);
+        jpaRepository.flush();
 
-        return MessagePersistenceMapper.toPersisted(entity.toState());
+        return entity.toState();
     }
 
     private RuntimeException translateAppendViolation(MessageState state, DataIntegrityViolationException cause) {
-        if (isClientMessageUniqueViolation(cause)) {
+        if (ConstraintViolations.isCausedBy(cause, CLIENT_MESSAGE_UNIQUE_CONSTRAINT)) {
             return new DuplicateMessageException(
                     state.chatRoomId(),
                     state.senderId(),
@@ -77,21 +71,5 @@ public class MessageWriteRepositoryImpl implements MessageWriteRepository {
             );
         }
         return cause;
-    }
-
-    private boolean isClientMessageUniqueViolation(DataIntegrityViolationException cause) {
-        Throwable current = cause;
-        while (current != null) {
-            if (current instanceof ConstraintViolationException constraintViolation
-                    && CLIENT_MESSAGE_UNIQUE_CONSTRAINT.equals(constraintViolation.getConstraintName())) {
-                return true;
-            }
-            String message = current.getMessage();
-            if (message != null && message.contains(CLIENT_MESSAGE_UNIQUE_CONSTRAINT)) {
-                return true;
-            }
-            current = current.getCause();
-        }
-        return false;
     }
 }

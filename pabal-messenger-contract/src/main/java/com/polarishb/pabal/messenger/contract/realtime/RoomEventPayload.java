@@ -6,5 +6,6 @@ public sealed interface RoomEventPayload
         MessageDeletedRealtimePayload,
         MessageEditedRealtimePayload,
         MessageReadRealtimePayload,
-        MessageSentRealtimePayload {
+        MessageSentRealtimePayload,
+        RoomDeletedRealtimePayload {
 }

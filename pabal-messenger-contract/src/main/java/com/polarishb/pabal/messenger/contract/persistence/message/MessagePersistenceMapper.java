@@ -18,4 +18,8 @@ public final class MessagePersistenceMapper {
     public static PersistedMessage toPersisted(MessageState state) {
         return new PersistedMessage(toDomain(state), state);
     }
+
+    public static PersistedMessage toDraft(Message message) {
+        return new PersistedMessage(message, toState(message, null));
+    }
 }

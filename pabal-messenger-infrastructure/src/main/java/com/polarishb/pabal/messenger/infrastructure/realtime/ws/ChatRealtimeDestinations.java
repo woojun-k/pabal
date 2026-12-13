@@ -18,8 +18,8 @@ public final class ChatRealtimeDestinations {
         return "/topic/tenants/" + tenantId + "/chat-rooms/" + chatRoomId + "/typing";
     }
 
-    public static String userControlDestination() {
-        return USER_CONTROL_DESTINATION;
+    public static String userControlDestination(String destinationUserName) {
+        return "/user/" + destinationUserName + USER_CONTROL_DESTINATION;
     }
 
     public static String userControlSubscription() {

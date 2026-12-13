@@ -10,18 +10,16 @@ import com.polarishb.pabal.messenger.contract.persistence.chatroom.PersistedChat
 import com.polarishb.pabal.messenger.contract.persistence.chatroommember.ChatRoomMemberState;
 import com.polarishb.pabal.messenger.contract.persistence.chatroommember.PersistedChatRoomMember;
 import com.polarishb.pabal.messenger.contract.persistence.message.MessageState;
-import com.polarishb.pabal.messenger.contract.persistence.message.PersistedMessage;
 import com.polarishb.pabal.messenger.domain.event.MessageReadEvent;
 import com.polarishb.pabal.messenger.domain.model.ChatRoom;
 import com.polarishb.pabal.messenger.domain.model.ChatRoomMember;
-import com.polarishb.pabal.messenger.domain.model.Message;
 import com.polarishb.pabal.messenger.domain.model.type.MessageStatus;
 import com.polarishb.pabal.messenger.domain.model.type.MessageType;
 import com.polarishb.pabal.messenger.domain.model.type.RoomStatus;
 import com.polarishb.pabal.messenger.domain.model.type.RoomType;
 import com.polarishb.pabal.messenger.domain.model.vo.OptionalName;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMemberRepository;
-import com.polarishb.pabal.messenger.application.port.out.persistence.MessageRepository;
+import com.polarishb.pabal.messenger.application.port.out.persistence.MessageReadRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -46,7 +44,7 @@ class MarkReadCommandHandlerTest {
     private ChatRoomMemberRepository chatRoomMemberRepository;
 
     @Mock
-    private MessageRepository messageRepository;
+    private MessageReadRepository messageReadRepository;
 
     @Mock
     private ChatRoomAccessSupport chatRoomAccessSupport;
@@ -80,12 +78,12 @@ class MarkReadCommandHandlerTest {
                 createdAt.plusSeconds(10),
                 createdAt
         );
-        PersistedMessage lastReadMessage = persistedMessage(tenantId, chatRoomId, userId, lastReadMessageId, 9L, createdAt);
+        MessageState lastReadMessage = messageState(tenantId, chatRoomId, userId, lastReadMessageId, 9L, createdAt);
         MarkReadCommand command = new MarkReadCommand(tenantId, chatRoomId, userId, lastReadMessageId);
 
         when(chatRoomAccessSupport.loadReadableActiveMember(tenantId, chatRoomId, userId))
                 .thenReturn(new ChatRoomAccess(room, member));
-        when(messageRepository.findByTenantIdAndChatRoomIdAndId(tenantId, chatRoomId, lastReadMessageId))
+        when(messageReadRepository.findByTenantIdAndChatRoomIdAndId(tenantId, chatRoomId, lastReadMessageId))
                 .thenReturn(Optional.of(lastReadMessage));
         when(clockPort.now()).thenReturn(readAt);
         when(chatRoomMemberRepository.update(any(PersistedChatRoomMember.class))).thenAnswer(invocation -> {
@@ -109,7 +107,7 @@ class MarkReadCommandHandlerTest {
         assertThat(memberCaptor.getValue().member().getLastReadAt()).isEqualTo(readAt);
 
         ArgumentCaptor<MessageReadEvent> eventCaptor = ArgumentCaptor.forClass(MessageReadEvent.class);
-        verify(eventPublisher).publishAfterCommit(eventCaptor.capture());
+        verify(eventPublisher).publish(eventCaptor.capture());
 
         assertThat(eventCaptor.getValue()).isEqualTo(
                 new MessageReadEvent(tenantId, chatRoomId, userId, lastReadMessageId, 9L, readAt, 1L)
@@ -139,18 +137,18 @@ class MarkReadCommandHandlerTest {
                 currentReadAt,
                 createdAt
         );
-        PersistedMessage staleMessage = persistedMessage(tenantId, chatRoomId, userId, staleMessageId, 9L, createdAt);
+        MessageState staleMessage = messageState(tenantId, chatRoomId, userId, staleMessageId, 9L, createdAt);
         MarkReadCommand command = new MarkReadCommand(tenantId, chatRoomId, userId, staleMessageId);
 
         when(chatRoomAccessSupport.loadReadableActiveMember(tenantId, chatRoomId, userId))
                 .thenReturn(new ChatRoomAccess(room, member));
-        when(messageRepository.findByTenantIdAndChatRoomIdAndId(tenantId, chatRoomId, staleMessageId))
+        when(messageReadRepository.findByTenantIdAndChatRoomIdAndId(tenantId, chatRoomId, staleMessageId))
                 .thenReturn(Optional.of(staleMessage));
 
         handler.handle(command);
 
         verify(chatRoomMemberRepository, never()).update(any(PersistedChatRoomMember.class));
-        verify(eventPublisher, never()).publishAfterCommit(any());
+        verify(eventPublisher, never()).publish(any());
 
         assertThat(member.member().getLastReadMessageId()).isEqualTo(currentMessageId);
         assertThat(member.member().getLastReadSequence()).isEqualTo(10L);
@@ -171,7 +169,8 @@ class MarkReadCommandHandlerTest {
                 10L,
                 null,
                 createdAt,
-                createdAt
+                createdAt,
+                null
         );
         ChatRoomState state = new ChatRoomState(
                 chatRoomId,
@@ -187,6 +186,7 @@ class MarkReadCommandHandlerTest {
                 null,
                 createdAt,
                 createdAt,
+                null,
                 0L
         );
         return new PersistedChatRoom(chatRoom, state);
@@ -232,7 +232,7 @@ class MarkReadCommandHandlerTest {
         return new PersistedChatRoomMember(member, state);
     }
 
-    private static PersistedMessage persistedMessage(
+    private static MessageState messageState(
             UUID tenantId,
             UUID chatRoomId,
             UUID senderId,
@@ -240,7 +240,7 @@ class MarkReadCommandHandlerTest {
             long sequence,
             Instant createdAt
     ) {
-        MessageState state = new MessageState(
+        return new MessageState(
                 messageId,
                 tenantId,
                 chatRoomId,
@@ -256,6 +256,5 @@ class MarkReadCommandHandlerTest {
                 null,
                 0L
         );
-        return new PersistedMessage(Message.reconstitute(state.snapshot()), state);
     }
 }

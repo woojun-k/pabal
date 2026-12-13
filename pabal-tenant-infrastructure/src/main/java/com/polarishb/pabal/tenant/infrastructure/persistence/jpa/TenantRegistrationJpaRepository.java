@@ -24,15 +24,45 @@ public interface TenantRegistrationJpaRepository extends JpaRepository<TenantReg
 
     boolean existsByDomainNameAndStatusIn(String domainName, Collection<TenantRegistrationStatus> statuses);
 
+    @Query(value = """
+            UPDATE tenant_registration
+               SET last_verification_attempt_at = :now
+             WHERE id IN (
+                   SELECT id
+                     FROM tenant_registration
+                    WHERE status = 'PENDING_VERIFICATION'
+                      AND verification_expires_at > :now
+                    ORDER BY last_verification_attempt_at ASC NULLS FIRST, created_at ASC
+                    LIMIT :limit
+                      FOR UPDATE SKIP LOCKED
+             )
+            RETURNING id
+            """, nativeQuery = true)
+    List<UUID> claimPendingVerifications(@Param("now") Instant now, @Param("limit") int limit);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE TenantRegistrationEntity r
+               SET r.status = :expiredStatus,
+                   r.updatedAt = :now
+             WHERE r.status = :pendingStatus
+               AND r.verificationExpiresAt <= :now
+            """)
+    int expirePendingRegistrations(
+            @Param("pendingStatus") TenantRegistrationStatus pendingStatus,
+            @Param("expiredStatus") TenantRegistrationStatus expiredStatus,
+            @Param("now") Instant now
+    );
+
     @Query("""
             SELECT r.id
               FROM TenantRegistrationEntity r
-             WHERE r.status = :pendingStatus
-               AND r.expiresAt > :now
+             WHERE r.status = :domainVerifiedStatus
+               AND r.activationExpiresAt <= :now
              ORDER BY r.createdAt ASC
             """)
-    List<UUID> findPendingVerificationIds(
-            @Param("pendingStatus") TenantRegistrationStatus pendingStatus,
+    List<UUID> findLapsedDomainVerifiedIds(
+            @Param("domainVerifiedStatus") TenantRegistrationStatus domainVerifiedStatus,
             @Param("now") Instant now,
             Pageable pageable
     );
@@ -42,12 +72,13 @@ public interface TenantRegistrationJpaRepository extends JpaRepository<TenantReg
             UPDATE TenantRegistrationEntity r
                SET r.status = :expiredStatus,
                    r.updatedAt = :now
-             WHERE r.status = :pendingStatus
-               AND r.expiresAt <= :now
+             WHERE r.status = :reverificationRequiredStatus
+               AND r.activationExpiresAt <= :graceCutoff
             """)
-    int expirePendingRegistrations(
-            @Param("pendingStatus") TenantRegistrationStatus pendingStatus,
+    int expireLapsedReverificationRegistrations(
+            @Param("reverificationRequiredStatus") TenantRegistrationStatus reverificationRequiredStatus,
             @Param("expiredStatus") TenantRegistrationStatus expiredStatus,
-            @Param("now") Instant now
+            @Param("now") Instant now,
+            @Param("graceCutoff") Instant graceCutoff
     );
 }

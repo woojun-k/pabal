@@ -50,8 +50,7 @@ class DirectRoomCreationServiceTest {
         assertThatThrownBy(() -> new GetOrCreateDirectRoomCommand(
                 tenantId,
                 requesterId,
-                requesterId,
-                "self"
+                requesterId
         ))
                 .isInstanceOf(InvalidDirectChatParticipantsException.class);
 
@@ -72,8 +71,7 @@ class DirectRoomCreationServiceTest {
         GetOrCreateDirectRoomCommand command = new GetOrCreateDirectRoomCommand(
                 tenantId,
                 requesterId,
-                participantId,
-                "direct"
+                participantId
         );
 
         doThrow(new RoomParticipantNotInvitableException(tenantId, null, Set.of(participantId)))

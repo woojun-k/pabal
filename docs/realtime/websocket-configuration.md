@@ -1,120 +1,67 @@
----
-tags:
-  - pabal
-  - websocket
-  - stomp
-  - config
----
+# WebSocket 설정
 
-# Websocket 설정
+STOMP 서버의 broker, 인증, 구독 인가 구성을 설명한다. client 연동 방법은 [STOMP 연동 가이드](stomp-guide.md)에 있다.
 
-> 상위 문서: [Pabal 상세 설계 허브](../design/design-hub.md)
-> 관련 문서: [Pabal STOMP 연동 가이드](stomp-guide.md), [Pabal Realtime 이벤트 스키마](event-schema.md), [Pabal 보안과 JWT Claim 설계](../security/jwt-claim-design.md), [Pabal 인가 경계와 멀티테넌시 체크포인트](../security/authorization-and-multitenancy.md), [Pabal 로컬 개발과 런타임 구성](../architecture/local-runtime.md), [Pabal Observability와 운영 설정](../architecture/observability-and-operations.md)
+## 설정 값
 
-## 엔드포인트 설정
+| 설정 | 기본값 | 용도 |
+| --- | --- | --- |
+| `pabal.websocket.endpoint.path` | `/websocket` | handshake 경로 |
+| `pabal.websocket.endpoint.allowed-origin-patterns` | localhost | 허용할 origin |
+| `pabal.websocket.endpoint.sock-js-enabled` | `true`(`prod`는 `false`) | SockJS 사용 여부 |
+| `pabal.websocket.relay.enabled` | `false`(`prod`는 `true`) | 외부 broker 사용 여부 |
+| `pabal.websocket.relay.ssl.enabled` | `true` | broker와 TLS로 연결 |
+| `pabal.websocket.relay.ssl.bundle` | 없음 | 사설 CA를 쓸 때 SSL bundle 이름 |
+| `pabal.websocket.room-access.recheck-interval` | `5s` | 전달 권한을 다시 확인하는 주기 |
 
-Layer: Infrastructure
+## Broker
 
-Code:
+relay를 끄면 애플리케이션 안의 simple broker가 같은 instance에 연결된 client에게만 event를 전달한다. instance를 두 개 이상 실행할 때는 RabbitMQ relay가 필요하다. broker에는 `rabbitmq_stomp` plugin을 켠다.
 
-- `WebSocketBrokerConfig`
-- `WebsocketEndpointProperties`
-- `WebsocketRelayProperties`
+RabbitMQ는 topic 이름의 `/`를 거부하고, `/queue/...`에 session이 끝나도 남는 queue를 만든다. `RabbitMqStompCodec`이 relay 연결에서만 destination을 바꿔 이 문제를 피한다.
 
-설정:
+| 애플리케이션과 client | RabbitMQ |
+| --- | --- |
+| `/topic/tenants/{tenantId}/chat-rooms/{chatRoomId}/events` | `/topic/tenants.{tenantId}.chat-rooms.{chatRoomId}.events` |
+| `/queue/chat.control-user{sessionId}` | `/exchange/amq.direct/chat.control-user{sessionId}` |
 
-- endpoint path: `pabal.websocket.endpoint.path`
-- allowed origin patterns: `pabal.websocket.endpoint.allowed-origin-patterns`
-- SockJS: `pabal.websocket.endpoint.sock-js-enabled`
-- app prefix: `/app`
-- broker: simple broker 또는 STOMP broker relay
+사용자에게 보내는 메시지(`/user/...`)는 그 사용자가 연결된 instance만 전달할 수 있다. 다른 instance가 처리한 메시지는 relay의 `/topic/unresolved-user-destination`으로 모든 instance에 넘긴다.
 
-기본/local 설정은 `/websocket`이고, test profile은 `/ws`를 사용한다. Profile별 런타임 차이는 [Pabal 로컬 개발과 런타임 구성](../architecture/local-runtime.md)에서 본다.
+topic 경로의 각 부분에는 `.`을 넣지 않는다. 되돌릴 때 `/`와 구분할 수 없다. `ChatWebSocketRabbitMqRelayIntegrationTest`가 실제 RabbitMQ로 변환을 검증한다.
 
-## Broker 설정
+## 인증과 인가
 
-Layer: Infrastructure
+1. **연결.** `StompConnectAuthenticationInterceptor`가 `CONNECT`의 token을 검증하고 session에 `StompAuthenticationToken`을 설정한다.
+2. **명령과 구독.** `StompMessageAuthorizationConfig`가 destination별 규칙을 적용한다. 목록에 없는 destination은 거부한다.
+3. **방 구독.** `RoomSubscriptionAuthorizationManager`가 tenant, 방 상태, 멤버십을 확인한다.
+4. **event 전달.** `RoomDeliveryInterceptor`가 client로 보내기 직전에 자격을 다시 확인하고, 자격이 없으면 보내지 않는다.
 
-`WebSocketBrokerConfig`는 항상 application destination prefix를 `/app`으로 설정한다.
+모든 profile이 같은 보안 설정(`WebSocketSecurityConfig`)을 쓴다. 쿠키가 아니라 `CONNECT`의 bearer token으로 인증하므로 CSRF token은 검사하지 않는다. `@EnableWebSocketSecurity`는 CSRF token을 요구해 모든 연결을 거부하므로 쓰지 않는다.
 
-- `pabal.websocket.relay.enabled=false`: `enableSimpleBroker("/topic", "/queue")`
-- `pabal.websocket.relay.enabled=true`: `enableStompBrokerRelay("/topic", "/queue")`
+`RoomDeliveryInterceptor`는 `WebSocketMessageBrokerConfigurer`가 아니라 `RoomDeliveryChannelConfig`에서 등록한다. 이유는 [전달 순서](#전달-순서)에 있다.
 
-relay 사용 시 host, port, login/passcode, virtual host, heartbeat 값을 `pabal.websocket.relay.*`로 설정한다.
+구독할 때 한 번만 확인하면 탈퇴한 사용자가 계속 event를 받는다. 4단계가 이를 막는다. 허용 결과는 `recheck-interval` 동안 보관하므로 반영 시점이 다르다.
 
-## 인증 설정
+| 변경 | 전달이 멈추는 시점 |
+| --- | --- |
+| event를 처리한 instance에서 방 나가기 | 즉시 |
+| 다른 instance에서 방 나가기 | `recheck-interval` 이내 |
+| 사용자 비활성화, workspace 탈퇴 | `recheck-interval` 이내 |
 
-Layer: Security / Infrastructure
+## 전달 순서
 
-Code:
+client로 내보내는 작업은 여러 thread가 나눠 처리한다. `WebSocketBrokerConfig`가 `setPreservePublishOrder(true)`로 같은 session의 메시지를 받은 순서대로 보낸다.
 
-- `StompConnectAuthenticationInterceptor`
-- `WebSocketAuthenticationManagerConfig`
-- `PabalJwtAuthenticationConverter`
-- `StompAuthenticationToken`
-- `RealtimePrincipal`
+이 설정을 켜면 Spring의 interceptor가 한 메시지를 처리한 뒤 다음 메시지를 보낸다. `RoomDeliveryInterceptor`가 그보다 먼저 실행돼 메시지를 버리면 다음 메시지로 넘어가지 못하고 session의 전달이 멈춘다. 그래서 `RoomDeliveryChannelConfig`가 Spring의 interceptor 뒤에 등록한다. `clientOutboundChannel`에 메시지를 버리는 interceptor를 추가할 때도 같은 방법을 쓴다.
 
-CONNECT native header에서 token을 읽는다.
+## 문제를 조사할 때
 
-- `Authorization: Bearer {token}`
-- `access_token: {token}`
+| 증상 | 확인할 위치 |
+| --- | --- |
+| 연결이 거부된다 | `StompConnectAuthenticationInterceptor`, `WebSocketAuthenticationManagerConfig` |
+| 구독이 거부된다 | `RoomSubscriptionAuthorizationManager` |
+| 명령이 실패한다 | `ChatRealtimeErrorHandler`의 `STOMP command` 로그 |
+| 구독했지만 event가 오지 않는다 | `RoomDeliveryInterceptor`, `RealtimeOutboxDispatcher`, `realtime_outbox`에 남은 행 |
+| `prod`에서만 event가 오지 않는다 | RabbitMQ 연결과 TLS, `RabbitMqStompCodec` |
 
-인증 성공 시 JWT 인증 결과는 `PabalJwtAuthenticationToken(PabalPrincipal)`이고, STOMP accessor user에는 messenger infrastructure의 `StompAuthenticationToken`이 설정된다. 이 wrapper는 `/user` destination routing을 위해 `DestinationUserNameProvider`를 구현하지만, `pabal-security`는 Spring Messaging에 의존하지 않는다.
-
-## 메시지 인가
-
-Layer: Infrastructure / Application Port
-
-Code:
-
-- `StompMessageAuthorizationConfig`
-- `RoomSubscriptionAuthorizationManager`
-
-인가 규칙:
-
-- `/app/**`: authenticated
-- `/user/queue/chat.control`: authenticated subscribe
-- `/topic/tenants/{tenantId}/chat-rooms/{chatRoomId}/events`: room member subscribe check
-- `/topic/tenants/{tenantId}/chat-rooms/{chatRoomId}/typing`: room member subscribe check
-- 기타 MESSAGE/SUBSCRIBE: deny
-
-현재 `/app/**`에서 구현된 command destination은 다음과 같다.
-
-- `/app/chat.message.send`
-- `/app/chat.message.edit`
-- `/app/chat.message.delete`
-- `/app/chat.typing.start`
-- `/app/chat.typing.stop`
-
-## 포트 및 어댑터
-
-Layer: Application / Infrastructure
-
-- Port: `ChatRealtimePort`
-- Adapter: `StompChatRealtimeAdapter`
-- Destination helper: `ChatRealtimeDestinations`
-
-메서드:
-
-- `publishRoomEvent`
-- `publishTyping`
-- `publishSubscriptionRevocation`
-
-## 이벤트 리스너
-
-Layer: Application
-
-- `MessageSentEventListener`
-- `MessageEditedEventListener`
-- `MessageDeletedEventListener`
-- `MessageReadEventListener`
-- `MemberJoinedEventListener`
-- `MemberLeftEventListener`
-
-도메인 이벤트는 after-commit 이후 application listener가 realtime payload로 변환한다. 상세 경계는 [Pabal 이벤트 발행과 트랜잭션 경계](../architecture/event-and-transaction-boundary.md)에서 본다.
-
-## 관측 포인트
-
-Layer: Observability
-
-local profile은 WebSocket, messaging, security 관련 로그를 DEBUG/TRACE로 높인다. 장애 조사 시 CONNECT 인증 로그와 SUBSCRIBE 인가 로그를 분리해서 확인한다. 상세 내용은 [Pabal Observability와 운영 설정](../architecture/observability-and-operations.md)에서 본다.
+frame 단위의 흐름은 `org.springframework.messaging`과 `org.springframework.security`의 로그 수준을 `DEBUG`로 올려 확인한다. `local` profile은 이미 그렇게 설정돼 있다.

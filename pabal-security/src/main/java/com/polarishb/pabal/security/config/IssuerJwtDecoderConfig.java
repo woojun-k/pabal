@@ -1,6 +1,8 @@
 package com.polarishb.pabal.security.config;
 
+import com.polarishb.pabal.security.properties.JwtSecurityProperties;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -12,7 +14,8 @@ import java.util.List;
 
 @Configuration
 @RequiredArgsConstructor
-@Profile("!local & !test")
+@Profile("!local")
+@ConditionalOnProperty(prefix = "pabal.security.jwt.internal-issuer", name = "enabled", havingValue = "false", matchIfMissing = true)
 public class IssuerJwtDecoderConfig {
 
     private final JwtSecurityProperties jwtProperties;
