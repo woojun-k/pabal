@@ -33,9 +33,9 @@
 ### ChatRoomMember
 
 - `leftAt`이 없으면 활성 멤버다.
-- 나간 멤버는 `rejoin`으로 다시 활성화한다. 활성 멤버가 호출하면 `MemberAlreadyActiveException`을 던진다.
+- 나간 멤버는 `rejoin`으로 다시 활성화한다. read cursor는 다시 참여한 시점의 마지막 메시지로 옮긴다. 활성 멤버가 호출하면 `MemberAlreadyActiveException`을 던진다.
 - read cursor는 뒤로 가지 않는다. `updateLastRead`는 현재보다 작은 sequence를 무시한다.
-- 같은 sequence를 다시 읽으면 읽은 시각만 바뀐다. `wouldAdvanceLastReadCursorTo`가 `false`를 반환하므로 event는 발행하지 않는다.
+- 같은 sequence를 다시 읽으면 cursor는 전진하지 않고 읽은 시각이 바뀐다. `wouldAdvanceLastReadCursorTo`가 `false`를 반환하므로 event는 발행하지 않는다.
 
 ### Message
 
@@ -51,6 +51,8 @@
 두 사용자의 1:1 대화방을 찾는 mapping이다. 사용자 ID를 정렬해 `userIdMin`, `userIdMax`로 저장하므로 순서가 바뀌어도 같은 방을 가리킨다. 자기 자신과의 대화방은 만들 수 없다.
 
 ## Tenant
+
+Tenant의 상태는 `ACTIVE`, `SUSPENDED`, `DELETED`다. `ACTIVE`인 tenant에서만 user와 workspace를 만들 수 있다. 상태를 바꾸는 use case는 아직 없다.
 
 ### TenantRegistration
 
@@ -69,7 +71,7 @@ stateDiagram-v2
 
 - `verificationExpiresAt`은 검증 기한, `activationExpiresAt`은 활성화 기한이다. 기한이 되는 순간부터 만료로 본다.
 - `ACTIVATED`로 바꿀 때만 `Tenant`를 만든다.
-- 검증 token은 `PENDING_VERIFICATION`에서만 새로 발급할 수 있다.
+- 검증 token은 `PENDING_VERIFICATION`에서 검증 기한이 지나기 전에만 새로 발급할 수 있다. 기한이 지난 뒤 요청하면 등록이 바로 `EXPIRED`가 된다.
 - client는 `_pabal-verification.{domain}` TXT record에 `pabal-verification={token}`을 등록한다.
 - domain은 소문자 ASCII(IDN은 Punycode)로 정규화한다.
 
@@ -87,6 +89,8 @@ stateDiagram-v2
 
 ## Workspace
 
+Workspace의 상태는 `ACTIVE`, `ARCHIVED`다. 보관하는 use case는 아직 없다.
+
 ### WorkspaceMember
 
 역할은 `OWNER`, `ADMIN`, `MEMBER`다.
@@ -97,6 +101,8 @@ stateDiagram-v2
 - 나가기와 역할 변경을 호출하는 use case는 아직 없다.
 
 ## User
+
+User의 상태는 `ACTIVE`, `DISABLED`다.
 
 - `DISABLED` 사용자는 이름을 바꾸거나 다시 비활성화할 수 없다.
 - 이름 변경과 비활성화를 호출하는 use case는 아직 없다.

@@ -19,6 +19,8 @@ Pabal은 여러 모듈과 도메인 객체에서 전역적으로 충돌 가능�
 - DB에는 `uuidv7()` 함수를 fallback/default로 둔다.
 - 수동 SQL, 운영 보정, 테스트 데이터 생성 시 DB default를 보조 안전장치로 사용한다.
 
+> 예외: `security_refresh_token.id`는 UUID v4를 쓰고, `tenant_user.id`는 access token의 사용자 ID를 그대로 쓴다.
+
 ## Consequences
 
 ### Positive

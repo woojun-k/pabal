@@ -6,10 +6,14 @@
 
 - HTTP 요청은 body나 path로 받은 tenant와 user를 신뢰하지 않는다. API mapper가 `PabalPrincipal`에서 꺼낸다.
 - STOMP payload의 `tenantId`는 principal의 tenant와 비교하고, 다르면 거부한다.
-- repository method는 `findByTenantId...`처럼 tenant 조건을 이름과 query에 모두 넣는다.
+- tenant 데이터를 조회하는 repository method는 `findByTenantId...`처럼 tenant 조건을 이름과 query에 모두 넣는다.
 - 다른 context의 데이터는 `TenantContract`, `UserContract`, `WorkspaceContract`로만 확인한다.
 
-예외는 tenant 등록이다. tenant가 아직 없으므로 JWT 대신 등록할 때 발급한 관리 토큰으로 접근을 확인한다.
+다음은 tenant 조건 없이 조회한다.
+
+- Tenant 등록. tenant가 아직 없으므로 JWT 대신 등록할 때 발급한 관리 토큰으로 접근을 확인한다.
+- User를 만들 때의 중복 확인. 사용자 ID는 모든 tenant에서 유일하다.
+- 만료된 등록과 삭제할 채널을 찾는 scheduler. 모든 tenant를 대상으로 한다.
 
 ## 대화방 접근
 

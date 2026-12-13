@@ -10,9 +10,11 @@ HTTP와 STOMP는 같은 JWT로 인증한다. 인증 결과는 항상 `PabalPrinc
 | `tenant_id` | `PabalPrincipal.tenantId` | `tenant-id-claim` |
 | `sub` | `PabalPrincipal.subject` | `principal-claim` |
 | `aud` | `audience`(기본 `pabal-api`)와 비교 | `audience` |
-| `iss` | `issuer-uri`와 비교 | `issuer-uri` |
+| `iss` | `issuer-uri`와 비교. `local`에서는 비교하지 않는다 | `issuer-uri` |
 
-설정 이름은 `pabal.security.jwt` 아래에 있다. 필수 claim이 없으면 인증에 실패한다. 허용하는 시계 오차(`clock-skew`)는 30초다.
+설정 이름은 `pabal.security.jwt` 아래에 있다. 위 claim 이름은 기본값이며 설정으로 바꿀 수 있다. `test` profile은 [다른 이름](../architecture/local-runtime.md#profile별-차이)을 쓴다. 필수 claim이 없거나 사용자와 tenant ID가 UUID가 아니면 인증에 실패한다.
+
+Internal issuer가 허용하는 시계 오차는 `clock-skew`(기본 30초)다. External IdP와 `local`은 이 설정을 쓰지 않고 60초를 허용한다.
 
 권한에 쓰는 claim은 다음 authority로 바꾼다.
 
@@ -37,7 +39,7 @@ HTTP와 STOMP는 같은 JWT로 인증한다. 인증 결과는 항상 `PabalPrinc
 | 서명 검증 | IdP의 공개 key | 설정한 HS256 key |
 | refresh, revoke endpoint | 없음. 요청하면 `401` | 있음 |
 
-`local` profile은 이 설정과 관계없이 process 안의 key로 발급하고 검증한다.
+`local` profile은 이 설정과 관계없이 `local-secret`의 key로 발급하고 검증한다. 값이 없으면 실행할 때마다 임의의 key를 만든다.
 
 Internal issuer에는 아직 로그인 endpoint가 없다. 첫 token pair는 `RefreshTokenService.issueTokenPair`가 발급하지만 이를 호출하는 API가 없다.
 
@@ -52,8 +54,8 @@ Internal issuer에는 아직 로그인 endpoint가 없다. 첫 token pair는 `Re
 
 | | Access token | Refresh token |
 | --- | --- | --- |
-| 형식 | JWT | 임의의 32 byte 문자열 |
-| 수명 | 60~90분 중 임의의 값 | 7일 |
+| 형식 | JWT | 임의의 32 byte를 Base64 URL로 바꾼 43자 문자열 |
+| 수명 | 60~90분 중 임의의 값(`access-token-min-ttl`, `access-token-max-ttl`) | 7일(`refresh-token-ttl`) |
 | 저장 | 저장하지 않음 | SHA-256 hash만 DB에 저장 |
 
 `POST /api/v1/auth/tokens/refresh`는 기존 refresh token을 폐기하고 새 token pair를 발급한다.
@@ -65,7 +67,7 @@ network 재시도를 공격으로 오해하지 않도록 짧은 시간 동안 �
 - 사용한 refresh token이 3초(`refresh-token.reuse-grace-period`) 안에 다시 오면 이미 발급한 token pair를 반환한다.
 - `X-Request-ID`와 refresh token이 같은 요청은 30초(`refresh-token.request-idempotency-ttl`) 동안 같은 응답을 받는다.
 
-응답은 Redis에 보관한다. 반환하기 전에 그 refresh token이 DB에서 아직 유효한지 확인하므로, 로그아웃했거나 rollback된 token은 다시 주지 않는다.
+응답은 Redis에 보관한다. Redis를 쓸 수 없으면 다시 보낸 요청은 `401`이 된다. 반환하기 전에 그 refresh token이 DB에서 아직 유효한지 확인하므로, 로그아웃했거나 rollback된 token은 다시 주지 않는다.
 
 ### 재사용을 감지할 때
 
@@ -83,7 +85,7 @@ refresh는 처음 발급할 때의 `scope`, `roles`, `permissions`를 그대로 
 | WebSocket endpoint | handshake만 허용한다. 인증은 STOMP `CONNECT`에서 한다 |
 | `/api/v1/tenant-registrations/**` | 항상. 생성 이후 요청은 등록 관리 토큰이 필요하다 |
 | `/api/v1/auth/tokens/refresh`, `/api/v1/auth/tokens/revoke` | `local`이거나 internal issuer를 켠 경우 |
-| `/dev/**` | `local`, 또는 internal issuer를 켠 `test` |
+| `/dev/**` | `local`, 또는 internal issuer를 켠 `test`. `prod`에는 이 경로가 없다 |
 
 나머지 요청은 access token이 필요하다. 서버 session을 만들지 않는다.
 

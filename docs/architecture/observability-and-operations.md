@@ -12,7 +12,7 @@ STOMP relay 상태는 readiness에 포함되지 않는다. 별도로 감시해�
 
 ## Metric
 
-메시지 전송 결과를 `pabal.messenger.message.send.total` counter로 기록한다.
+새 메시지 전송의 결과를 `pabal.messenger.message.send.total` counter로 기록한다. HTTP와 STOMP를 모두 세고, 답장은 세지 않는다.
 
 | `outcome` tag | 의미 |
 | --- | --- |
@@ -31,7 +31,7 @@ STOMP relay 상태는 readiness에 포함되지 않는다. 별도로 감시해�
 
 ## 운영 환경 변수
 
-`prod` profile은 다음 값이 없으면 시작하지 않는다.
+`prod` profile은 다음 변수가 하나라도 없으면 시작하지 않는다. 없는 변수의 이름은 오류 메시지에 모두 나온다. 값이 올바른지는 검사하지 않는다.
 
 | 범주 | 변수 |
 | --- | --- |
@@ -82,7 +82,7 @@ key 형식과 검증 규칙은 [인증과 JWT](../security/jwt-claim-design.md#i
 | --- | --- | --- |
 | PostgreSQL | 연결, migration, schema 검증에 실패하면 시작하지 않는다 | readiness가 `DOWN`이 된다 |
 | External IdP | issuer 정보를 얻지 못하면 시작하지 않는다 | 새 서명 key를 얻지 못하면 token 검증이 실패할 수 있다 |
-| Redis | 시작을 막지 않는다 | 권한은 DB에서 조회한다. readiness가 `DOWN`이 된다 |
+| Redis | 시작을 막지 않는다 | 권한은 DB에서 조회한다. refresh token을 다시 보낸 요청은 이전 응답을 받지 못하고 `401`이 된다. readiness가 `DOWN`이 된다 |
 | STOMP relay | 시작을 막지 않는다 | 저장은 성공하지만 실시간 event가 전달되지 않는다 |
 
 장애를 조사하는 순서는 다음과 같다.

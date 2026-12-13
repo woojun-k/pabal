@@ -20,6 +20,8 @@ Messenger는 user repository, workspace repository, JPA entity를 직접 참조�
 
 DB FK는 bounded context 내부 정합성에 집중한다. `workspace_member`는 `(tenant_id, workspace_id)` 복합 FK로 `workspace`와 연결하지만, `tenant_user` 또는 messenger table과는 직접 FK로 결합하지 않는다. Cross-context 정합성은 application contract와 테스트로 보장한다.
 
+> 이후 변경: 이 문서의 common contract는 [ADR-0015](0015-split-integration-contract-from-common.md)에서 `pabal-integration-contract`로 옮겼다.
+
 ## Consequences
 
 ### Positive
@@ -36,8 +38,8 @@ DB FK는 bounded context 내부 정합성에 집중한다. `workspace_member`는
 
 ### Follow-up
 
-- module dependency rule을 자동 검증한다.
-- contract 기반 조회를 MSA 전환 시 어떤 외부 계약으로 바꿀지 별도 설계한다.
+- [x] module dependency rule을 자동 검증한다. (`checkProjectDependencyBoundaries`, `PabalArchitectureTest`)
+- [ ] contract 기반 조회를 MSA 전환 시 어떤 외부 계약으로 바꿀지 별도 설계한다.
 
 ## Related
 

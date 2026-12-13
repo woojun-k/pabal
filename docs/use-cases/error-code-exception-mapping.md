@@ -1,18 +1,20 @@
 # 오류 코드
 
-오류 코드는 `{context 3자}{HTTP 상태}{번호}` 형식이다. 예외와 코드는 각 context의 `ErrorCode` enum이 연결한다. 응답 형식은 [HTTP API](http-api-and-error-mapping.md#오류-응답)에 있다.
+오류 코드는 `{context 3자}{HTTP 상태}{번호}` 형식이다. 예외와 코드는 각 context의 `ErrorCode` enum이 연결한다. 응답 형식은 [HTTP API](http-api-and-error-mapping.md#오류-응답)와 [STOMP 명령 오류](../realtime/stomp-guide.md#명령-오류)에 있다.
 
 ## 공통
 
 | 코드 | HTTP | 발생하는 경우 |
 | --- | --- | --- |
-| `CMN002` | 400 | 입력 검증 실패, `InvalidInputException` |
+| `CMN002` | 400 | 입력 검증 실패, 읽을 수 없는 JSON, `InvalidInputException` |
 | `CMN003` | 401 | refresh token이 유효하지 않음 |
 | `CMN004` | 403 | `AccessDeniedException` |
 | `CMN005` | 404 | 없는 경로 |
 | `HTTP409` | 409 | version 충돌, domain 예외로 바꾸지 않은 DB 제약 위반 |
 | `HTTP{상태}` | 그 밖의 상태 | 지원하지 않는 method(`HTTP405`) 같은 프레임워크 오류 |
 | `CMN500001` | 500 | 처리하지 않은 예외 |
+
+`CMN001`은 정의만 있고 쓰이지 않는다.
 
 Spring Security filter가 거부한 요청은 이 형식을 쓰지 않는다. access token이 없거나 잘못되면 body 없이 `401`을 반환한다.
 
@@ -45,7 +47,7 @@ Spring Security filter가 거부한 요청은 이 형식을 쓰지 않는다. ac
 | `MSG409003` | `DUPLICATE_CHANNEL_NAME` | `DuplicateChannelNameException` |
 | `MSG409004` | `MEMBER_ALREADY_ACTIVE` | `MemberAlreadyActiveException` |
 
-`MSG409001`과 `MSG409002`는 handler가 처리하므로 보통 client에 나가지 않는다. 중복 요청에는 기존 메시지나 대화방을 반환한다.
+`MSG404003`은 정의만 있고 쓰이지 않는다. `MSG409001`과 `MSG409002`는 handler가 처리하므로 보통 client에 나가지 않는다. 중복 요청에는 기존 메시지나 대화방을 반환한다.
 
 ## Tenant
 

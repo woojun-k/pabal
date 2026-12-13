@@ -50,6 +50,7 @@ topic 경로의 각 부분에는 `.`을 넣지 않는다. 되돌릴 때 `/`와 �
 | --- | --- |
 | 연결이 거부된다 | `StompConnectAuthenticationInterceptor`, `WebSocketAuthenticationManagerConfig` |
 | 구독이 거부된다 | `RoomSubscriptionAuthorizationManager` |
+| 명령이 실패한다 | `ChatRealtimeErrorHandler`의 `STOMP command` 로그 |
 | 구독했지만 event가 오지 않는다 | `RoomDeliveryInterceptor`, `StompChatRealtimeAdapter` |
 | `prod`에서만 event가 오지 않는다 | RabbitMQ 연결과 TLS, `RabbitMqStompCodec` |
 

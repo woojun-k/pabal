@@ -20,6 +20,8 @@ Pabal Messenger는 domain model, persistence contract, JPA entity를 분리해 d
 - JPA entity와 Spring Data repository는 infrastructure에 둔다.
 - 도메인 객체와 저장 모델 간 변환은 명시적인 mapper를 통해 수행한다.
 
+> 이후 변경: tenant, user, workspace도 같은 원칙으로 각자의 `pabal-{context}-contract`에서 persistence contract를 관리한다.
+
 ## Consequences
 
 ### Positive

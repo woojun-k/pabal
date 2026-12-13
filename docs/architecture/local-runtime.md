@@ -50,9 +50,7 @@ JDK 25와 실행 중인 Docker가 필요하다.
    cp .env.example .env.test
    ```
 
-2. `.env.test`에서 값이 비어 있는 `PABAL_TEST_JWT_INTERNAL_ISSUER_ENABLED`, `PABAL_TEST_JWT_INTERNAL_ISSUER_SIGNING_KEY_ID` 줄을 지운다. 그대로 두면 internal issuer가 꺼져 token 관련 테스트가 실패한다.
-
-3. 전체 테스트를 실행한다. 통합 테스트는 Testcontainers로 PostgreSQL과 Redis를 띄우므로 Docker가 필요하다.
+2. 전체 테스트를 실행한다. 통합 테스트는 Testcontainers로 PostgreSQL, Redis, OpenTelemetry Collector, RabbitMQ를 띄우므로 Docker가 필요하다.
 
    ```bash
    ./scripts/run-test.sh
@@ -77,10 +75,11 @@ JDK 25와 실행 중인 Docker가 필요하다.
 
 | 항목 | `local` | `test` | `prod` |
 | --- | --- | --- | --- |
+| JWT claim과 audience | `uid`, `tenant_id`, `sub`, `pabal-api` | `sub`, `tenant_id`, `preferred_username`, `pabal-client` | `uid`, `tenant_id`, `sub`, `pabal-api` |
 | 설정 파일 | `application-local.yaml` | `application-test.yaml`(테스트 resource) | `application-prod.yaml` |
 | PostgreSQL, Redis | Docker Compose | Testcontainers | 외부 서버 |
 | JWT | process 내부 key로 발급 | internal issuer | external IdP(기본) 또는 internal issuer |
-| `/dev/**` endpoint | 사용 가능 | internal issuer일 때 사용 가능 | 없음 |
+| `/dev/**` endpoint | 인증 없이 사용 | internal issuer를 켜면 인증 없이 사용 | 없음 |
 | WebSocket endpoint | `/websocket` | `/ws` | `/websocket` |
 | STOMP broker | simple broker | simple broker | RabbitMQ relay |
 
@@ -99,6 +98,6 @@ GET /dev/token?userId={uuid}&tenantId={uuid}&permission=messenger:channel:create
 서명 key는 profile마다 다르게 준비한다.
 
 - `local`: `PABAL_JWT_LOCAL_SECRET`이 비어 있으면 실행할 때마다 임의의 key를 만든다. 재시작한 뒤에도 같은 token을 쓰려면 `openssl rand -hex 32`로 만든 값을 `.env.local`에 저장한다.
-- `test`: 운영과 같은 규칙으로 key를 검증한다. `run-test.sh`는 값이 비어 있으면 임의의 key를 넣는다. script 없이 실행할 때 빈 값이 있으면 시작에 실패한다.
+- `test`: 운영과 같은 규칙으로 key를 검증한다. `run-test.sh`는 `PABAL_TEST_JWT_INTERNAL_ISSUER_SIGNING_MATERIAL`이 비어 있으면 임의의 key를 넣는다. script 없이 실행할 때 이 변수가 빈 값으로 있으면 시작에 실패하고, 변수가 아예 없으면 테스트 전용 기본값을 쓴다.
 
 token의 claim과 발급 방식은 [인증과 JWT](../security/jwt-claim-design.md)에 있다.

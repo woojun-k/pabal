@@ -7,6 +7,7 @@
 | 위치 | 검증하는 것 | 방식 |
 | --- | --- | --- |
 | `*-domain` | 상태 전이, value object 규칙, 예외 조건 | 순수 unit test |
+| `*-contract` | domain과 persistence 모델의 변환, wrapper의 식별자 검사 | 순수 unit test |
 | `*-application` | handler의 처리 순서, 권한 거부, event 발행 요청 | port를 mock으로 대체 |
 | `*-api` | 입력 검증, 인증 정보 변환, response 형식, 오류 응답 | controller test |
 | `*-infrastructure` | JPA mapping, 제약 위반 변환, version 충돌, tenant 조건, STOMP 전송 | DB 관련 테스트는 실제 PostgreSQL |
@@ -40,5 +41,6 @@ repository만 검증할 때는 각 infrastructure 모듈의 `Abstract*PostgresDa
 | `RefreshTokenReuseConnectionUsageIntegrationTest` | refresh token 폐기는 connection을 중첩해 쓰지 않는다 |
 | `MessengerConsistencyIntegrationTest` | 동시에 나가거나 삭제를 예약해도 sequence와 멤버십이 어긋나지 않는다 |
 | `JwtIssuerModeContractTest` | `test`와 `prod`가 같은 JWT 발급 규칙을 쓴다 |
+| `RequiredPropertiesValidatorTest` | `prod`의 필수 환경 변수가 빠지면 시작하지 않는다. 필수 변수를 바꾸면 목록도 고친다 |
 | `ProdProfileStompConnectIntegrationTest` | `prod` profile에서 bearer token만으로 STOMP에 연결된다 |
 | `ChatWebSocketRabbitMqRelayIntegrationTest` | 실제 RabbitMQ에서 room event가 전달된다 |

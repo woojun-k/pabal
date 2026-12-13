@@ -17,9 +17,9 @@ schema의 기준은 `pabal-app/src/main/resources/db/migration`의 Flyway migrat
 ## 관리 원칙
 
 - 동시 요청이 만드는 중복은 application의 사전 조회가 아니라 DB 제약이 최종적으로 막는다.
-- 주요 unique 제약과 FK에는 `tenant_id`를 포함한다. 다른 tenant의 행을 참조할 수 없다.
+- tenant에 속한 table은 unique 제약과 복합 FK에 `tenant_id`를 포함한다. 다른 tenant의 행을 참조할 수 없다. tenant보다 먼저 생기는 `tenant_registration`과 hash로 찾는 `security_refresh_token`은 예외다.
 - context 경계를 넘는 FK는 두지 않는다. 예를 들어 `message.sender_id`는 `tenant_user.id`와 같은 값이지만 FK가 없다. 존재와 상태는 `UserContract`, `WorkspaceContract`, `TenantContract`로 확인한다.
-- ID는 Java의 `UuidV7IdGenerator`가 만든다. DB의 `uuidv7()`는 직접 실행하는 SQL에서 쓴다.
+- JPA Entity의 ID는 `UuidV7IdGenerator`가 UUID v7으로 만든다. DB의 `uuidv7()`는 직접 실행하는 SQL에서 쓴다. `tenant_user.id`는 access token의 사용자 ID를 그대로 쓰고, `security_refresh_token.id`는 UUID v4다.
 
 ## 테이블 관계
 

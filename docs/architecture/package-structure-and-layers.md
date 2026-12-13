@@ -10,9 +10,9 @@ tenant, user, workspace, messenger는 같은 다섯 모듈로 나뉜다. 이름�
 | `contract` | persistence 모델(`State`, `Persisted*`, mapper)과 realtime payload 정의 | 비즈니스 판단 |
 | `application` | command/query handler, transaction 경계, outbound port, event listener | infrastructure 구현체나 JPA Entity 참조 |
 | `api` | request와 인증 정보를 command/query로 변환하고 결과를 response로 변환 | 도메인 규칙 구현 |
-| `infrastructure` | JPA, STOMP, WebSocket 인가, DNS, clock adapter | 유스케이스 정책 결정 |
+| `infrastructure` | JPA, STOMP, WebSocket 인가, DNS, clock adapter, scheduler | 유스케이스 정책 결정 |
 
-Messenger의 command 전송 transaction(`MessageSendSupportAdapter`)은 예외로 infrastructure가 소유한다. 이유는 [런타임 흐름](runtime-flow.md#전송-transaction)에 있다.
+Messenger의 메시지 전송 transaction(`MessageSendSupportAdapter`)은 예외로 infrastructure가 소유한다. 이유는 [런타임 흐름](runtime-flow.md#전송-transaction)에 있다.
 
 ## 공통 모듈
 
@@ -22,7 +22,7 @@ Messenger의 command 전송 transaction(`MessageSendSupportAdapter`)은 예외�
 | `pabal-common` | 예외 base와 공통 error code, CQRS marker, event 발행 interface, `FineGrainedPermission`, `AuthorizationScope`, `UuidV7`, `Sha256` |
 | `pabal-integration-contract` | context 간 조회 계약 `TenantContract`, `UserContract`, `WorkspaceContract`와 최소 DTO |
 | `pabal-web` | `ApiError`, `GlobalExceptionHandler`, `SpringDomainEventPublisher` |
-| `pabal-security` | JWT 검증과 발급, `PabalPrincipal`, refresh token, HTTP 보안 설정 |
+| `pabal-security` | JWT 검증과 발급, `PabalPrincipal`, refresh token의 저장과 재요청 cache, HTTP 보안 설정 |
 | `pabal-authorization` | authority 정규화와 비교, DB 기반 RBAC 권한 조회와 cache |
 | `pabal-infra-redis` | Redis client 의존성 |
 | `pabal-persistence-support` | JPA base entity, UUID v7 generator, version 검증과 제약 위반 판별 |

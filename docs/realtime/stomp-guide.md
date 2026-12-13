@@ -19,8 +19,9 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 | `/topic/tenants/{tenantId}/chat-rooms/{chatRoomId}/events` | [room event](#room-event) | 그 방의 활성 멤버 |
 | `/topic/tenants/{tenantId}/chat-rooms/{chatRoomId}/typing` | [입력 중 상태](#입력-중-상태) | 그 방의 활성 멤버 |
 | `/user/queue/chat.control` | [구독 해제 알림](#구독-해제-알림) | 인증한 사용자 |
+| `/user/queue/chat.errors` | [명령 오류](#명령-오류) | 인증한 사용자 |
 
-다른 destination은 구독할 수 없다. 방을 나가거나 자격을 잃으면 이미 구독한 방의 event도 더 받지 못한다.
+다른 destination은 구독할 수 없다. 구독이 거부되면 `ERROR` frame을 받는다. 방을 나가거나 자격을 잃으면 이미 구독한 방의 event도 더 받지 못한다.
 
 ## 명령 전송
 
@@ -44,6 +45,7 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 
 - `tenantId`는 access token의 tenant와 같아야 한다.
 - 메시지 명령은 HTTP API와 같은 검증을 거치고 결과를 room event로 보낸다.
+- 명령이 실패하면 `/user/queue/chat.errors`로 [오류](#명령-오류)를 보낸다. 어떤 명령의 오류인지 구분하려면 `SEND` frame에 `X-Request-ID` header를 넣는다.
 - 전송자는 `MESSAGE_SENT`의 `clientMessageId`로 자신이 보낸 메시지를 찾는다.
 
 ## Room event
@@ -109,8 +111,27 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 }
 ```
 
+## 명령 오류
+
+명령을 보낸 session에만 전달한다. 같은 사용자의 다른 연결은 받지 않는다.
+
+```json
+{
+  "requestId": "send-1",
+  "destination": "/app/chat.message.send",
+  "code": "MSG403002",
+  "message": "비활성 상태의 멤버입니다",
+  "occurredAt": "2026-04-29T00:00:00Z"
+}
+```
+
+- `requestId`는 명령의 `X-Request-ID` header 값이다. 보내지 않았으면 `null`이다.
+- `code`는 HTTP API와 같다. 목록은 [오류 코드](../use-cases/error-code-exception-mapping.md)에 있다.
+- 연결과 구독이 거부되면 이 queue가 아니라 `ERROR` frame을 받는다.
+
 ## Client가 처리해야 할 것
 
+- 명령을 보내기 전에 `/user/queue/chat.errors`를 구독한다. 구독하기 전에 난 오류는 다시 보내지 않는다.
 - 같은 `eventId`를 두 번 받으면 한 번만 처리한다.
 - `MESSAGE_SENT`의 `sequence`가 건너뛰면 메시지 목록 API로 빠진 메시지를 조회한다.
 - 다시 연결한 뒤에는 메시지 목록을 조회한다. 연결이 끊긴 동안의 event는 다시 보내지 않는다.

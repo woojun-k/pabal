@@ -74,7 +74,7 @@ handler가 바깥 transaction을 열면 전송 한 건이 DB connection 두 개�
 | 요청 sequence | cursor 저장 | `MessageReadEvent` 발행 |
 | --- | --- | --- |
 | 현재보다 큼 | 함 | 함 |
-| 현재와 같음 | 읽은 시각만 갱신 | 안 함 |
+| 현재와 같음 | 읽은 시각과 메시지 ID만 갱신 | 안 함 |
 | 현재보다 작음 | 안 함 | 안 함 |
 
 ## event 발행

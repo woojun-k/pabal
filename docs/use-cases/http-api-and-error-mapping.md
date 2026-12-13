@@ -6,6 +6,7 @@
 - `Authorization: Bearer {accessToken}` header로 인증한다. 예외는 [인증 없이 접근할 수 있는 경로](../security/jwt-claim-design.md#인증-없이-접근할-수-있는-경로)에 있다.
 - tenant와 사용자는 access token에서 얻는다. request에 넣지 않는다.
 - 시각은 UTC 기준 ISO 8601 형식이고 ID는 UUID다.
+- 성공 응답은 따로 적지 않으면 `200`이다.
 - 아래 표의 필드는 별도 표시가 없으면 필수다.
 
 ### 오류 응답
@@ -24,7 +25,7 @@
 }
 ```
 
-`details`에는 입력 검증에 실패한 필드가 들어간다. 모든 endpoint는 입력이 잘못되면 `CMN002`를 반환한다. 아래에는 그 밖의 주요 오류만 적는다. 전체 목록은 [오류 코드](error-code-exception-mapping.md)에 있다.
+`details`에는 입력 검증에 실패한 필드가 들어간다. 해당하는 필드가 없으면 `details`는 응답에서 빠진다. access token이 없거나 잘못된 요청은 이 형식이 아니라 body 없는 `401`을 받는다. 모든 endpoint는 입력이 잘못되면 `CMN002`를 반환한다. 아래에는 그 밖의 주요 오류만 적는다. 전체 목록은 [오류 코드](error-code-exception-mapping.md)에 있다.
 
 ## 인증 token
 
@@ -50,7 +51,7 @@
 }
 ```
 
-기존 refresh token은 폐기된다. 만료됐거나 폐기된 token을 보내면 `401`을 반환한다. 재시도와 재사용을 처리하는 규칙은 [인증과 JWT](../security/jwt-claim-design.md#access-token과-refresh-token)에 있다.
+기존 refresh token은 폐기된다. 만료됐거나 폐기됐거나 형식이 잘못된 token을 보내면 `401 CMN003`을 반환한다. 재시도와 재사용을 처리하는 규칙은 [인증과 JWT](../security/jwt-claim-design.md#access-token과-refresh-token)에 있다.
 
 ### Token 폐기
 
@@ -99,7 +100,7 @@ JWT 없이 호출한다. 진행 순서는 다음과 같다.
 }
 ```
 
-만료되지 않은 등록이 같은 domain에 있으면 `TNT409001`을 반환한다.
+`EXPIRED`가 아닌 등록이 같은 domain에 있으면 `TNT409001`을 반환한다.
 
 ### 등록 이후 요청
 
@@ -129,7 +130,7 @@ request body는 없다. 활성화 응답은 다음과 같다.
 | 오류 | 발생하는 경우 |
 | --- | --- |
 | `TNT409003` | 위 표에 없는 상태에서 요청했다 |
-| `TNT410001` | 검증 기한이나 활성화 기한이 지났다 |
+| `TNT410001` | 검증 기한이 지난 뒤 token을 재발급하거나, 활성화 기한이 지난 뒤 활성화했다 |
 | `TNT409002` | 재검증할 때 TXT 값이 없거나 다르다. 상태는 바뀌지 않는다 |
 
 ## User
@@ -223,7 +224,7 @@ request body는 없다. 활성화 응답은 다음과 같다.
 | --- | --- |
 | `workspaceId` | |
 | `channelName` | 1~50자. 한글, 영문, 숫자, `_`, `-`만 허용하고 소문자로 저장한다 |
-| `isPrivate` | 생략하면 `false` |
+| `isPrivate` | 비공개 채널이면 `true`. 생략하면 `400`을 반환한다 |
 | `description` | 선택, 최대 255자 |
 | `participantIds` | 선택 |
 
@@ -255,10 +256,13 @@ request body는 없다. 활성화 응답은 다음과 같다.
 | --- | --- |
 | `MSG403007` | 공개 채널이 아니거나 workspace 멤버가 아니라서 참여할 수 없다 |
 | `MSG409004` | 이미 참여 중이다 |
+| `MSG403006` | 활성 상태가 아닌 대화방에 참여하거나 읽음 처리를 요청했다 |
 | `MSG400002` | 채널이 아닌 대화방을 삭제하려고 했다 |
 | `MSG400004` | 활성 상태가 아닌 채널의 삭제를 예약했다 |
 | `MSG400003` | 삭제를 예약하지 않은 채널을 바로 삭제하려고 했다 |
 | `MSG403004` | 삭제 permission이 없다 |
+
+대화방, 메시지, 멤버를 찾지 못한 경우의 오류는 [메시지 오류](#메시지-오류)와 같다.
 
 ## 메시지
 
@@ -365,11 +369,11 @@ request body는 없다. 활성화 응답은 다음과 같다.
 ]
 ```
 
-마지막 메시지가 최신인 방부터 정렬한다. 메시지가 없는 방은 그 뒤에 참여 시각이 최신인 순서로 둔다. workspace에서 나간 사용자에게는 그 workspace의 채널을 보여 주지 않는다.
+마지막 메시지가 최신인 방부터 정렬한다. 메시지가 없는 방은 그 뒤에 참여 시각이 최신인 순서로 둔다. workspace에서 나간 사용자에게는 그 workspace의 채널을 보여 주지 않는다. 삭제를 예약했거나 삭제한 채널은 나가기 전까지 목록에 남으므로 `status`로 구분한다.
 
 ## 개발용 API
 
-`local`과 internal issuer를 켠 `test`에서만 쓸 수 있다.
+`local`과 `test` profile에만 있다. `test`에서 internal issuer를 끄면 `/dev/token`은 없고 나머지는 access token이 필요하다.
 
 | 요청 | 동작 |
 | --- | --- |

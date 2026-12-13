@@ -25,7 +25,10 @@ flowchart LR
     app --> port["Outbound port"]
     port --> infra["Infrastructure 모듈"]
     infra --> db[(PostgreSQL)]
-    infra --> redis[(Redis)]
+    api --> security["인증과 권한 모듈"]
+    infra --> security
+    security --> db
+    security --> redis[(Redis)]
     infra --> broker["Simple broker / RabbitMQ relay"]
     broker --> client
     app -. "TenantContract, UserContract, WorkspaceContract" .-> other["다른 context"]
@@ -35,10 +38,10 @@ Messenger만 infrastructure adapter(`ContractRoomParticipantDirectoryAdapter`, `
 
 ## 지켜야 할 규칙
 
-- **tenant 격리.** tenant와 user는 인증된 `PabalPrincipal`에서만 얻는다. repository 조회 조건에는 항상 `tenantId`를 넣는다.
+- **tenant 격리.** tenant와 user는 인증된 `PabalPrincipal`에서만 얻는다. tenant 데이터를 조회할 때는 `tenantId`를 조건에 넣는다. 예외는 [tenant 격리](../security/authorization-governance.md#tenant-격리)에 있다.
 - **도메인 순수성.** domain은 HTTP, STOMP, JPA, Spring을 모른다. 상태 전이는 기존 객체를 바꾸지 않고 새 객체를 반환한다.
 - **port 위치.** repository와 realtime port는 domain이 아니라 application에 둔다.
-- **event 발행.** 외부로 나가는 event는 transaction이 커밋된 뒤에 발행한다.
+- **event 발행.** 상태 변경 event는 transaction이 커밋된 뒤에 발행한다. 저장하지 않는 입력 중 상태는 바로 보낸다.
 - **시간.** application은 `ClockPort`로 시각을 얻어 domain에 넘긴다. domain은 `Instant.now()`를 호출하지 않는다.
 - **인증 문맥.** `ThreadLocal`을 직접 쓰지 않는다. `CurrentAuthenticationScope`가 `ScopedValue`로 전달한다.
 - **schema.** Flyway migration이 유일한 기준이다. Hibernate는 검증만 한다.

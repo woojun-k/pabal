@@ -65,6 +65,9 @@ event는 프로세스 안에서만 전달된다. 커밋 이후 프로세스가 �
 
 ## 코드 일관성
 
+- `clock-skew` 설정은 internal issuer에만 적용된다. external IdP와 `local`은 Spring Security 기본값 60초를 쓴다.
+- 답장은 메시지 전송 metric에 포함되지 않는다.
+- `CMN001`과 `MSG404003`은 정의만 있고 쓰이지 않는다.
 - `ConstraintViolations`는 Hibernate가 제약 이름을 주지 않으면 오류 메시지 문자열을 비교한다. 문자열 비교 없이 동작하는지 확인한다.
 - collection을 가진 command, query, result record의 방어적 복사 방식이 통일되지 않았다.
 

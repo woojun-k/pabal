@@ -1,6 +1,6 @@
 # 유스케이스 카탈로그
 
-외부 요청마다 어떤 handler가 처리하는지 찾는 목록이다. request와 response는 [HTTP API](http-api-and-error-mapping.md)와 [STOMP 연동 가이드](../realtime/stomp-guide.md)에 있다. command와 query의 이름은 handler 이름에서 `Handler`를 뺀 것이다. 예를 들어 `SendMessageCommandHandler`는 `SendMessageCommand`를 처리한다.
+외부 요청마다 어떤 handler가 처리하는지 찾는 목록이다. request와 response는 [HTTP API](http-api-and-error-mapping.md)와 [STOMP 연동 가이드](../realtime/stomp-guide.md)에 있다. command와 query의 이름은 handler 이름에서 `Handler`를 뺀 것이다. 예를 들어 `SendMessageCommandHandler`는 `SendMessageCommand`를 처리한다. `ListRoomsHandler`처럼 `Query`가 빠진 이름은 `ListRoomsQuery`를 처리한다.
 
 ## Tenant
 
@@ -12,7 +12,7 @@
 | 활성화 | `POST .../{registrationId}/activation` | `ActivateTenantRegistrationCommandHandler` |
 | 재검증 | `POST .../{registrationId}/reverification` | `ReverifyTenantRegistrationCommandHandler` |
 
-`OpenTenantRegistrationCommandHandler`는 `RequestTenantRegistrationCommand`를 받는다. 한 transaction 안에서 등록을 만들고 관리 토큰을 발급한다.
+`OpenTenantRegistrationCommandHandler`는 `RequestTenantRegistrationCommand`를 받는다. 한 transaction 안에서 `RequestTenantRegistrationCommandHandler`로 등록을 만들고 관리 토큰을 발급한다.
 
 다음 작업은 scheduler가 실행한다. 주기는 [등록 설정](../domain/messenger-domain-model.md#tenantregistration)에 있다.
 
@@ -24,6 +24,8 @@
 | 유예 기간이 지난 등록 만료 | `TenantRegistrationExpirationScheduler` | repository의 일괄 `UPDATE` |
 
 DNS 조회는 transaction 밖에서 한다. 조회가 끝나면 등록 행을 잠그고 상태와 token을 다시 확인한 뒤 저장한다. 검증에 실패한 등록은 대기열 뒤로 보내므로 다른 등록의 검증을 막지 않는다.
+
+개발용 `POST /dev/tenants`와 `GET /dev/tenants/{tenantId}`는 `CreateTenantCommandHandler`와 `GetTenantQueryHandler`가 처리한다.
 
 ## User와 workspace
 
