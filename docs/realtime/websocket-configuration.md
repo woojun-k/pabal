@@ -38,6 +38,8 @@ topic 경로의 각 부분에는 `.`을 넣지 않는다. 되돌릴 때 `/`와 �
 
 모든 profile이 같은 보안 설정(`WebSocketSecurityConfig`)을 쓴다. 쿠키가 아니라 `CONNECT`의 bearer token으로 인증하므로 CSRF token은 검사하지 않는다. `@EnableWebSocketSecurity`는 CSRF token을 요구해 모든 연결을 거부하므로 쓰지 않는다.
 
+`RoomDeliveryInterceptor`는 `WebSocketMessageBrokerConfigurer`가 아니라 `RoomDeliveryChannelConfig`에서 등록한다. 이유는 [전달 순서](#전달-순서)에 있다.
+
 구독할 때 한 번만 확인하면 탈퇴한 사용자가 계속 event를 받는다. 4단계가 이를 막는다. 허용 결과는 `recheck-interval` 동안 보관하므로 반영 시점이 다르다.
 
 | 변경 | 전달이 멈추는 시점 |
@@ -45,6 +47,12 @@ topic 경로의 각 부분에는 `.`을 넣지 않는다. 되돌릴 때 `/`와 �
 | event를 처리한 instance에서 방 나가기 | 즉시 |
 | 다른 instance에서 방 나가기 | `recheck-interval` 이내 |
 | 사용자 비활성화, workspace 탈퇴 | `recheck-interval` 이내 |
+
+## 전달 순서
+
+client로 내보내는 작업은 여러 thread가 나눠 처리한다. `WebSocketBrokerConfig`가 `setPreservePublishOrder(true)`로 같은 session의 메시지를 받은 순서대로 보낸다.
+
+이 설정을 켜면 Spring의 interceptor가 한 메시지를 처리한 뒤 다음 메시지를 보낸다. `RoomDeliveryInterceptor`가 그보다 먼저 실행돼 메시지를 버리면 다음 메시지로 넘어가지 못하고 session의 전달이 멈춘다. 그래서 `RoomDeliveryChannelConfig`가 Spring의 interceptor 뒤에 등록한다. `clientOutboundChannel`에 메시지를 버리는 interceptor를 추가할 때도 같은 방법을 쓴다.
 
 ## 문제를 조사할 때
 

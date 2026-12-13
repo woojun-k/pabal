@@ -34,6 +34,8 @@ public class WebSocketBrokerConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void configureMessageBroker(MessageBrokerRegistry registry) {
         registry.setApplicationDestinationPrefixes("/app");
+        // client로 내보내는 작업은 여러 thread가 나눠 하므로, 설정하지 않으면 같은 연결에서도 순서가 바뀐다.
+        registry.setPreservePublishOrder(true);
 
         if (relayProperties.enabled()) {
             registry.enableStompBrokerRelay("/topic", "/queue")

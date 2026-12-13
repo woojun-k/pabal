@@ -102,6 +102,7 @@ listener는 STOMP destination을 직접 만들지 않는다. event별 payload는
 - broker에 연결할 수 없거나 전송에 실패하면 행을 지우지 않고 다시 보낸다. 애플리케이션이 재시작해도 이어서 보낸다.
 - 같은 메시지를 두 번 보낼 수 있다. payload는 저장된 값 그대로라서 `eventId`가 같다.
 - 여러 instance가 있어도 한 번에 한 instance만 보내므로 저장된 순서를 지킨다. 앞 메시지를 보내지 못하면 뒤 메시지도 기다린다.
+- client 연결마다 broker가 보낸 순서대로 전달한다. 설정은 [WebSocket 설정](../realtime/websocket-configuration.md#전달-순서)에 있다.
 - broker에 전달하는 것까지만 보장한다. 그때 연결돼 있지 않은 client는 받지 못하므로 다시 연결한 뒤 메시지 목록을 조회해야 한다.
 - 입력 중 상태는 저장하지 않고 바로 보낸다. 실패하면 다시 보내지 않는다.
 

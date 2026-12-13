@@ -201,6 +201,91 @@ class ChatWebSocketMvpIntegrationTest {
     }
 
     @Test
+    void new_messages_arrive_in_sequence_order_under_load() throws Exception {
+        int messageCount = 300;
+        UUID tenantId = UUID.randomUUID();
+        UUID chatRoomId = UUID.randomUUID();
+        UUID senderId = UUID.randomUUID();
+        UUID receiverId = UUID.randomUUID();
+        insertActiveRoomWithMembers(tenantId, chatRoomId, senderId, receiverId);
+        String topic = roomEventsTopic(tenantId, chatRoomId);
+        StompTestClient senderClient = stompClient();
+        StompTestClient receiverClient = stompClient();
+        StompSession senderSession = null;
+        StompSession receiverSession = null;
+
+        try {
+            senderSession = connect(senderClient.client(), tokenFor(senderId, tenantId));
+            receiverSession = connect(receiverClient.client(), tokenFor(receiverId, tenantId));
+            BlockingQueue<Map<String, Object>> received = new LinkedBlockingQueue<>();
+            receiverSession.subscribe(topic, mapFrameHandler(received));
+            awaitSubscriptionCount(topic, 1);
+
+            for (int i = 0; i < messageCount; i++) {
+                sendMessage(senderSession, tenantId, chatRoomId, UUID.randomUUID(), "message " + i);
+            }
+
+            for (long sequence = 1; sequence <= messageCount; sequence++) {
+                Map<String, Object> event = received.poll(10, TimeUnit.SECONDS);
+                assertThat(event).as("event %d", sequence).isNotNull();
+                assertThat(((Number) event.get("sequence")).longValue()).isEqualTo(sequence);
+            }
+        } finally {
+            disconnect(senderSession);
+            disconnect(receiverSession);
+            senderClient.close();
+            receiverClient.close();
+        }
+    }
+
+    @Test
+    void events_withheld_from_one_room_do_not_block_other_rooms_on_the_same_session() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID leftRoomId = UUID.randomUUID();
+        UUID otherRoomId = UUID.randomUUID();
+        UUID remainingId = UUID.randomUUID();
+        UUID leavingId = UUID.randomUUID();
+        insertActiveRoomWithMembers(tenantId, leftRoomId, remainingId, leavingId);
+        OffsetDateTime now = OffsetDateTime.parse("2026-04-08T00:00:00Z");
+        try (Connection connection = dataSource.getConnection()) {
+            insertActiveRoom(connection, tenantId, otherRoomId, remainingId, now);
+            insertActiveMember(connection, tenantId, otherRoomId, remainingId, now);
+            insertActiveMember(connection, tenantId, otherRoomId, leavingId, now);
+        }
+        StompTestClient remainingClient = stompClient();
+        StompTestClient leavingClient = stompClient();
+        StompSession remainingSession = null;
+        StompSession leavingSession = null;
+
+        try {
+            String leavingToken = tokenFor(leavingId, tenantId);
+            remainingSession = connect(remainingClient.client(), tokenFor(remainingId, tenantId));
+            leavingSession = connect(leavingClient.client(), leavingToken);
+            BlockingQueue<Map<String, Object>> leftRoomEvents = new LinkedBlockingQueue<>();
+            BlockingQueue<Map<String, Object>> otherRoomEvents = new LinkedBlockingQueue<>();
+            leavingSession.subscribe(roomEventsTopic(tenantId, leftRoomId), mapFrameHandler(leftRoomEvents));
+            leavingSession.subscribe(roomEventsTopic(tenantId, otherRoomId), mapFrameHandler(otherRoomEvents));
+            awaitSubscriptionCount(roomEventsTopic(tenantId, leftRoomId), 1);
+            awaitSubscriptionCount(roomEventsTopic(tenantId, otherRoomId), 1);
+            assertThat(authenticatedDelete("/api/v1/chat-rooms/" + leftRoomId + "/members/me", leavingToken).statusCode())
+                    .isEqualTo(204);
+
+            for (int i = 0; i < 5; i++) {
+                sendMessage(remainingSession, tenantId, leftRoomId, UUID.randomUUID(), "withheld");
+            }
+            sendMessage(remainingSession, tenantId, otherRoomId, UUID.randomUUID(), "delivered");
+
+            assertThat(otherRoomEvents.poll(10, TimeUnit.SECONDS)).isNotNull();
+            assertNoRoomEvent(leftRoomEvents);
+        } finally {
+            disconnect(leavingSession);
+            disconnect(remainingSession);
+            leavingClient.close();
+            remainingClient.close();
+        }
+    }
+
+    @Test
     void members_are_notified_when_channel_is_deleted_manually() throws Exception {
         assertDeletionNotified((chatRoomId, adminToken) ->
                 assertThat(authenticatedDelete("/api/v1/chat-rooms/" + chatRoomId, adminToken).statusCode()).isEqualTo(204));
