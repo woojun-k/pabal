@@ -46,6 +46,7 @@ workspace를 만들면 생성자를 `OWNER` 멤버로 함께 저장한다.
 | 답장 | `POST .../messages/{replyToMessageId}/replies` | | `SendReplyCommandHandler` | `MessageSentEvent` |
 | 수정 | `PATCH .../messages/{messageId}` | `/app/chat.message.edit` | `EditMessageCommandHandler` | `MessageEditedEvent` |
 | 삭제 | `DELETE .../messages/{messageId}` | `/app/chat.message.delete` | `DeleteMessageCommandHandler` | `MessageDeletedEvent` |
+| 반응 추가와 취소 | `PUT`, `DELETE .../messages/{messageId}/reactions/{emoji}` | | `SetMessageReactionCommandHandler` | `MessageReactionChangedEvent` |
 | 읽음 처리 | `PUT .../read-state` | | `MarkReadCommandHandler` | `MessageReadEvent` |
 | 입력 중 | | `/app/chat.typing.start`, `/app/chat.typing.stop` | `SendTypingCommandHandler` | 없음. 바로 전송 |
 | 참여 | `PUT .../members/me` | | `JoinRoomCommandHandler` | `MemberJoinedEvent` |

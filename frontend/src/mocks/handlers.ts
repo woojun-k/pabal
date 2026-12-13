@@ -336,6 +336,31 @@ export const handlers = [
     return HttpResponse.json(result.response)
   }),
 
+  ...([http.put, http.delete] as const).map((method) =>
+    method(apiPaths.reaction(':chatRoomId', ':messageId', ':emoji'), ({ request, params }) => {
+      const principal = principalOrError(request)
+
+      if (principal instanceof Response) {
+        return principal
+      }
+
+      const chatRoomId = routeParam(params.chatRoomId)
+      const messageId = routeParam(params.messageId)
+      const emoji = routeParam(params.emoji)
+      const event =
+        chatRoomId && messageId && emoji
+          ? mockDb.setReaction(principal, chatRoomId, messageId, emoji, request.method === 'PUT')
+          : null
+
+      if (!event) {
+        return errorResponse(404, 'MOCK404', 'Message not found', new URL(request.url).pathname)
+      }
+
+      emitRoomEvent(event)
+      return noContent()
+    }),
+  ),
+
   http.put(apiPaths.readState(':chatRoomId'), async ({ request, params }) => {
     const principal = principalOrError(request)
 

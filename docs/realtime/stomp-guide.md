@@ -81,10 +81,13 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 | `MESSAGE_SENT` | `messageId`, `senderId`, `clientMessageId`, `content`, `createdAt` | 새 메시지의 순번 |
 | `MESSAGE_EDITED` | `messageId`, `content`, `updatedAt` | 수정한 메시지의 순번 |
 | `MESSAGE_DELETED` | `messageId`, `deletedAt` | 삭제한 메시지의 순번 |
+| `MESSAGE_REACTION_CHANGED` | `messageId`, `userId`, `emoji`, `reacted` | 반응한 메시지의 순번 |
 | `MESSAGE_READ` | `userId`, `lastReadMessageId`, `readAt` | 읽은 위치 |
 | `MEMBER_JOINED` | `userId`, `joinedAt` | 참여할 때 마지막 메시지의 순번 |
 | `MEMBER_LEFT` | `userId`, `leftAt` | 나갈 때 마지막 메시지의 순번 |
 | `ROOM_DELETED` | `deletedAt` | 삭제할 때 마지막 메시지의 순번 |
+
+`MESSAGE_REACTION_CHANGED`의 `reacted`는 반응을 남겼으면 `true`, 취소했으면 `false`다. 반응은 메시지의 version을 바꾸지 않는다.
 
 `aggregateVersion`은 변경한 메시지, 멤버, 대화방의 version이다. 같은 메시지의 수정과 삭제 중 무엇이 더 최신인지 비교할 때 쓴다.
 

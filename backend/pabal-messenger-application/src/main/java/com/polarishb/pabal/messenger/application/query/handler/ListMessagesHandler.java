@@ -7,6 +7,7 @@ import com.polarishb.pabal.messenger.application.query.output.MessageDto;
 import com.polarishb.pabal.messenger.application.query.output.MessagePageDto;
 import com.polarishb.pabal.messenger.application.service.ChatRoomReadAccessSupport;
 import com.polarishb.pabal.messenger.contract.persistence.message.MessageState;
+import com.polarishb.pabal.messenger.application.port.out.persistence.MessageReactionReadRepository;
 import com.polarishb.pabal.messenger.application.port.out.persistence.MessageReadRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -19,6 +20,7 @@ import java.util.List;
 public class ListMessagesHandler implements QueryHandler<ListMessagesQuery, MessagePageDto> {
 
     private final MessageReadRepository messageReadRepository;
+    private final MessageReactionReadRepository messageReactionReadRepository;
     private final MessageQueryMapper messageQueryMapper;
     private final ChatRoomReadAccessSupport chatRoomReadAccessSupport;
 
@@ -50,7 +52,13 @@ public class ListMessagesHandler implements QueryHandler<ListMessagesQuery, Mess
             nextCursor = page.get(page.size() - 1).sequence();
         }
 
-        List<MessageDto> messages = messageQueryMapper.toMessageDtosOldestFirst(page);
+        List<MessageDto> messages = messageQueryMapper.toMessageDtosOldestFirst(
+                page,
+                messageReactionReadRepository.findAllByTenantIdAndMessageIds(
+                        query.tenantId(),
+                        page.stream().map(MessageState::id).toList()
+                )
+        );
 
         return new MessagePageDto(messages, nextCursor, hasNext);
     }

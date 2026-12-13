@@ -2,13 +2,18 @@ package com.polarishb.pabal.user.integration;
 
 import com.polarishb.pabal.messenger.application.command.handler.GetOrCreateDirectRoomCommandHandler;
 import com.polarishb.pabal.messenger.application.command.handler.SendMessageCommandHandler;
+import com.polarishb.pabal.messenger.application.command.handler.SetMessageReactionCommandHandler;
 import com.polarishb.pabal.messenger.application.command.input.GetOrCreateDirectRoomCommand;
 import com.polarishb.pabal.messenger.application.command.input.SendMessageCommand;
+import com.polarishb.pabal.messenger.application.command.input.SetMessageReactionCommand;
 import com.polarishb.pabal.messenger.application.port.out.identity.RoomParticipantDirectoryPort;
+import com.polarishb.pabal.messenger.application.query.handler.ListMessagesHandler;
 import com.polarishb.pabal.messenger.application.query.handler.ListRoomMembersHandler;
 import com.polarishb.pabal.messenger.application.query.handler.ListRoomsHandler;
+import com.polarishb.pabal.messenger.application.query.input.ListMessagesQuery;
 import com.polarishb.pabal.messenger.application.query.input.ListRoomMembersQuery;
 import com.polarishb.pabal.messenger.application.query.input.ListRoomsQuery;
+import com.polarishb.pabal.messenger.application.query.output.MessageReactionDto;
 import com.polarishb.pabal.messenger.application.query.output.RoomMemberDto;
 import com.polarishb.pabal.messenger.domain.exception.MemberNotInRoomException;
 import com.polarishb.pabal.support.PabalSpringBootIntegrationTest;
@@ -26,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.annotation.DirtiesContext;
 
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -53,6 +59,12 @@ class UserMessengerIntegrationTest {
 
     @Autowired
     private SendMessageCommandHandler sendMessageCommandHandler;
+
+    @Autowired
+    private SetMessageReactionCommandHandler setMessageReactionCommandHandler;
+
+    @Autowired
+    private ListMessagesHandler listMessagesHandler;
 
     @Autowired
     private ListRoomsHandler listRoomsHandler;
@@ -161,6 +173,49 @@ class UserMessengerIntegrationTest {
                 .containsExactly("가온", "나래");
         assertThatThrownBy(() -> listRoomMembersHandler.handle(new ListRoomMembersQuery(tenantId, roomId, outsiderId)))
                 .isInstanceOf(MemberNotInRoomException.class);
+    }
+
+    @Test
+    void reactions_are_grouped_by_emoji_and_setting_them_twice_changes_nothing() {
+        UUID tenantId = createTenant("Tenant").tenantId();
+        UUID requesterId = UUID.randomUUID();
+        UUID participantId = UUID.randomUUID();
+        createUserCommandHandler.handle(new CreateUserCommand(requesterId, tenantId, "가온", null));
+        createUserCommandHandler.handle(new CreateUserCommand(participantId, tenantId, "나래", null));
+        UUID roomId = getOrCreateDirectRoomCommandHandler.handle(
+                new GetOrCreateDirectRoomCommand(tenantId, requesterId, participantId)
+        ).chatRoomId();
+        UUID messageId = sendMessageCommandHandler.handle(
+                new SendMessageCommand(tenantId, requesterId, roomId, UUID.randomUUID(), "안녕")
+        ).messageId();
+
+        react(tenantId, roomId, messageId, participantId, "👍", true);
+        react(tenantId, roomId, messageId, participantId, "👍", true);
+        react(tenantId, roomId, messageId, requesterId, "❤️", true);
+        react(tenantId, roomId, messageId, requesterId, "👍", true);
+
+        assertThat(reactions(tenantId, roomId, requesterId)).containsExactly(
+                new MessageReactionDto("👍", List.of(participantId, requesterId)),
+                new MessageReactionDto("❤️", List.of(requesterId))
+        );
+
+        react(tenantId, roomId, messageId, requesterId, "❤️", false);
+        react(tenantId, roomId, messageId, requesterId, "❤️", false);
+
+        assertThat(reactions(tenantId, roomId, participantId)).containsExactly(
+                new MessageReactionDto("👍", List.of(participantId, requesterId))
+        );
+    }
+
+    private void react(UUID tenantId, UUID roomId, UUID messageId, UUID userId, String emoji, boolean reacted) {
+        setMessageReactionCommandHandler.handle(
+                new SetMessageReactionCommand(tenantId, roomId, messageId, userId, emoji, reacted)
+        );
+    }
+
+    private List<MessageReactionDto> reactions(UUID tenantId, UUID roomId, UUID viewerId) {
+        return listMessagesHandler.handle(new ListMessagesQuery(tenantId, roomId, viewerId, null, 50))
+                .messages().getFirst().reactions();
     }
 
     @Test

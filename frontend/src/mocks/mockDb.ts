@@ -23,6 +23,7 @@ import type {
   RoomEventPayload,
   RoomEventType,
 } from '../shared/types/realtime'
+import { setReaction } from '../shared/utils/messageReconciliation'
 import { mentionsUser } from '../shared/utils/mentions'
 import type { MockPrincipal } from './mockAuth'
 
@@ -117,6 +118,7 @@ const addMessage = (
     createdAt,
     updatedAt: null,
     deletedAt: null,
+    reactions: [],
   }
 
   const messages = roomMessages(chatRoomId)
@@ -224,6 +226,7 @@ const appendSeedMessage = (
     createdAt,
     updatedAt: null,
     deletedAt: null,
+    reactions: [],
   }
 
   messagesByRoomId.set(chatRoomId, [...roomMessages(chatRoomId), message])
@@ -402,6 +405,30 @@ export const mockDb = {
         deletedAt,
       }),
     }
+  },
+
+  setReaction(
+    principal: MockPrincipal,
+    chatRoomId: UUID,
+    messageId: UUID,
+    emoji: string,
+    reacted: boolean,
+  ) {
+    const message = roomMessages(chatRoomId).find((candidate) => candidate.messageId === messageId)
+
+    if (!message || message.status === 'DELETED') {
+      return null
+    }
+
+    const change = { emoji, userId: principal.userId, reacted }
+    message.reactions = setReaction(message.reactions, change)
+
+    return roomEvent('MESSAGE_REACTION_CHANGED', principal.tenantId, chatRoomId, message.sequence, {
+      messageId,
+      chatRoomId,
+      sequence: message.sequence,
+      ...change,
+    })
   },
 
   editMessage(

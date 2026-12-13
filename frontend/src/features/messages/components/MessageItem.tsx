@@ -3,21 +3,40 @@ import { MentionText } from '@/features/users/components/MentionText'
 import { UserAvatar } from '@/features/users/components/UserAvatar'
 import { useUser } from '@/features/users/userStore'
 import { IconButton } from '@/shared/components/IconButton'
+import type { UUID } from '@/shared/types/api'
 import { Bubble, BubbleContent } from '@/shared/ui/bubble'
 import { Message, MessageAvatar, MessageContent, MessageFooter, MessageHeader } from '@/shared/ui/message'
 import { formatTime } from '@/shared/utils/dateTime'
 import type { MessageView } from '../messageStore'
+import { EmojiPicker } from './EmojiPicker'
+import { MessageReactions } from './MessageReactions'
 
 type MessageItemProps = {
   message: MessageView
-  isMine: boolean
+  currentUserId: UUID | null
   /* 바로 앞 메시지와 보낸 사람이 같으면 아바타와 이름을 생략한다. 수정한 메시지는 시간 옆에 표시를 남긴다 */
   isGrouped: boolean
+  onReact: (message: MessageView, emoji: string) => void
   onEdit: (message: MessageView) => void
   onDelete: (message: MessageView) => void
 }
 
-export function MessageItem({ message, isMine, isGrouped, onEdit, onDelete }: MessageItemProps) {
+const quickReactions = [
+  { value: '👍', name: '좋아요' },
+  { value: '❤️', name: '하트' },
+  { value: '😂', name: '웃겨요' },
+  { value: '🎉', name: '축하해요' },
+]
+
+export function MessageItem({
+  message,
+  currentUserId,
+  isGrouped,
+  onReact,
+  onEdit,
+  onDelete,
+}: MessageItemProps) {
+  const isMine = message.senderId === currentUserId
   const sender = useUser(message.senderId)
   const senderName = sender?.name ?? `사용자 ${message.senderId.slice(-4)}`
   const isDeleted = message.status === 'DELETED'
@@ -53,11 +72,17 @@ export function MessageItem({ message, isMine, isGrouped, onEdit, onDelete }: Me
             /* 목록 항목은 content-visibility 때문에 영역 밖을 그리지 않으므로 위아래로 벗어나지 않게 둔다 */
             <div
               data-align={isMine ? 'end' : 'start'}
-              className="absolute top-1 flex rounded-lg border bg-popover opacity-0 shadow-sm transition-opacity group-focus-within/message:opacity-100 group-hover/message:opacity-100 data-[align=end]:right-full data-[align=end]:mr-1 data-[align=start]:left-full data-[align=start]:ml-1 [@media(hover:none)]:opacity-100"
+              className="absolute top-1 flex rounded-lg border bg-popover opacity-0 shadow-sm transition-opacity group-focus-within/message:opacity-100 group-hover/message:opacity-100 has-data-popup-open:opacity-100 data-[align=end]:right-full data-[align=end]:mr-1 data-[align=start]:left-full data-[align=start]:ml-1 [@media(hover:none)]:opacity-100"
             >
-              <IconButton label="반응 (준비 중)" size="icon-sm" disabled>
-                <SmilePlusIcon />
-              </IconButton>
+              <EmojiPicker
+                currentUserId={currentUserId}
+                label="반응"
+                icon={<SmilePlusIcon />}
+                quickEmojis={quickReactions}
+                /* 마우스로 골랐을 때 버튼에 focus가 남으면 버튼 줄이 사라지지 않는다 */
+                finalFocus={(closeType) => closeType === 'keyboard'}
+                onPick={(emoji) => onReact(message, emoji)}
+              />
               <IconButton label="답글 (준비 중)" size="icon-sm" disabled>
                 <ReplyIcon />
               </IconButton>
@@ -74,6 +99,13 @@ export function MessageItem({ message, isMine, isGrouped, onEdit, onDelete }: Me
             </div>
           )}
         </Bubble>
+        {!isDeleted && message.reactions.length > 0 && (
+          <MessageReactions
+            reactions={message.reactions}
+            currentUserId={currentUserId}
+            onToggle={(emoji) => onReact(message, emoji)}
+          />
+        )}
         {message.deliveryStatus && message.deliveryStatus !== 'sent' && (
           <MessageFooter>{message.deliveryStatus}</MessageFooter>
         )}

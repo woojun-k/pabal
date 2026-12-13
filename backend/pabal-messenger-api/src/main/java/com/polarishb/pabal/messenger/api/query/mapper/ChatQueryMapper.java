@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.api.query.mapper;
 
+import com.polarishb.pabal.messenger.api.query.http.response.MessageReactionResponse;
 import com.polarishb.pabal.messenger.api.query.http.response.MessageResponse;
 import com.polarishb.pabal.messenger.api.query.http.response.MessagePageResponse;
 import com.polarishb.pabal.messenger.api.query.http.response.RoomMemberResponse;
@@ -92,7 +93,10 @@ public class ChatQueryMapper {
                 message.replyToMessageId(),
                 message.createdAt(),
                 message.updatedAt(),
-                message.deletedAt()
+                message.deletedAt(),
+                message.reactions().stream()
+                        .map(reaction -> new MessageReactionResponse(reaction.emoji(), reaction.userIds()))
+                        .toList()
         );
     }
 

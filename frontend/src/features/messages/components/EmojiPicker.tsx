@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { RefObject } from 'react'
-import { SearchIcon, SmileIcon } from 'lucide-react'
+import type { ComponentProps, ReactNode } from 'react'
+import { PlusIcon, SearchIcon } from 'lucide-react'
 import { IconButton } from '@/shared/components/IconButton'
 import type { UUID } from '@/shared/types/api'
 import { Button } from '@/shared/ui/button'
@@ -10,44 +10,82 @@ import { Spinner } from '@/shared/ui/spinner'
 import { frequentEmojiGroup, loadEmojiGroups, searchEmojis, type EmojiGroup } from '../emojis'
 import { loadEmojiUsage, mostUsedEmojis, recordEmojiUsage } from '../emojiUsage'
 
-type EmojiPickerProps = {
+type EmojiPickerProps = Pick<
+  ComponentProps<typeof PopoverContent>,
+  'align' | 'sideOffset' | 'finalFocus'
+> & {
   currentUserId: UUID | null
-  /* 닫힌 뒤 바로 이어서 입력할 수 있도록 focus를 돌려줄 곳 */
-  inputRef: RefObject<HTMLTextAreaElement | null>
+  label: string
+  icon: ReactNode
+  /* 있으면 이것만 먼저 보여주고, 전체 목록은 더보기로 연다 */
+  quickEmojis?: { value: string; name: string }[]
   onPick: (emoji: string) => void
 }
 
-export function EmojiPicker({ currentUserId, inputRef, onPick }: EmojiPickerProps) {
+export function EmojiPicker({
+  currentUserId,
+  label,
+  icon,
+  quickEmojis,
+  onPick,
+  ...contentProps
+}: EmojiPickerProps) {
   const [isOpen, setIsOpen] = useState(false)
+  const [isExpanded, setIsExpanded] = useState(false)
+
+  const pick = (emoji: string) => {
+    if (currentUserId) {
+      recordEmojiUsage(currentUserId, [emoji])
+    }
+    setIsOpen(false)
+    onPick(emoji)
+  }
 
   return (
-    <Popover open={isOpen} onOpenChange={setIsOpen}>
+    <Popover
+      open={isOpen}
+      onOpenChange={(nextOpen) => {
+        setIsOpen(nextOpen)
+        if (nextOpen) {
+          setIsExpanded(false)
+        }
+      }}
+    >
       <PopoverTrigger
         render={
-          <IconButton label="이모지" size="icon-sm">
-            <SmileIcon />
+          <IconButton label={label} size="icon-sm">
+            {icon}
           </IconButton>
         }
       />
       <PopoverContent
         side="top"
-        align="start"
-        /* 버튼 바로 위의 입력 중인 글을 가리지 않게 입력창 높이만큼 더 올린다 */
-        sideOffset={() => (inputRef.current?.offsetHeight ?? 0) + 8}
         aria-label="이모지 선택"
-        finalFocus={inputRef}
-        className="w-80 max-w-[calc(100vw-2rem)]"
+        className={quickEmojis && !isExpanded ? 'w-fit p-1' : 'w-80 max-w-[calc(100vw-2rem)]'}
+        {...contentProps}
       >
-        <EmojiBrowser
-          currentUserId={currentUserId}
-          onPick={(emoji) => {
-            if (currentUserId) {
-              recordEmojiUsage(currentUserId, [emoji])
-            }
-            setIsOpen(false)
-            onPick(emoji)
-          }}
-        />
+        {quickEmojis && !isExpanded ? (
+          <div className="flex gap-0.5">
+            {quickEmojis.map(({ value, name }) => (
+              <Button
+                key={value}
+                variant="ghost"
+                size="icon"
+                className="text-xl"
+                aria-label={name}
+                title={name}
+                onClick={() => pick(value)}
+              >
+                {value}
+              </Button>
+            ))}
+            <IconButton label="다른 이모지" onClick={() => setIsExpanded(true)}>
+              <PlusIcon />
+            </IconButton>
+          </div>
+        ) : (
+          <EmojiBrowser currentUserId={currentUserId} onPick={pick} />
+        )}
       </PopoverContent>
     </Popover>
   )
@@ -80,6 +118,7 @@ function EmojiBrowser({ currentUserId, onPick }: EmojiBrowserProps) {
           <SearchIcon />
         </InputGroupAddon>
         <InputGroupInput
+          autoFocus
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {

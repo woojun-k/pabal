@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { AtSignIcon, PlusIcon } from 'lucide-react'
+import { AtSignIcon, PlusIcon, SmileIcon } from 'lucide-react'
 import { IconButton } from '@/shared/components/IconButton'
 import { apiContract } from '@/shared/constants/apiContract'
 import type { UUID } from '@/shared/types/api'
@@ -165,7 +165,13 @@ export function MessageComposer({
           </IconButton>
           <EmojiPicker
             currentUserId={currentUserId}
-            inputRef={textareaRef}
+            label="이모지"
+            icon={<SmileIcon />}
+            align="start"
+            /* 버튼 바로 위의 입력 중인 글을 가리지 않게 입력창 높이만큼 더 올린다 */
+            sideOffset={() => (textareaRef.current?.offsetHeight ?? 0) + 8}
+            /* 닫힌 뒤 바로 이어서 입력할 수 있게 한다 */
+            finalFocus={textareaRef}
             onPick={(emoji) => insertText(() => emoji)}
           />
           <IconButton label="멘션" size="icon-sm" onClick={startMention}>

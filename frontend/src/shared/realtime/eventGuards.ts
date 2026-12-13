@@ -5,6 +5,7 @@ import type {
   MemberLeftRealtimePayload,
   MessageDeletedRealtimePayload,
   MessageEditedRealtimePayload,
+  MessageReactionChangedRealtimePayload,
   MessageReadRealtimePayload,
   MessageSentRealtimePayload,
   RoomDeletedRealtimePayload,
@@ -22,6 +23,9 @@ export type MessageEditedEvent = RoomEventEnvelope<MessageEditedRealtimePayload>
 }
 export type MessageDeletedEvent = RoomEventEnvelope<MessageDeletedRealtimePayload> & {
   type: 'MESSAGE_DELETED'
+}
+export type MessageReactionChangedEvent = RoomEventEnvelope<MessageReactionChangedRealtimePayload> & {
+  type: 'MESSAGE_REACTION_CHANGED'
 }
 export type MessageReadEvent = RoomEventEnvelope<MessageReadRealtimePayload> & {
   type: 'MESSAGE_READ'
@@ -74,6 +78,10 @@ export const isMessageEditedEvent = (event: RoomEventEnvelope): event is Message
 
 export const isMessageDeletedEvent = (event: RoomEventEnvelope): event is MessageDeletedEvent =>
   event.type === 'MESSAGE_DELETED'
+
+export const isMessageReactionChangedEvent = (
+  event: RoomEventEnvelope,
+): event is MessageReactionChangedEvent => event.type === 'MESSAGE_REACTION_CHANGED'
 
 export const isMessageReadEvent = (event: RoomEventEnvelope): event is MessageReadEvent =>
   event.type === 'MESSAGE_READ'

@@ -22,6 +22,7 @@ public class ChatCommandController {
     private final SendReplyCommandHandler sendReplyCommandHandler;
     private final EditMessageCommandHandler editMessageCommandHandler;
     private final DeleteMessageCommandHandler deleteMessageCommandHandler;
+    private final SetMessageReactionCommandHandler setMessageReactionCommandHandler;
     private final MarkReadCommandHandler markReadCommandHandler;
     private final JoinRoomCommandHandler joinRoomCommandHandler;
     private final LeaveRoomCommandHandler leaveRoomCommandHandler;
@@ -84,6 +85,32 @@ public class ChatCommandController {
                         chatCommandMapper.toDeleteMessageCommand(chatRoomId, messageId, authentication)
                 )
         );
+    }
+
+    @PutMapping("/chat-rooms/{chatRoomId}/messages/{messageId}/reactions/{emoji}")
+    public ResponseEntity<Void> addReaction(
+            @PathVariable UUID chatRoomId,
+            @PathVariable UUID messageId,
+            @PathVariable String emoji,
+            Authentication authentication
+    ) {
+        setMessageReactionCommandHandler.handle(
+                chatCommandMapper.toSetMessageReactionCommand(chatRoomId, messageId, emoji, true, authentication)
+        );
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/chat-rooms/{chatRoomId}/messages/{messageId}/reactions/{emoji}")
+    public ResponseEntity<Void> removeReaction(
+            @PathVariable UUID chatRoomId,
+            @PathVariable UUID messageId,
+            @PathVariable String emoji,
+            Authentication authentication
+    ) {
+        setMessageReactionCommandHandler.handle(
+                chatCommandMapper.toSetMessageReactionCommand(chatRoomId, messageId, emoji, false, authentication)
+        );
+        return ResponseEntity.noContent().build();
     }
 
     @PutMapping("/chat-rooms/{chatRoomId}/read-state")

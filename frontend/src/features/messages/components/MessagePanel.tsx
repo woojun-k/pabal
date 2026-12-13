@@ -33,6 +33,7 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
     sendTextMessage,
     editTextMessage,
     deleteTextMessage,
+    toggleReaction,
     markRoomRead,
   } = useMessageStore()
   const [draft, setDraft] = useState(emptyDraft)
@@ -114,6 +115,11 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
           messages={messages}
           currentUserId={currentUserId}
           isLoading={isLoading}
+          onReact={(message, emoji) => {
+            if (currentUserId) {
+              void toggleReaction(roomId, message.messageId, currentUserId, emoji)
+            }
+          }}
           onEdit={startEdit}
           onDelete={(message) => void deleteTextMessage(roomId, message.messageId)}
         />

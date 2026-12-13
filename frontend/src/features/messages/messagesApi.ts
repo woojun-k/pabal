@@ -71,6 +71,16 @@ export const deleteMessage = async (chatRoomId: UUID, messageId: UUID) => {
   return response.data
 }
 
+export const setReaction = async (
+  chatRoomId: UUID,
+  messageId: UUID,
+  emoji: string,
+  reacted: boolean,
+) => {
+  const path = apiPaths.reaction(chatRoomId, messageId, encodeURIComponent(emoji))
+  await (reacted ? httpClient.put(path) : httpClient.delete(path))
+}
+
 export const markRead = async (chatRoomId: UUID, request: MarkReadRequest) => {
   await httpClient.put(apiPaths.readState(chatRoomId), request)
 }

@@ -16,6 +16,7 @@ schema의 기준은 `backend/pabal-app/src/main/resources/db/migration`의 Flywa
 | `V12` | `chat_room`의 마지막 메시지 참조를 커밋할 때 검사 |
 | `V13` | 전달을 기다리는 realtime 메시지 |
 | `V14` | 사용자 프로필 이미지 주소 |
+| `V15` | 메시지 반응 |
 
 ## 관리 원칙
 
@@ -40,6 +41,8 @@ flowchart LR
     room -.-> workspace
     mapping["direct_chat_mapping"] --> room
     message["message"] --> room
+    reaction["message_reaction"] --> message
+    reaction -.-> user
     member -.-> user
     message -.-> user
     rp["rbac_role_permission"] --> role["rbac_role"]
@@ -84,6 +87,11 @@ flowchart LR
 - `chk_chat_room_direct_name_absent`: 1:1 대화방에는 이름이 없다.
 - `uq_chat_room_channel_name_alive`: 삭제되지 않은 채널 이름은 workspace 안에서 대소문자 구분 없이 유일하다.
 - `chk_chat_room_deleted_consistency`: `DELETED` 상태에만 `deleted_at`이 있다.
+
+### message_reaction
+
+- `pk_message_reaction`: 한 사용자는 한 메시지에 같은 이모지를 한 번만 남긴다. 같은 요청을 다시 보내도 행이 늘지 않는다.
+- `fk_message_reaction_message`: `(tenant_id, chat_room_id, message_id)`로 `message`를 참조한다.
 
 ### chat_room_member와 direct_chat_mapping
 

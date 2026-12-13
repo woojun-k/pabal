@@ -30,6 +30,8 @@ class ChatCommandControllerTest {
     private final SendReplyCommandHandler sendReplyCommandHandler = mock(SendReplyCommandHandler.class);
     private final EditMessageCommandHandler editMessageCommandHandler = mock(EditMessageCommandHandler.class);
     private final DeleteMessageCommandHandler deleteMessageCommandHandler = mock(DeleteMessageCommandHandler.class);
+    private final SetMessageReactionCommandHandler setMessageReactionCommandHandler =
+            mock(SetMessageReactionCommandHandler.class);
     private final MarkReadCommandHandler markReadCommandHandler = mock(MarkReadCommandHandler.class);
     private final JoinRoomCommandHandler joinRoomCommandHandler = mock(JoinRoomCommandHandler.class);
     private final LeaveRoomCommandHandler leaveRoomCommandHandler = mock(LeaveRoomCommandHandler.class);
@@ -49,6 +51,7 @@ class ChatCommandControllerTest {
                 sendReplyCommandHandler,
                 editMessageCommandHandler,
                 deleteMessageCommandHandler,
+                setMessageReactionCommandHandler,
                 markReadCommandHandler,
                 joinRoomCommandHandler,
                 leaveRoomCommandHandler,
@@ -199,6 +202,28 @@ class ChatCommandControllerTest {
         assertThat(command.messageId()).isEqualTo(messageId);
         assertThat(command.requesterId()).isEqualTo(userId);
         assertThat(command.newContent()).isEqualTo("edited content");
+    }
+
+    @Test
+    void reaction_endpoints_read_the_emoji_from_the_path() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        UUID chatRoomId = UUID.randomUUID();
+        UUID messageId = UUID.randomUUID();
+        String path = "/api/v1/chat-rooms/{chatRoomId}/messages/{messageId}/reactions/{emoji}";
+        Authentication authentication = authentication(tenantId, userId);
+
+        mockMvc.perform(put(path, chatRoomId, messageId, "👨‍👩‍👧").principal(authentication))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(delete(path, chatRoomId, messageId, "#️⃣").principal(authentication))
+                .andExpect(status().isNoContent());
+
+        verify(setMessageReactionCommandHandler).handle(
+                new SetMessageReactionCommand(tenantId, chatRoomId, messageId, userId, "👨‍👩‍👧", true)
+        );
+        verify(setMessageReactionCommandHandler).handle(
+                new SetMessageReactionCommand(tenantId, chatRoomId, messageId, userId, "#️⃣", false)
+        );
     }
 
     @Test

@@ -10,6 +10,7 @@ import com.polarishb.pabal.messenger.application.query.input.ListMessagesQuery;
 import com.polarishb.pabal.messenger.application.query.input.ReadMessageQuery;
 import com.polarishb.pabal.messenger.application.query.output.MessageDto;
 import com.polarishb.pabal.messenger.application.query.output.MessagePageDto;
+import com.polarishb.pabal.messenger.application.query.output.MessageReactionDto;
 import com.polarishb.pabal.messenger.domain.model.type.MessageStatus;
 import com.polarishb.pabal.security.authentication.PabalPrincipal;
 import org.junit.jupiter.api.BeforeEach;
@@ -84,6 +85,8 @@ class ChatQueryControllerTest {
                 .andExpect(jsonPath("$.messageId").value(messageId.toString()))
                 .andExpect(jsonPath("$.chatRoomId").value(chatRoomId.toString()))
                 .andExpect(jsonPath("$.sequence").value(sequence))
+                .andExpect(jsonPath("$.reactions[0].emoji").value("👍"))
+                .andExpect(jsonPath("$.reactions[0].userIds[0]").value(senderId.toString()))
                 .andExpect(jsonPath("$.clientMessageId").value(clientMessageId.toString()));
 
         ArgumentCaptor<ReadMessageQuery> queryCaptor = ArgumentCaptor.forClass(ReadMessageQuery.class);
@@ -160,7 +163,8 @@ class ChatQueryControllerTest {
                 null,
                 createdAt,
                 createdAt,
-                null
+                null,
+                List.of(new MessageReactionDto("👍", List.of(senderId)))
         );
     }
 

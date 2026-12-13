@@ -35,6 +35,12 @@ export type RoomResponse = {
   joinedAt: Instant
 }
 
+export type MessageReaction = {
+  emoji: string
+  /* 먼저 남긴 순서 */
+  userIds: UUID[]
+}
+
 export type MessageResponse = {
   messageId: UUID
   chatRoomId: UUID
@@ -47,6 +53,7 @@ export type MessageResponse = {
   createdAt: Instant
   updatedAt: Instant | null
   deletedAt: Instant | null
+  reactions: MessageReaction[]
 }
 
 export type MessagePageResponse = {
