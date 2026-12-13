@@ -16,7 +16,11 @@ JDK 25와 실행 중인 Docker가 필요하다.
    ./scripts/run-local.sh
    ```
 
-   `ports are not available` 오류가 나면 `.env.local`의 `PABAL_POSTGRES_PORT`, `PABAL_REDIS_PORT`를 비어 있는 port로 바꾼다.
+   `ports are not available` 오류가 나면 `.env.local`의 `PABAL_POSTGRES_PORT`, `PABAL_REDIS_PORT`를 비어 있는 port로 바꾼다. 먼저 뜬 컨테이너가 남아 있으면 바꾼 port가 적용되지 않으므로 정리한 뒤 다시 실행한다.
+
+   ```bash
+   docker compose --env-file .env.local -f compose.local.yaml down
+   ```
 
 3. 개발용 tenant를 만들고 응답의 `tenantId`를 기록한다.
 
@@ -41,6 +45,22 @@ JDK 25와 실행 중인 Docker가 필요하다.
    ```bash
    curl -H "Authorization: Bearer ${ACCESS_TOKEN}" "http://localhost:8080/api/v1/chat-rooms"
    ```
+
+## 화면과 함께 실행
+
+채팅 화면을 백엔드에 연결해 확인한다. Node.js 22가 필요하다.
+
+1. 위의 2단계까지 진행해 백엔드를 실행한다.
+2. 다른 터미널에서 화면을 실행한다. `VITE_BACKEND_MODE`를 생략하면 백엔드 없이 mock 데이터로 동작한다.
+
+   ```bash
+   cd local-frontend && npm ci && VITE_BACKEND_MODE=real npm run dev
+   ```
+
+3. `http://localhost:5173`을 열고 설정 화면에서 **새 tenant**, **Issue local token**을 차례로 누른다. 그 ID의 user가 없으면 함께 만든다.
+4. 두 사용자의 대화를 확인하려면 새 탭을 열고, 같은 Tenant ID와 다른 User ID로 token을 발급받는다. 로그인은 탭마다 따로 유지된다. 한쪽에서 상대의 User ID로 새 대화를 만든다.
+
+5173 포트를 다른 프로그램이 쓰고 있으면 먼저 종료한다. `local` profile은 WebSocket 연결을 `localhost`의 5173과 3000 포트에서만 허용한다.
 
 ## 테스트 실행
 

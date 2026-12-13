@@ -1,0 +1,124 @@
+import { useEffect, useState } from 'react'
+import { BellIcon, CheckCheckIcon, EllipsisIcon, SearchIcon } from 'lucide-react'
+import { notify } from '@/features/notifications/notifications'
+import { RoomTypeIcon } from '@/features/rooms/components/RoomTypeIcon'
+import { roomDisplayName } from '@/features/rooms/roomName'
+import { IconButton } from '@/shared/components/IconButton'
+import { PageHeader } from '@/shared/components/PageHeader'
+import type { RoomResponse, UUID } from '@/shared/types/api'
+import { Alert, AlertDescription } from '@/shared/ui/alert'
+import { useMessageStore, type MessageView } from '../messageStore'
+import { MessageComposer } from './MessageComposer'
+import { MessageList } from './MessageList'
+
+type MessagePanelProps = {
+  room: RoomResponse
+  currentUserId: UUID | null
+}
+
+const noMessages: MessageView[] = []
+
+/* 작성 중인 내용과 스크롤 위치는 방마다 따로 가져야 하므로 room.roomId를 key로 렌더링한다 */
+export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
+  const { roomId } = room
+  const messages = useMessageStore((state) => state.rooms[roomId]?.messages ?? noMessages)
+  const {
+    isLoading,
+    isSending,
+    error,
+    loadMessages,
+    sendTextMessage,
+    editTextMessage,
+    deleteTextMessage,
+    markRoomRead,
+  } = useMessageStore()
+  const [content, setContent] = useState('')
+  const [editingMessage, setEditingMessage] = useState<MessageView | null>(null)
+  const name = roomDisplayName(room)
+  const title = room.type === 'CHANNEL' ? `#${name}` : name
+
+  useEffect(() => {
+    void loadMessages(roomId, true)
+  }, [loadMessages, roomId])
+
+  const startEdit = (message: MessageView) => {
+    setEditingMessage(message)
+    setContent(message.content)
+  }
+
+  const resetComposer = () => {
+    setEditingMessage(null)
+    setContent('')
+  }
+
+  const handleSubmit = async () => {
+    const text = content.trim()
+
+    if (!currentUserId || !text) {
+      return
+    }
+
+    /* 응답을 기다리는 동안 입력한 다음 메시지를 지우지 않도록 요청 전에 비운다 */
+    resetComposer()
+
+    if (editingMessage) {
+      await editTextMessage(roomId, editingMessage.messageId, text)
+    } else {
+      await sendTextMessage(roomId, currentUserId, text)
+    }
+  }
+
+  const handleMarkRead = async () => {
+    await markRoomRead(roomId)
+    notify({ kind: 'success', title: '읽음 처리했습니다' })
+  }
+
+  return (
+    <>
+      <PageHeader
+        title={name}
+        icon={<RoomTypeIcon type={room.type} />}
+        actions={
+          <>
+            <IconButton label="메시지 검색 (준비 중)" disabled>
+              <SearchIcon />
+            </IconButton>
+            <IconButton label="읽음 처리" onClick={() => void handleMarkRead()}>
+              <CheckCheckIcon />
+            </IconButton>
+            <IconButton label="알림 설정 (준비 중)" disabled>
+              <BellIcon />
+            </IconButton>
+            <IconButton label="더보기 (준비 중)" disabled>
+              <EllipsisIcon />
+            </IconButton>
+          </>
+        }
+      />
+      {error && (
+        <Alert variant="destructive" className="mx-4 mt-4 w-auto">
+          <AlertDescription>{error.message}</AlertDescription>
+        </Alert>
+      )}
+      <div className="min-h-0 flex-1">
+        <MessageList
+          title={title}
+          messages={messages}
+          currentUserId={currentUserId}
+          isLoading={isLoading}
+          onEdit={startEdit}
+          onDelete={(message) => void deleteTextMessage(roomId, message.messageId)}
+        />
+      </div>
+      <MessageComposer
+        content={content}
+        placeholder={`${title} 에 메시지 보내기`}
+        isEditing={editingMessage !== null}
+        isSending={isSending}
+        onChange={setContent}
+        onSubmit={() => void handleSubmit()}
+        onCancelEdit={resetComposer}
+      />
+    </>
+  )
+}
