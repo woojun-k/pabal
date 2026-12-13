@@ -16,22 +16,17 @@ const readString = (data: Record<string, unknown>, key: string) =>
   typeof data[key] === 'string' ? data[key] : undefined
 
 const readFieldErrors = (data: Record<string, unknown>) => {
-  const value = data.fieldErrors ?? data.errors
-
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+  if (!Array.isArray(data.details)) {
     return undefined
   }
 
-  return Object.fromEntries(
-    Object.entries(value as Record<string, unknown>).map(([field, messages]) => [
-      field,
-      Array.isArray(messages)
-        ? messages.filter((message): message is string => typeof message === 'string')
-        : typeof messages === 'string'
-          ? [messages]
-          : [],
-    ]),
-  )
+  const fieldErrors: Record<string, string[]> = {}
+
+  for (const { field, reason } of data.details as { field: string; reason: string }[]) {
+    fieldErrors[field] = [...(fieldErrors[field] ?? []), reason]
+  }
+
+  return fieldErrors
 }
 
 export const toApiError = (error: unknown): ApiError => {
