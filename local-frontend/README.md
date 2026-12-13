@@ -50,6 +50,10 @@ VITE_BACKEND_MODE=mock npm run dev
 VITE_BACKEND_MODE=real npm run dev
 ```
 
+In real mode, start the backend with the `local` profile first. On the settings screen, press
+`새 tenant` and then `Issue local token`. The app creates the user when it does not exist yet.
+See [로컬 개발](../docs/architecture/local-runtime.md#화면과-함께-실행) for the full steps.
+
 The committed default keeps request paths same-origin. Vite proxies `/api`, `/dev`,
 `/actuator`, and `/websocket` to the local backend when real mode is used.
 
@@ -57,7 +61,7 @@ The committed default keeps request paths same-origin. Vite proxies `/api`, `/de
 
 Mock mode currently covers:
 
-- `/dev/token`
+- `/dev/token`, `/dev/tenants`, and `/api/v1/users/me`
 - room list and direct/group/channel creation
 - room join/leave/deletion schedule
 - message list, send, reply, edit, delete, read-state, unread-count

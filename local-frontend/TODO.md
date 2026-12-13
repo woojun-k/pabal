@@ -58,6 +58,10 @@ Working plan for the Pabal chat frontend on the `front` branch.
 - [x] Merge realtime events into room/message stores.
 - [x] Handle `/user/queue/chat.control` revocation events in app state.
 - [x] Add mock realtime client for backend-independent UI development.
+- [x] Handle `ROOM_DELETED` and ignore unknown event types.
+- [ ] Reload rooms and messages after a reconnect. Events sent while offline are not resent.
+- [ ] Drop events with an `eventId` that was already handled.
+- [ ] Subscribe to `/user/queue/chat.errors` before sending STOMP commands.
 
 ## Phase 5: App Shell
 
