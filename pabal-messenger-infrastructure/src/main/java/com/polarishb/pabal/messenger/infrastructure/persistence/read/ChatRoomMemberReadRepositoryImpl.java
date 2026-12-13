@@ -29,4 +29,9 @@ public class ChatRoomMemberReadRepositoryImpl implements ChatRoomMemberReadRepos
                 .map(ChatRoomMemberEntity::toState)
                 .toList();
     }
+
+    @Override
+    public List<UUID> findActiveUserIds(UUID tenantId, UUID chatRoomId) {
+        return jpaRepository.findActiveUserIds(tenantId, chatRoomId);
+    }
 }

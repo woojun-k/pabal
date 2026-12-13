@@ -1,5 +1,7 @@
 package com.polarishb.pabal.messenger.realtime;
 
+import com.polarishb.pabal.messenger.application.command.handler.DeleteDueRoomsCommandHandler;
+import com.polarishb.pabal.messenger.application.command.input.DeleteDueRoomsCommand;
 import com.polarishb.pabal.support.PabalSpringBootIntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,6 +62,9 @@ class ChatWebSocketMvpIntegrationTest {
 
     @Autowired
     private SimpUserRegistry simpUserRegistry;
+
+    @Autowired
+    private DeleteDueRoomsCommandHandler deleteDueRooms;
 
     @Test
     void stomp_send_edit_delete_broadcasts_events_to_sender_and_receiver() throws Exception {
@@ -192,6 +197,103 @@ class ChatWebSocketMvpIntegrationTest {
             disconnect(remainingSession);
             leavingClient.close();
             remainingClient.close();
+        }
+    }
+
+    @Test
+    void members_are_notified_when_channel_is_deleted_manually() throws Exception {
+        assertDeletionNotified((chatRoomId, adminToken) ->
+                assertThat(authenticatedDelete("/api/v1/chat-rooms/" + chatRoomId, adminToken).statusCode()).isEqualTo(204));
+    }
+
+    @Test
+    void members_are_notified_when_channel_is_deleted_on_schedule() throws Exception {
+        assertDeletionNotified((chatRoomId, adminToken) -> deleteDueRooms.handle(new DeleteDueRoomsCommand(100)));
+    }
+
+    private void assertDeletionNotified(ChannelDeletion deletion) throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID chatRoomId = UUID.randomUUID();
+        UUID firstId = UUID.randomUUID();
+        UUID secondId = UUID.randomUUID();
+        insertActiveRoomWithMembers(tenantId, chatRoomId, firstId, secondId);
+        String topic = roomEventsTopic(tenantId, chatRoomId);
+        StompTestClient firstClient = stompClient();
+        StompTestClient secondClient = stompClient();
+        StompSession firstSession = null;
+        StompSession secondSession = null;
+
+        try {
+            firstSession = connect(firstClient.client(), tokenFor(firstId, tenantId));
+            secondSession = connect(secondClient.client(), tokenFor(secondId, tenantId));
+            BlockingQueue<Map<String, Object>> roomEvents = new LinkedBlockingQueue<>();
+            BlockingQueue<Map<String, Object>> firstControl = new LinkedBlockingQueue<>();
+            BlockingQueue<Map<String, Object>> secondControl = new LinkedBlockingQueue<>();
+            firstSession.subscribe(topic, mapFrameHandler(roomEvents));
+            firstSession.subscribe("/user/queue/chat.control", mapFrameHandler(firstControl));
+            secondSession.subscribe("/user/queue/chat.control", mapFrameHandler(secondControl));
+            awaitSubscriptionCount(topic, 1);
+            awaitSubscriptionCount("/user/queue/chat.control", 2);
+            try (Connection connection = dataSource.getConnection();
+                 PreparedStatement statement = connection.prepareStatement("""
+                         UPDATE chat_room
+                            SET type = 'CHANNEL', name = 'general', workspace_id = ?, status = 'PENDING_DELETION',
+                                scheduled_deletion_at = now() - interval '1 second'
+                          WHERE id = ?
+                         """)) {
+                statement.setObject(1, UUID.randomUUID());
+                statement.setObject(2, chatRoomId);
+                statement.executeUpdate();
+            }
+            addWorkspaceMembers(tenantId, chatRoomId, firstId, secondId);
+
+            deletion.run(chatRoomId, tokenFor(firstId, tenantId, "tenant_admin"));
+
+            Map<String, Object> deleted = roomEvents.poll(10, TimeUnit.SECONDS);
+            assertThat(deleted).isNotNull();
+            assertThat(deleted.get("type")).isEqualTo("ROOM_DELETED");
+            assertThat(payload(deleted).get("chatRoomId")).isEqualTo(chatRoomId.toString());
+            assertThat(payload(deleted).get("deletedAt")).isNotNull();
+            for (BlockingQueue<Map<String, Object>> control : List.of(firstControl, secondControl)) {
+                Map<String, Object> revocation = control.poll(10, TimeUnit.SECONDS);
+                assertThat(revocation).isNotNull();
+                assertThat(revocation.get("chatRoomId")).isEqualTo(chatRoomId.toString());
+            }
+        } finally {
+            disconnect(firstSession);
+            disconnect(secondSession);
+            firstClient.close();
+            secondClient.close();
+        }
+    }
+
+    private interface ChannelDeletion {
+        void run(UUID chatRoomId, String adminToken) throws Exception;
+    }
+
+    private void addWorkspaceMembers(UUID tenantId, UUID chatRoomId, UUID... userIds) throws Exception {
+        try (Connection connection = dataSource.getConnection()) {
+            try (PreparedStatement statement = connection.prepareStatement("""
+                    INSERT INTO workspace (id, tenant_id, name, status, created_by, version, created_at, updated_at)
+                    SELECT workspace_id, tenant_id, 'workspace', 'ACTIVE', ?, 0, now(), now() FROM chat_room WHERE id = ?
+                    """)) {
+                statement.setObject(1, userIds[0]);
+                statement.setObject(2, chatRoomId);
+                statement.executeUpdate();
+            }
+            for (UUID userId : userIds) {
+                try (PreparedStatement statement = connection.prepareStatement("""
+                        INSERT INTO workspace_member (id, tenant_id, workspace_id, user_id, role, status, joined_at,
+                                                      version, created_at, updated_at)
+                        SELECT ?, tenant_id, workspace_id, ?, 'MEMBER', 'ACTIVE', now(), 0, now(), now()
+                          FROM chat_room WHERE id = ?
+                        """)) {
+                    statement.setObject(1, UUID.randomUUID());
+                    statement.setObject(2, userId);
+                    statement.setObject(3, chatRoomId);
+                    statement.executeUpdate();
+                }
+            }
         }
     }
 
@@ -928,9 +1030,10 @@ class ChatWebSocketMvpIntegrationTest {
         assertThat(payload.get("deletedAt")).isNotNull();
     }
 
-    private String tokenFor(UUID userId, UUID tenantId) throws Exception {
+    private String tokenFor(UUID userId, UUID tenantId, String... roles) throws Exception {
         URI uri = URI.create(
                 "http://localhost:" + port + "/dev/token?userId=" + userId + "&tenantId=" + tenantId
+                        + "&role=" + String.join("&role=", roles)
         );
         HttpRequest request = HttpRequest.newBuilder(uri).GET().build();
         HttpResponse<String> response = HttpClient.newHttpClient()

@@ -9,4 +9,5 @@ import java.util.UUID;
 public interface ChatRoomMemberReadRepository {
     Optional<ChatRoomMemberState> findByTenantIdAndChatRoomIdAndUserId(UUID tenantId, UUID chatRoomId, UUID userId);
     List<ChatRoomMemberState> findAllActiveByTenantIdAndUserId(UUID tenantId, UUID userId);
+    List<UUID> findActiveUserIds(UUID tenantId, UUID chatRoomId);
 }
