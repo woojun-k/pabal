@@ -25,7 +25,13 @@ Pabal Messenger는 여러 조직(tenant)이 함께 사용하는 메신저의 백
 
 ## 프로젝트 구조
 
-DDD, 헥사고날 아키텍처, CQRS를 바탕으로 bounded context마다 모듈을 나눕니다. 각 context는 `domain`, `application`, `contract`, `api`, `infrastructure` 모듈로 구성됩니다.
+| 폴더 | 내용 |
+| --- | --- |
+| [`backend`](backend) | Spring Boot 서버. Gradle 멀티모듈 |
+| [`frontend`](frontend/README.md) | 채팅 화면. React, TypeScript, shadcn/ui |
+| [`docs`](docs/README.md) | 설계와 API 문서 |
+
+백엔드는 DDD, 헥사고날 아키텍처, CQRS를 바탕으로 bounded context마다 모듈을 나눕니다. 각 context는 `domain`, `application`, `contract`, `api`, `infrastructure` 모듈로 구성됩니다.
 
 | 모듈 | 역할 |
 | --- | --- |
@@ -35,7 +41,6 @@ DDD, 헥사고날 아키텍처, CQRS를 바탕으로 bounded context마다 모�
 | `pabal-workspace-*` | workspace와 멤버 역할 |
 | `pabal-messenger-*` | 대화방, 메시지, 실시간 전달 |
 | `pabal-security`, `pabal-authorization` | 인증과 권한 |
-| `local-frontend` | 채팅 화면(React, TypeScript, shadcn/ui). Gradle 빌드에 포함되지 않습니다 |
 | `pabal-common`, `pabal-web`, `pabal-integration-contract`, `pabal-persistence-support`, `pabal-infra-redis` | 공통 기반과 context 간 계약 |
 
 ## 문서
@@ -47,7 +52,7 @@ DDD, 헥사고날 아키텍처, CQRS를 바탕으로 bounded context마다 모�
 | 로컬에서 실행하고 테스트하는 방법 | [로컬 개발](docs/architecture/local-runtime.md) |
 | 전체 구조와 모듈 경계 | [아키텍처 개요](docs/architecture/overview.md), [모듈 구조와 의존 규칙](docs/architecture/package-structure-and-layers.md) |
 | HTTP API | [HTTP API](docs/use-cases/http-api-and-error-mapping.md) |
-| 채팅 화면의 구조와 개발 방법 | [local-frontend](local-frontend/README.md) |
+| 채팅 화면의 구조와 개발 방법 | [frontend](frontend/README.md) |
 | 실시간 연동 | [STOMP 연동 가이드](docs/realtime/stomp-guide.md) |
 | 인증과 권한 | [인증과 JWT](docs/security/jwt-claim-design.md), [권한 모델과 tenant 격리](docs/security/authorization-governance.md) |
 | 운영 설정 | [관측과 운영 설정](docs/architecture/observability-and-operations.md) |

@@ -46,4 +46,4 @@ Messenger만 infrastructure adapter(`ContractRoomParticipantDirectoryAdapter`, `
 - **인증 문맥.** `ThreadLocal`을 직접 쓰지 않는다. `CurrentAuthenticationScope`가 `ScopedValue`로 전달한다.
 - **schema.** Flyway migration이 유일한 기준이다. Hibernate는 검증만 한다.
 
-모듈 의존 방향과 일부 규칙은 `./gradlew check`가 자동으로 검사한다. 검사 항목은 [모듈 구조와 의존 규칙](package-structure-and-layers.md#자동-검증)에 있다.
+모듈 의존 방향과 일부 규칙은 `backend`의 `./gradlew check`가 자동으로 검사한다. 검사 항목은 [모듈 구조와 의존 규칙](package-structure-and-layers.md#자동-검증)에 있다.
