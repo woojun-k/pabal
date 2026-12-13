@@ -196,6 +196,67 @@ class ChatWebSocketMvpIntegrationTest {
     }
 
     @Test
+    void rejected_command_reports_error_only_to_the_sending_session() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID chatRoomId = UUID.randomUUID();
+        UUID memberId = UUID.randomUUID();
+        UUID otherMemberId = UUID.randomUUID();
+        insertActiveRoomWithMembers(tenantId, chatRoomId, memberId, otherMemberId);
+
+        StompTestClient sendingClient = stompClient();
+        StompTestClient idleClient = stompClient();
+        StompSession sendingSession = null;
+        StompSession idleSession = null;
+
+        try {
+            String token = tokenFor(memberId, tenantId);
+            sendingSession = connect(sendingClient.client(), token);
+            idleSession = connect(idleClient.client(), token);
+            BlockingQueue<Map<String, Object>> errors = new LinkedBlockingQueue<>();
+            BlockingQueue<Map<String, Object>> idleErrors = new LinkedBlockingQueue<>();
+            sendingSession.subscribe("/user/queue/chat.errors", mapFrameHandler(errors));
+            idleSession.subscribe("/user/queue/chat.errors", mapFrameHandler(idleErrors));
+            awaitSubscriptionCount("/user/queue/chat.errors", 2);
+
+            assertCommandError(sendingSession, errors, "invalid-input", tenantId, chatRoomId, "", "CMN002");
+            assertCommandError(sendingSession, errors, "other-tenant", UUID.randomUUID(), chatRoomId, "hi", "CMN004");
+            assertCommandError(sendingSession, errors, "unknown-room", tenantId, UUID.randomUUID(), "hi", "MSG404001");
+            assertNoRoomEvent(idleErrors);
+        } finally {
+            disconnect(sendingSession);
+            disconnect(idleSession);
+            sendingClient.close();
+            idleClient.close();
+        }
+    }
+
+    private void assertCommandError(
+            StompSession session,
+            BlockingQueue<Map<String, Object>> errors,
+            String requestId,
+            UUID tenantId,
+            UUID chatRoomId,
+            String content,
+            String expectedCode
+    ) throws Exception {
+        StompHeaders headers = new StompHeaders();
+        headers.setDestination(MESSAGE_SEND_DESTINATION);
+        headers.add("X-Request-ID", requestId);
+        session.send(headers, Map.of(
+                "tenantId", tenantId.toString(),
+                "chatRoomId", chatRoomId.toString(),
+                "clientMessageId", UUID.randomUUID().toString(),
+                "content", content
+        ));
+
+        Map<String, Object> error = errors.poll(10, TimeUnit.SECONDS);
+        assertThat(error).as("error for %s", requestId).isNotNull();
+        assertThat(error.get("requestId")).isEqualTo(requestId);
+        assertThat(error.get("destination")).isEqualTo(MESSAGE_SEND_DESTINATION);
+        assertThat(error.get("code")).isEqualTo(expectedCode);
+    }
+
+    @Test
     void left_member_stops_receiving_room_events_on_existing_subscription() throws Exception {
         UUID tenantId = UUID.randomUUID();
         UUID chatRoomId = UUID.randomUUID();
