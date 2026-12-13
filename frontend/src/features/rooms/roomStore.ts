@@ -10,6 +10,7 @@ import {
 } from '../../shared/realtime/eventGuards'
 import type { GetOrCreateDirectRoomRequest, RoomResponse, UUID } from '../../shared/types/api'
 import type { RoomEventEnvelope } from '../../shared/types/realtime'
+import { mentionsUser } from '../../shared/utils/mentions'
 import { tokenStorage } from '../../shared/security/tokenStorage'
 import { getOrCreateDirectRoom, listRooms, markRoomRead } from './roomsApi'
 
@@ -122,7 +123,7 @@ export const useRoomStore = create<RoomState>((set, get) => ({
       set((state) => ({
         rooms: state.rooms.map((candidate) =>
           candidate.roomId === roomId && candidate.lastMessageId === lastReadMessageId
-            ? { ...candidate, unreadCount: 0 }
+            ? { ...candidate, unreadCount: 0, hasUnreadMention: false }
             : candidate,
         ),
       }))
@@ -176,6 +177,9 @@ export const useRoomStore = create<RoomState>((set, get) => ({
             lastMessageAt: payload.createdAt,
             lastMessagePreview: payload.content,
             unreadCount: shouldCountUnread ? room.unreadCount + 1 : room.unreadCount,
+            hasUnreadMention:
+              room.hasUnreadMention ||
+              (shouldCountUnread && mentionsUser(payload.content, currentUserId)),
           }
         }
 
@@ -191,6 +195,7 @@ export const useRoomStore = create<RoomState>((set, get) => ({
           return {
             ...room,
             unreadCount: 0,
+            hasUnreadMention: false,
           }
         }
 

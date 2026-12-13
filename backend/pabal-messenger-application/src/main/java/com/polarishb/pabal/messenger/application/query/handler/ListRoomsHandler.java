@@ -14,6 +14,7 @@ import com.polarishb.pabal.messenger.application.port.out.persistence.MessageRea
 import com.polarishb.pabal.messenger.domain.exception.MemberNotActiveException;
 import com.polarishb.pabal.messenger.domain.model.type.MessageStatus;
 import com.polarishb.pabal.messenger.domain.model.type.RoomType;
+import com.polarishb.pabal.messenger.domain.policy.MentionToken;
 import com.polarishb.pabal.messenger.domain.policy.RoomNameFormatter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -24,6 +25,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -86,6 +88,14 @@ public class ListRoomsHandler implements QueryHandler<ListRoomsQuery, List<RoomD
                         lastReadSequenceByRoomId
                 );
 
+        Set<UUID> roomIdsWithUnreadMention = messageReadRepository.findRoomIdsWithUnreadMention(
+                query.tenantId(),
+                query.userId(),
+                lastReadSequenceByRoomId.entrySet().stream()
+                        .filter(entry -> unreadCountsByRoomId.getOrDefault(entry.getKey(), 0L) > 0)
+                        .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue))
+        );
+
         List<ChatRoomState> visibleRooms = visibleMemberships.stream()
                 .map(member -> roomsById.get(member.chatRoomId()))
                 .filter(Objects::nonNull)
@@ -99,6 +109,7 @@ public class ListRoomsHandler implements QueryHandler<ListRoomsQuery, List<RoomD
                         member,
                         roomsById,
                         unreadCountsByRoomId,
+                        roomIdsWithUnreadMention,
                         otherMemberIdsByRoomId,
                         memberBasedNames,
                         lastMessagePreviews
@@ -154,9 +165,20 @@ public class ListRoomsHandler implements QueryHandler<ListRoomsQuery, List<RoomD
                 .filter(Objects::nonNull)
                 .toList();
 
-        return messageReadRepository.findAllByTenantIdAndIds(tenantId, lastMessageIds).stream()
+        List<MessageState> lastMessages = messageReadRepository.findAllByTenantIdAndIds(tenantId, lastMessageIds).stream()
                 .filter(message -> message.status() != MessageStatus.DELETED)
-                .collect(Collectors.toMap(MessageState::chatRoomId, message -> toPreview(message.content())));
+                .toList();
+        Set<UUID> mentionedUserIds = lastMessages.stream()
+                .flatMap(message -> MentionToken.findUserIds(message.content()).stream())
+                .collect(Collectors.toSet());
+        Map<UUID, String> mentionedNames = mentionedUserIds.isEmpty()
+                ? Map.of()
+                : participantDirectoryPort.findDisplayNames(tenantId, mentionedUserIds);
+
+        return lastMessages.stream().collect(Collectors.toMap(
+                MessageState::chatRoomId,
+                message -> toPreview(MentionToken.replaceWithNames(message.content(), mentionedNames))
+        ));
     }
 
     private static String toPreview(String content) {
@@ -192,6 +214,7 @@ public class ListRoomsHandler implements QueryHandler<ListRoomsQuery, List<RoomD
             ChatRoomMemberState member,
             Map<UUID, ChatRoomState> roomsById,
             Map<UUID, Long> unreadCountsByRoomId,
+            Set<UUID> roomIdsWithUnreadMention,
             Map<UUID, List<UUID>> otherMemberIdsByRoomId,
             Map<UUID, String> memberBasedNames,
             Map<UUID, String> lastMessagePreviews
@@ -219,6 +242,7 @@ public class ListRoomsHandler implements QueryHandler<ListRoomsQuery, List<RoomD
                 room.lastMessageAt(),
                 lastMessagePreviews.get(chatRoomId),
                 unreadCount,
+                roomIdsWithUnreadMention.contains(chatRoomId),
                 member.joinedAt()
         );
     }

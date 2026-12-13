@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useAuthStore } from '../auth/authStore'
 import { useMessageStore } from '../messages/messageStore'
-import { notify, notifyRoomClosed, notifyRoomMessage } from '../notifications/notifications'
+import { notify, notifyMention, notifyRoomClosed, notifyRoomMessage } from '../notifications/notifications'
 import { roomDisplayName } from '../rooms/roomName'
 import { useRoomStore } from '../rooms/roomStore'
 import { useRealtimeStore } from './realtimeStore'
@@ -12,6 +12,7 @@ import {
   isRoomDeletedEvent,
 } from '../../shared/realtime/eventGuards'
 import type { UUID } from '../../shared/types/api'
+import { mentionsUser } from '../../shared/utils/mentions'
 
 const findRoom = (roomId: UUID) =>
   useRoomStore.getState().rooms.find((room) => room.roomId === roomId)
@@ -99,6 +100,9 @@ export function RealtimeBridge() {
 
         if (event.chatRoomId === activeRoomIdRef.current) {
           void markReadUpTo(event.chatRoomId, event.payload.messageId)
+        } else if (mentionsUser(event.payload.content, userId)) {
+          const room = findRoom(event.chatRoomId)
+          notifyMention(event.chatRoomId, room ? roomDisplayName(room) : event.chatRoomId)
         } else {
           notifyRoomMessage(event.chatRoomId)
         }

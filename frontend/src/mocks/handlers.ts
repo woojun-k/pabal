@@ -142,6 +142,21 @@ export const handlers = [
     return HttpResponse.json(mockDb.createChannelRoom(principal, body))
   }),
 
+  http.get(apiPaths.roomMembers(':chatRoomId'), ({ request, params }) => {
+    const principal = principalOrError(request)
+
+    if (principal instanceof Response) {
+      return principal
+    }
+
+    const chatRoomId = routeParam(params.chatRoomId)
+    const members = chatRoomId ? mockDb.listRoomMembers(principal, chatRoomId) : null
+
+    return members
+      ? HttpResponse.json(members)
+      : errorResponse(404, 'MOCK404', 'Room not found', new URL(request.url).pathname)
+  }),
+
   http.put(apiPaths.myRoomMembership(':chatRoomId'), ({ request, params }) => {
     const principal = principalOrError(request)
 

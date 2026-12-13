@@ -16,6 +16,7 @@ import com.polarishb.pabal.messenger.domain.model.ChatRoomMember;
 import com.polarishb.pabal.messenger.domain.model.DirectChatMapping;
 import com.polarishb.pabal.messenger.domain.model.Message;
 import com.polarishb.pabal.messenger.domain.model.vo.ChannelName;
+import com.polarishb.pabal.messenger.domain.policy.MentionToken;
 import com.polarishb.pabal.support.AbstractPostgresDataJpaTest;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
@@ -168,6 +169,36 @@ class MessengerRepositoryAdapterIntegrationTest extends AbstractPostgresDataJpaT
         )).containsEntry(firstRoomId, 1L)
                 .containsEntry(secondRoomId, 1L)
                 .hasSize(2);
+    }
+
+    @Test
+    void message_read_repository_finds_rooms_with_unread_mentions_of_the_reader() {
+        UUID tenantId = UUID.randomUUID();
+        UUID readerId = UUID.randomUUID();
+        UUID senderId = UUID.randomUUID();
+        Instant now = Instant.parse("2026-06-19T00:00:00Z");
+        String mention = MentionToken.of(readerId) + " 확인";
+        UUID mentionedRoomId = saveRoom(ChatRoom.createGroup("Mentioned", readerId, tenantId, now)).state().id();
+        UUID readRoomId = saveRoom(ChatRoom.createGroup("Already read", readerId, tenantId, now)).state().id();
+        UUID otherRoomId = saveRoom(ChatRoom.createGroup("Others only", readerId, tenantId, now)).state().id();
+
+        saveMessage(Message.create(tenantId, mentionedRoomId, senderId, UUID.randomUUID(), mention, now), 1L);
+        saveMessage(Message.create(tenantId, mentionedRoomId, senderId, UUID.randomUUID(), mention, now), 2L);
+        saveMessage(Message.create(tenantId, readRoomId, senderId, UUID.randomUUID(), mention, now), 1L);
+        saveMessage(Message.create(tenantId, readRoomId, senderId, UUID.randomUUID(), "plain", now), 2L);
+        saveMessage(Message.create(tenantId, otherRoomId, senderId, UUID.randomUUID(), MentionToken.of(senderId), now), 1L);
+        saveMessage(Message.create(tenantId, otherRoomId, readerId, UUID.randomUUID(), mention, now), 2L);
+        Message deleted = Message.create(tenantId, otherRoomId, senderId, UUID.randomUUID(), mention, now)
+                .assignSequence(3L)
+                .delete(now.plusSeconds(1));
+        messageRepository.append(new PersistedMessage(deleted, MessagePersistenceMapper.toState(deleted, null)));
+        flushAndClear();
+
+        assertThat(messageReadRepository.findRoomIdsWithUnreadMention(
+                tenantId,
+                readerId,
+                Map.of(mentionedRoomId, 0L, readRoomId, 1L, otherRoomId, 0L)
+        )).containsExactly(mentionedRoomId);
     }
 
     @Test

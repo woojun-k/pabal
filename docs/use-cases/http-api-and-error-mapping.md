@@ -243,10 +243,11 @@ request body는 없다. 활성화 응답은 다음과 같다.
 
 ## 참여, 읽음, 삭제
 
-모두 `204`를 반환한다.
+멤버 조회를 뺀 나머지는 `204`를 반환한다.
 
 | 요청 | 동작 |
 | --- | --- |
+| `GET /api/v1/chat-rooms/{chatRoomId}/members` | 현재 참여 중인 활성 멤버의 `userId`, `name`을 이름순 배열로 반환한다. 대화방 멤버만 조회할 수 있다 |
 | `PUT /api/v1/chat-rooms/{chatRoomId}/members/me` | 공개 채널에 참여한다 |
 | `DELETE /api/v1/chat-rooms/{chatRoomId}/members/me` | 대화방에서 나간다 |
 | `PUT /api/v1/chat-rooms/{chatRoomId}/read-state` | `lastReadMessageId`까지 읽음으로 처리한다. 이전 위치로는 돌아가지 않는다 |
@@ -292,6 +293,21 @@ request body는 없다. 활성화 응답은 다음과 같다.
 ```
 
 `clientMessageId`는 client가 만든다. 응답을 받지 못해 다시 보낼 때는 같은 값을 쓴다. 이미 저장된 메시지라면 그 메시지를 `duplicated: true`로 반환한다.
+
+### 멘션
+
+본문에 `<@{userId}>`를 넣으면 그 사용자를 멘션한다. `userId`는 소문자 UUID다.
+
+```json
+{
+  "clientMessageId": "018f0000-0000-7000-8000-000000000001",
+  "content": "<@018f0000-0000-7000-8000-000000000201> 확인 부탁해요"
+}
+```
+
+- 전송, 답장, 수정, STOMP 명령에서 같은 표기를 쓴다. 메시지 조회와 실시간 event도 본문을 그대로 주므로 client가 이름으로 바꿔 보여준다.
+- 서버는 멘션한 사용자가 방의 멤버인지 확인하지 않는다. 멤버가 아닌 사용자에게는 아무 표시도 가지 않는다.
+- 본문 최대 길이는 이 표기를 포함해 계산한다.
 
 ### 수정과 삭제
 
@@ -367,6 +383,7 @@ request body는 없다. 활성화 응답은 다음과 같다.
     "lastMessageAt": "2026-04-29T00:00:00Z",
     "lastMessagePreview": "hello",
     "unreadCount": 3,
+    "hasUnreadMention": false,
     "joinedAt": "2026-04-29T00:00:00Z"
   }
 ]
@@ -374,7 +391,8 @@ request body는 없다. 활성화 응답은 다음과 같다.
 
 - `name`은 저장한 이름이다. 이름이 없으면 조회하는 사용자를 뺀 멤버의 이름으로 채운다. 1:1 대화방은 상대 이름이고, 그룹은 `가온, 나래, 다솜 외 2명`처럼 세 명까지 이어 쓴다. 표시할 멤버가 없으면 `null`이다.
 - `directPartnerId`는 1:1 대화방 상대의 user ID다. 그룹과 채널은 `null`이다.
-- `lastMessagePreview`는 마지막 메시지 본문의 앞 100자다. 메시지가 없거나 마지막 메시지를 삭제했으면 `null`이다. 삭제한 경우에는 `lastMessageId`가 남아 있다.
+- `lastMessagePreview`는 마지막 메시지 본문의 앞 100자다. 멘션은 `@이름`으로 바꿔 준다. 메시지가 없거나 마지막 메시지를 삭제했으면 `null`이다. 삭제한 경우에는 `lastMessageId`가 남아 있다.
+- `hasUnreadMention`은 읽지 않은 메시지 중에 자신을 멘션한 메시지가 있는지를 나타낸다.
 
 마지막 메시지가 최신인 방부터 정렬한다. 메시지가 없는 방은 그 뒤에 참여 시각이 최신인 순서로 둔다. workspace에서 나간 사용자에게는 그 workspace의 채널을 보여 주지 않는다. 삭제를 예약했거나 삭제한 채널은 나가기 전까지 목록에 남으므로 `status`로 구분한다.
 

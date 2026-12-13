@@ -3,6 +3,7 @@ package com.polarishb.pabal.messenger.api.query.http;
 import com.polarishb.pabal.messenger.api.query.mapper.ChatQueryMapper;
 import com.polarishb.pabal.messenger.application.query.handler.GetUnreadCountHandler;
 import com.polarishb.pabal.messenger.application.query.handler.ListMessagesHandler;
+import com.polarishb.pabal.messenger.application.query.handler.ListRoomMembersHandler;
 import com.polarishb.pabal.messenger.application.query.handler.ListRoomsHandler;
 import com.polarishb.pabal.messenger.application.query.handler.ReadMessageHandler;
 import com.polarishb.pabal.messenger.application.query.input.ListMessagesQuery;
@@ -47,6 +48,7 @@ class ChatQueryControllerTest {
         ChatQueryController controller = new ChatQueryController(
                 new ChatQueryMapper(),
                 listRoomsHandler,
+                mock(ListRoomMembersHandler.class),
                 listMessagesHandler,
                 readMessageHandler,
                 getUnreadCountHandler

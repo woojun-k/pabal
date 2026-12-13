@@ -2,6 +2,7 @@ package com.polarishb.pabal.messenger.infrastructure.persistence.read;
 
 import com.polarishb.pabal.messenger.contract.persistence.message.MessageState;
 import com.polarishb.pabal.messenger.domain.model.type.MessageStatus;
+import com.polarishb.pabal.messenger.domain.policy.MentionToken;
 import com.polarishb.pabal.messenger.application.port.out.persistence.MessageReadRepository;
 import com.polarishb.pabal.messenger.infrastructure.persistence.jpa.entity.MessageEntity;
 import com.polarishb.pabal.messenger.infrastructure.persistence.jpa.read.MessageReadJpaRepository;
@@ -16,6 +17,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -126,12 +128,7 @@ public class MessageReadRepositoryImpl implements MessageReadRepository {
         query.setParameter("userId", userId);
         query.setParameter("deletedStatus", MessageStatus.DELETED.name());
 
-        int index = 0;
-        for (Map.Entry<UUID, Long> entry : lastReadSequenceByRoomId.entrySet()) {
-            query.setParameter("roomId" + index, entry.getKey());
-            query.setParameter("lastReadSequence" + index, entry.getValue());
-            index++;
-        }
+        bindThresholds(query, lastReadSequenceByRoomId);
 
         @SuppressWarnings("unchecked")
         List<Object[]> rows = query.getResultList();
@@ -141,6 +138,49 @@ public class MessageReadRepositoryImpl implements MessageReadRepository {
                         row -> (UUID) row[0],
                         row -> ((Number) row[1]).longValue()
                 ));
+    }
+
+    @Override
+    public Set<UUID> findRoomIdsWithUnreadMention(
+            UUID tenantId,
+            UUID userId,
+            Map<UUID, Long> lastReadSequenceByRoomId
+    ) {
+        if (lastReadSequenceByRoomId.isEmpty()) {
+            return Set.of();
+        }
+
+        Query query = entityManager.createNativeQuery("""
+                SELECT DISTINCT m.chat_room_id
+                FROM message m
+                JOIN (
+                    %s
+                ) threshold_table
+                    ON threshold_table.chat_room_id = m.chat_room_id
+                WHERE m.tenant_id = :tenantId
+                  AND m.sequence > threshold_table.last_read_sequence
+                  AND m.sender_id <> :userId
+                  AND m.status <> :deletedStatus
+                  AND position(:mentionToken in m.content) > 0
+                """.formatted(buildThresholdTable(lastReadSequenceByRoomId)));
+        query.setParameter("tenantId", tenantId);
+        query.setParameter("userId", userId);
+        query.setParameter("deletedStatus", MessageStatus.DELETED.name());
+        query.setParameter("mentionToken", MentionToken.of(userId));
+        bindThresholds(query, lastReadSequenceByRoomId);
+
+        @SuppressWarnings("unchecked")
+        List<UUID> roomIds = query.getResultList();
+        return Set.copyOf(roomIds);
+    }
+
+    private void bindThresholds(Query query, Map<UUID, Long> lastReadSequenceByRoomId) {
+        int index = 0;
+        for (Map.Entry<UUID, Long> entry : lastReadSequenceByRoomId.entrySet()) {
+            query.setParameter("roomId" + index, entry.getKey());
+            query.setParameter("lastReadSequence" + index, entry.getValue());
+            index++;
+        }
     }
 
     private String buildThresholdTable(Map<UUID, Long> lastReadSequenceByRoomId) {

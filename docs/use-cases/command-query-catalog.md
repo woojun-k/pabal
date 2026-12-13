@@ -56,6 +56,7 @@ workspace를 만들면 생성자를 `OWNER` 멤버로 함께 저장한다.
 | 채널 삭제 예약 | `PUT .../deletion-schedule` | | `ScheduleRoomDeletionCommandHandler` | 없음 |
 | 채널 즉시 삭제 | `DELETE /api/v1/chat-rooms/{chatRoomId}` | | `DeleteRoomImmediatelyCommandHandler` | `RoomDeletedEvent` |
 | 대화방 목록 | `GET /api/v1/chat-rooms` | | `ListRoomsHandler` | |
+| 대화방 멤버 목록 | `GET .../members` | | `ListRoomMembersHandler` | |
 | 메시지 목록 | `GET .../messages` | | `ListMessagesHandler` | |
 | 메시지 조회 | `GET .../messages/{messageId}` | | `ReadMessageHandler` | |
 | 읽지 않은 메시지 수 | `GET .../unread-count` | | `GetUnreadCountHandler` | |

@@ -5,8 +5,12 @@ import com.polarishb.pabal.messenger.application.command.handler.SendMessageComm
 import com.polarishb.pabal.messenger.application.command.input.GetOrCreateDirectRoomCommand;
 import com.polarishb.pabal.messenger.application.command.input.SendMessageCommand;
 import com.polarishb.pabal.messenger.application.port.out.identity.RoomParticipantDirectoryPort;
+import com.polarishb.pabal.messenger.application.query.handler.ListRoomMembersHandler;
 import com.polarishb.pabal.messenger.application.query.handler.ListRoomsHandler;
+import com.polarishb.pabal.messenger.application.query.input.ListRoomMembersQuery;
 import com.polarishb.pabal.messenger.application.query.input.ListRoomsQuery;
+import com.polarishb.pabal.messenger.application.query.output.RoomMemberDto;
+import com.polarishb.pabal.messenger.domain.exception.MemberNotInRoomException;
 import com.polarishb.pabal.support.PabalSpringBootIntegrationTest;
 import com.polarishb.pabal.tenant.application.command.handler.CreateTenantCommandHandler;
 import com.polarishb.pabal.tenant.application.command.input.CreateTenantCommand;
@@ -26,6 +30,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @PabalSpringBootIntegrationTest(properties = "pabal.test.context=user-messenger")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -51,6 +56,9 @@ class UserMessengerIntegrationTest {
 
     @Autowired
     private ListRoomsHandler listRoomsHandler;
+
+    @Autowired
+    private ListRoomMembersHandler listRoomMembersHandler;
 
     @Autowired
     private RoomParticipantDirectoryPort roomParticipantDirectoryPort;
@@ -119,6 +127,40 @@ class UserMessengerIntegrationTest {
                 .satisfies(room -> assertThat(room.name()).isEqualTo("가온"));
         assertThat(roomParticipantDirectoryPort.findDisplayNames(tenantId, Set.of(requesterId, outsiderId)))
                 .containsOnlyKeys(requesterId);
+    }
+
+    @Test
+    void mention_is_flagged_for_the_mentioned_member_and_previewed_by_name() {
+        UUID tenantId = createTenant("Tenant").tenantId();
+        UUID requesterId = UUID.randomUUID();
+        UUID participantId = UUID.randomUUID();
+        UUID outsiderId = UUID.randomUUID();
+        createUserCommandHandler.handle(new CreateUserCommand(requesterId, tenantId, "가온", null));
+        createUserCommandHandler.handle(new CreateUserCommand(participantId, tenantId, "나래", null));
+        createUserCommandHandler.handle(new CreateUserCommand(outsiderId, tenantId, "다솜", null));
+        UUID roomId = getOrCreateDirectRoomCommandHandler.handle(
+                new GetOrCreateDirectRoomCommand(tenantId, requesterId, participantId)
+        ).chatRoomId();
+        sendMessageCommandHandler.handle(new SendMessageCommand(
+                tenantId,
+                requesterId,
+                roomId,
+                UUID.randomUUID(),
+                "<@" + participantId + "> 확인 부탁해요"
+        ));
+
+        assertThat(listRoomsHandler.handle(new ListRoomsQuery(tenantId, participantId))).singleElement()
+                .satisfies(room -> {
+                    assertThat(room.hasUnreadMention()).isTrue();
+                    assertThat(room.lastMessagePreview()).isEqualTo("@나래 확인 부탁해요");
+                });
+        assertThat(listRoomsHandler.handle(new ListRoomsQuery(tenantId, requesterId))).singleElement()
+                .satisfies(room -> assertThat(room.hasUnreadMention()).isFalse());
+        assertThat(listRoomMembersHandler.handle(new ListRoomMembersQuery(tenantId, roomId, requesterId)))
+                .extracting(RoomMemberDto::name)
+                .containsExactly("가온", "나래");
+        assertThatThrownBy(() -> listRoomMembersHandler.handle(new ListRoomMembersQuery(tenantId, roomId, outsiderId)))
+                .isInstanceOf(MemberNotInRoomException.class);
     }
 
     @Test

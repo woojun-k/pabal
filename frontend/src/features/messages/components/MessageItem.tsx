@@ -1,4 +1,5 @@
 import { PencilIcon, ReplyIcon, SmilePlusIcon, Trash2Icon } from 'lucide-react'
+import { MentionText } from '@/features/users/components/MentionText'
 import { UserAvatar } from '@/features/users/components/UserAvatar'
 import { useUser } from '@/features/users/userStore'
 import { IconButton } from '@/shared/components/IconButton'
@@ -46,7 +47,7 @@ export function MessageItem({ message, isMine, isGrouped, onEdit, onDelete }: Me
           className={isMine ? 'max-w-[min(80%,calc(100%-7.5rem))]' : 'max-w-[min(80%,calc(100%-4rem))]'}
         >
           <BubbleContent className="whitespace-pre-wrap">
-            {isDeleted ? '삭제된 메시지입니다' : message.content}
+            {isDeleted ? '삭제된 메시지입니다' : <MentionText content={message.content} />}
           </BubbleContent>
           {!isDeleted && (
             /* 목록 항목은 content-visibility 때문에 영역 밖을 그리지 않으므로 위아래로 벗어나지 않게 둔다 */

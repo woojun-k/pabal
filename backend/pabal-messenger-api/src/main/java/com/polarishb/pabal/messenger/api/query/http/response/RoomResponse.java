@@ -13,6 +13,7 @@ public record RoomResponse(
         Instant lastMessageAt,
         String lastMessagePreview,
         long unreadCount,
+        boolean hasUnreadMention,
         Instant joinedAt
 ) {
 }

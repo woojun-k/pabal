@@ -32,7 +32,7 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 | `/app/chat.message.delete` | `tenantId`, `chatRoomId`, `messageId` |
 | `/app/chat.typing.start`, `/app/chat.typing.stop` | `tenantId`, `chatRoomId` |
 
-모든 필드는 필수다. ID는 UUID이고 본문은 1자 이상 5000자 이하다.
+모든 필드는 필수다. ID는 UUID이고 본문은 1자 이상 5000자 이하다. 본문에서 사용자를 [멘션](../use-cases/http-api-and-error-mapping.md#멘션)할 수 있다.
 
 ```json
 {

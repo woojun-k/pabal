@@ -7,6 +7,7 @@ import type {
   Instant,
   MessagePageResponse,
   MessageResponse,
+  RoomMemberResponse,
   RoomResponse,
   SendMessageResponse,
   SendMessageRequest,
@@ -22,9 +23,10 @@ import type {
   RoomEventPayload,
   RoomEventType,
 } from '../shared/types/realtime'
+import { mentionsUser } from '../shared/utils/mentions'
 import type { MockPrincipal } from './mockAuth'
 
-type MockRoom = Omit<RoomResponse, 'joinedAt' | 'unreadCount' | 'lastMessagePreview' | 'directPartnerId'> & {
+type MockRoom = Omit<RoomResponse, 'joinedAt' | 'unreadCount' | 'lastMessagePreview' | 'directPartnerId' | 'hasUnreadMention'> & {
   tenantId: UUID
   memberIds: UUID[]
   joinedAtByUser: Record<UUID, Instant>
@@ -316,10 +318,27 @@ const toRoomResponse = (room: MockRoom, principal: MockPrincipal): RoomResponse 
   lastMessageAt: room.lastMessageAt,
   lastMessagePreview: lastMessagePreview(room),
   unreadCount: room.unreadByUser[principal.userId] ?? 0,
+  hasUnreadMention: hasUnreadMention(room, principal.userId),
   joinedAt: room.joinedAtByUser[principal.userId] ?? now(),
 })
 
+const hasUnreadMention = (room: MockRoom, userId: UUID) => {
+  const unreadCount = room.unreadByUser[userId] ?? 0
+  const received = roomMessages(room.roomId).filter(({ senderId }) => senderId !== userId)
+  return received
+    .slice(received.length - unreadCount)
+    .some(({ status, content }) => status !== 'DELETED' && mentionsUser(content, userId))
+}
+
 export const mockDb = {
+  listRoomMembers(principal: MockPrincipal, chatRoomId: UUID): RoomMemberResponse[] | null {
+    ensureSeeded(principal)
+    const room = rooms.get(chatRoomId)
+    return room?.memberIds.includes(principal.userId)
+      ? room.memberIds.map((userId) => ({ userId, name: getUser(userId).name }))
+      : null
+  },
+
   getUser,
 
   createChannelRoom(principal: MockPrincipal, request: CreateChannelRoomRequest) {

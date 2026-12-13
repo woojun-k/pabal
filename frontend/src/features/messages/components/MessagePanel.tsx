@@ -3,10 +3,13 @@ import { BellIcon, CheckCheckIcon, EllipsisIcon, SearchIcon } from 'lucide-react
 import { notify } from '@/features/notifications/notifications'
 import { RoomTypeIcon } from '@/features/rooms/components/RoomTypeIcon'
 import { roomDisplayName } from '@/features/rooms/roomName'
+import { useUserStore } from '@/features/users/userStore'
 import { IconButton } from '@/shared/components/IconButton'
 import { PageHeader } from '@/shared/components/PageHeader'
 import type { RoomResponse, UUID } from '@/shared/types/api'
 import { Alert, AlertDescription } from '@/shared/ui/alert'
+import { unknownUserName } from '@/shared/utils/mentions'
+import { contentFromDraft, draftFromContent, emptyDraft } from '../messageDraft'
 import { useMessageStore, type MessageView } from '../messageStore'
 import { MessageComposer } from './MessageComposer'
 import { MessageList } from './MessageList'
@@ -32,7 +35,7 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
     deleteTextMessage,
     markRoomRead,
   } = useMessageStore()
-  const [content, setContent] = useState('')
+  const [draft, setDraft] = useState(emptyDraft)
   const [editingMessage, setEditingMessage] = useState<MessageView | null>(null)
   const name = roomDisplayName(room)
   const title = room.type === 'CHANNEL' ? `#${name}` : name
@@ -43,18 +46,23 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
 
   const startEdit = (message: MessageView) => {
     setEditingMessage(message)
-    setContent(message.content)
+    setDraft(
+      draftFromContent(
+        message.content,
+        (userId) => useUserStore.getState().users[userId]?.name ?? unknownUserName,
+      ),
+    )
   }
 
   const resetComposer = () => {
     setEditingMessage(null)
-    setContent('')
+    setDraft(emptyDraft)
   }
 
   const handleSubmit = async () => {
-    const text = content.trim()
+    const content = contentFromDraft(draft)
 
-    if (!currentUserId || !text) {
+    if (!currentUserId || !content) {
       return
     }
 
@@ -62,9 +70,9 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
     resetComposer()
 
     if (editingMessage) {
-      await editTextMessage(roomId, editingMessage.messageId, text)
+      await editTextMessage(roomId, editingMessage.messageId, content)
     } else {
-      await sendTextMessage(roomId, currentUserId, text)
+      await sendTextMessage(roomId, currentUserId, content)
     }
   }
 
@@ -111,11 +119,13 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
         />
       </div>
       <MessageComposer
-        content={content}
+        roomId={roomId}
+        currentUserId={currentUserId}
+        draft={draft}
         placeholder={`${title} 에 메시지 보내기`}
         isEditing={editingMessage !== null}
         isSending={isSending}
-        onChange={setContent}
+        onChange={setDraft}
         onSubmit={() => void handleSubmit()}
         onCancelEdit={resetComposer}
       />

@@ -17,6 +17,7 @@ export const apiPaths = {
   groupRooms: () => `${api}/chat-rooms/groups`,
   channelRooms: () => `${api}/chat-rooms/channels`,
   chatRoom: (chatRoomId: UUID) => `${api}/chat-rooms/${chatRoomId}`,
+  roomMembers: (chatRoomId: UUID) => `${api}/chat-rooms/${chatRoomId}/members`,
   myRoomMembership: (chatRoomId: UUID) => `${api}/chat-rooms/${chatRoomId}/members/me`,
   roomDeletionSchedule: (chatRoomId: UUID) =>
     `${api}/chat-rooms/${chatRoomId}/deletion-schedule`,
