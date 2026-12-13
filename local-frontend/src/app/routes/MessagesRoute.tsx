@@ -1,7 +1,7 @@
 import { useAuthStore } from '../../features/auth/authStore'
 import { MessagePanel } from '../../features/messages/MessagePanel'
 import { useRoomStore } from '../../features/rooms/roomStore'
-import { Button } from '../../shared/ui/Button'
+import { Button } from '@/shared/ui/button'
 import { EmptyMain } from '../../shared/ui/EmptyMain'
 import { useRoomRouteSync } from './useRoomRouteSync'
 
@@ -18,7 +18,7 @@ export function MessagesRoute() {
       return (
         <EmptyMain glyph="!" title="방 목록을 불러오지 못했습니다">
           <p>{error?.message ?? '네트워크 상태를 확인한 뒤 다시 시도하세요.'}</p>
-          <Button type="button" variant="ghost" size="compact" onClick={() => void loadRooms()}>
+          <Button type="button" variant="ghost" size="sm" onClick={() => void loadRooms()}>
             다시 시도
           </Button>
         </EmptyMain>

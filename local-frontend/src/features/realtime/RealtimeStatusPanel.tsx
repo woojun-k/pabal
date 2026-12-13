@@ -1,5 +1,5 @@
 import { BackendModeBadge } from '../../shared/config/BackendModeBadge'
-import { Button } from '../../shared/ui/Button'
+import { Button } from '@/shared/ui/button'
 import { useRealtimeStore } from './realtimeStore'
 
 export function RealtimeStatusPanel() {
@@ -16,13 +16,13 @@ export function RealtimeStatusPanel() {
           <h2>{status}</h2>
         </div>
         <div className="button-row compact-row">
-          <Button type="button" variant="ghost" size="compact" onClick={connect}>
+          <Button type="button" variant="ghost" size="sm" onClick={connect}>
             Connect
           </Button>
           <Button
             type="button"
             variant="ghost"
-            size="compact"
+            size="sm"
             onClick={() => void disconnect()}
           >
             Disconnect
