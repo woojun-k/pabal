@@ -10,7 +10,7 @@ export function useAppNavigation() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const hasSession = useAuthStore((state) => state.accessToken !== null)
-  const activeRoomId = useRoomStore((state) => state.activeRoomId)
+  const lastRoomId = useRoomStore((state) => state.lastRoomId)
 
   /* 이미 있는 화면을 다시 누르면 뒤로가기 이력을 쌓지 않는다 */
   const goTo = useCallback(
@@ -26,13 +26,13 @@ export function useAppNavigation() {
       }
 
       const destinations: Record<AppSection, string> = {
-        messages: activeRoomId ? roomPath(activeRoomId) : roomsPath(),
+        messages: lastRoomId ? roomPath(lastRoomId) : roomsPath(),
         contacts: contactsPath(),
         settings: settingsPath(),
       }
       goTo(destinations[section])
     },
-    [activeRoomId, goTo, hasSession, navigate],
+    [lastRoomId, goTo, hasSession, navigate],
   )
 
   const goToRoom = useCallback((roomId: UUID) => goTo(roomPath(roomId)), [goTo])

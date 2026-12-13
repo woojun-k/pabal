@@ -395,6 +395,7 @@ request body는 없다. 활성화 응답은 다음과 같다.
     "directPartnerId": null,
     "status": "ACTIVE",
     "lastMessageId": "018f0000-0000-7000-8000-000000000102",
+    "lastMessageSequence": 42,
     "lastMessageAt": "2026-04-29T00:00:00Z",
     "lastMessagePreview": "hello",
     "unreadCount": 3,
@@ -406,6 +407,7 @@ request body는 없다. 활성화 응답은 다음과 같다.
 
 - `name`은 저장한 이름이다. 이름이 없으면 조회하는 사용자를 뺀 멤버의 이름으로 채운다. 1:1 대화방은 상대 이름이고, 그룹은 `가온, 나래, 다솜 외 2명`처럼 세 명까지 이어 쓴다. 표시할 멤버가 없으면 `null`이다.
 - `directPartnerId`는 1:1 대화방 상대의 user ID다. 그룹과 채널은 `null`이다.
+- `lastMessageSequence`는 마지막 메시지의 순번이고, 메시지가 없으면 `0`이다. 이 값보다 크지 않은 `MESSAGE_SENT` event는 이미 목록에 반영돼 있다.
 - `lastMessagePreview`는 마지막 메시지 본문의 앞 100자다. 멘션은 `@이름`으로 바꿔 준다. 메시지가 없거나 마지막 메시지를 삭제했으면 `null`이다. 삭제한 경우에는 `lastMessageId`가 남아 있다.
 - `hasUnreadMention`은 읽지 않은 메시지 중에 자신을 멘션한 메시지가 있는지를 나타낸다.
 

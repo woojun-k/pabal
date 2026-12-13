@@ -181,6 +181,94 @@ test('멘션과 반응이 상대에게 전달된다', async ({ context }) => {
   await expect(received.getByRole('button', { name: '👍 반응 2명' })).toBeVisible()
 })
 
+test('방을 보다가 다른 화면으로 옮기면 그 방의 새 메시지를 알린다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await bob.getByRole('button', { name: '메시지', exact: true }).click()
+  await roomRow(bob, '가온').click()
+  await expect(composer(bob)).toBeVisible()
+  await send(alice, '안녕')
+  await expect(message(bob, '안녕')).toBeVisible()
+
+  await bob.getByRole('button', { name: '연락처', exact: true }).click()
+  await expect(bob).toHaveURL('/contacts')
+  await send(alice, '보고 있나요')
+
+  const contact = bob.getByRole('region', { name: '연락처' }).getByRole('button', { name: '가온' })
+  await expect(contact).toContainText('보고 있나요')
+  await expect(contact).toContainText('1개 안 읽음')
+  await expect(bob.getByText('New room message')).toBeVisible()
+
+  const readStatuses: number[] = []
+  bob.on('response', (response) => {
+    if (response.url().endsWith('/read-state')) {
+      readStatuses.push(response.status())
+    }
+  })
+  await bob.getByRole('button', { name: '메시지', exact: true }).first().click()
+  await expect(bob).toHaveURL(roomPath)
+  await expect(message(bob, '보고 있나요')).toBeVisible()
+  await expect(roomRow(bob, '가온')).not.toContainText('안 읽음')
+  await bob.waitForLoadState('networkidle')
+  expect(readStatuses).toEqual([204])
+})
+
+test('같은 메시지 event가 다시 와도 한 번만 읽음 처리한다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await bob.routeWebSocket(/\/websocket\//, (socket) => {
+    const server = socket.connectToServer()
+    server.onMessage((frame) => {
+      socket.send(frame)
+      if (frame.includes('MESSAGE_SENT')) {
+        socket.send(frame)
+      }
+    })
+  })
+  await bob.goto(roomPath)
+  await expect(composer(bob)).toBeVisible()
+
+  let readRequests = 0
+  bob.on('request', (request) => {
+    if (request.url().endsWith('/read-state')) {
+      readRequests += 1
+    }
+  })
+  await send(alice, '안녕')
+  await expect(message(bob, '안녕')).toBeVisible()
+  await send(alice, '반가워')
+  await expect(message(bob, '반가워')).toBeVisible()
+  await bob.waitForLoadState('networkidle')
+  expect(readRequests).toBe(2)
+})
+
+test('보고 있는 방의 새 메시지가 event보다 목록에 먼저 들어와도 읽음 처리한다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  const tenantId = await alice.evaluate(() => sessionStorage.getItem('pabal.local.tenantId') ?? '')
+  const bobId = await bob.evaluate(() => sessionStorage.getItem('pabal.local.userId') ?? '')
+  const heldFrames: (() => void)[] = []
+  await bob.routeWebSocket(/\/websocket\//, (socket) => {
+    const server = socket.connectToServer()
+    server.onMessage((frame) => {
+      if (frame.includes('MESSAGE_SENT')) {
+        heldFrames.push(() => socket.send(frame))
+      } else {
+        socket.send(frame)
+      }
+    })
+  })
+  await bob.goto(roomPath)
+  await expect(composer(bob)).toBeVisible()
+
+  await sendAndStore(alice, '안녕')
+  await expect.poll(() => heldFrames.length).toBe(1)
+  /* 새 대화가 생기면 목록을 다시 읽는다 */
+  const carol = await signIn(context, '다온', tenantId)
+  await createDirectRoom(carol.page, bobId, '나래')
+  await expect(roomRow(bob, '가온')).toContainText('안 읽음')
+
+  heldFrames.forEach((release) => release())
+  await expect(roomRow(bob, '가온')).not.toContainText('안 읽음')
+})
+
 const connectionStatus = (page: Page, status: string) =>
   page.getByRole('heading', { name: status, exact: true })
 
@@ -273,6 +361,114 @@ test('위로 스크롤하면 이전 메시지가 대화의 시작까지 이어�
     await expect(bob.getByText('대화의 시작입니다')).toBeInViewport({ timeout: 100 })
   }).toPass({ timeout: 20_000 })
   expect(await messageNumbers(bob)).toEqual(range(1, 70))
+})
+
+test('메시지가 보내지는 동안과 보내진 뒤에 대화의 위치가 흔들리지 않는다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await bob.close()
+  await sendMany(alice, roomPath, 1, 30)
+  await alice.bringToFront()
+  await expect(message(alice, '메시지 30번')).toBeInViewport()
+
+  let respond = () => {}
+  const canRespond = new Promise<void>((resolve) => {
+    respond = resolve
+  })
+  /* MESSAGE_SENT가 먼저 확정하지 못하도록 요청이 서버에 닿기 전에 붙잡는다 */
+  await alice.route(/\/messages$/, async (route) => {
+    await canRespond
+    await route.continue()
+  })
+
+  await send(alice, '보내는 메시지')
+  const sending = message(alice, '보내는 메시지').getByText('보내는 중')
+  await expect(sending).toHaveCount(1)
+  await expect(message(alice, '보내는 메시지')).toBeInViewport({ ratio: 1 })
+  const positionWhileSending = await message(alice, '메시지 30번').boundingBox()
+
+  respond()
+  await expect(sending).toHaveCount(0)
+  expect(await message(alice, '메시지 30번').boundingBox()).toEqual(positionWhileSending)
+})
+
+test('맨 아래를 보는 동안 반응이 달려도 마지막 메시지가 흔들리지 않는다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await bob.close()
+  await sendMany(alice, roomPath, 1, 30)
+  await alice.bringToFront()
+  await expect(message(alice, '메시지 30번')).toBeInViewport({ ratio: 1 })
+
+  /* 잠깐 밀렸다가 돌아오는 것도 찾도록 프레임마다 위치를 기록한다 */
+  const positions = await message(alice, '메시지 30번').evaluateHandle((element) => {
+    const tops = new Set<number>()
+    const record = () => {
+      tops.add(Math.round(element.getBoundingClientRect().top))
+      requestAnimationFrame(record)
+    }
+    record()
+    return tops
+  })
+  const target = message(alice, '메시지 27번')
+  await target.hover()
+  await target.getByRole('button', { name: '반응', exact: true }).click()
+  await alice.getByRole('button', { name: '좋아요' }).click()
+  await expect(target.getByRole('button', { name: '👍 반응 1명' })).toBeVisible()
+  await alice.waitForTimeout(500)
+  expect(await positions.evaluate((tops) => [...tops])).toHaveLength(1)
+})
+
+test('상대가 입력하는 동안에만 입력 중이라고 보여 준다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await bob.goto(roomPath)
+  await expect(composer(bob)).toBeVisible()
+  await sendAndStore(alice, '안녕')
+  await expect(message(alice, '안녕')).toBeVisible()
+  const position = await message(alice, '안녕').boundingBox()
+  const typing = alice.getByText('나래님이 입력 중입니다')
+
+  /* 구독하기 전에 시작한 입력은 받지 못하므로 보일 때까지 입력한다 */
+  await expect(async () => {
+    await composer(bob).pressSequentially('안')
+    await expect(typing).toBeVisible({ timeout: 500 })
+  }).toPass({ timeout: 10_000 })
+  expect(await message(alice, '안녕').boundingBox()).toEqual(position)
+  await expect(bob.getByText('입력 중입니다')).toHaveCount(0)
+
+  /* 계속 입력하는 동안에는 사라지지 않는다 */
+  for (let index = 0; index < 8; index += 1) {
+    await bob.waitForTimeout(1_000)
+    await composer(bob).pressSequentially('녕')
+    await expect(typing).toBeVisible({ timeout: 1 })
+  }
+
+  /* 멈추면 사라지고, 다시 입력하면 나타난다 */
+  await expect(typing).toHaveCount(0)
+  await composer(bob).pressSequentially('하세요')
+  await expect(typing).toBeVisible()
+
+  await composer(bob).press('Enter')
+  await expect(message(alice, '하세요')).toBeVisible()
+  await expect(typing).toHaveCount(0, { timeout: 1_000 })
+})
+
+test('지난 대화를 읽던 중 받은 메시지는 자리를 지키고, 보낸 메시지는 맨 아래로 내려가 보여 준다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await sendMany(alice, roomPath, 1, 30)
+  await bob.bringToFront()
+  await bob.goto(roomPath)
+  await expect(message(bob, '메시지 30번')).toBeInViewport()
+  await scrollMessages(bob, -10_000)
+  await expect(message(bob, '메시지 1번')).toBeInViewport()
+
+  await sendMany(alice, roomPath, 31, 31)
+  await expect(message(bob, '메시지 31번')).toHaveCount(1)
+  await expect(message(bob, '메시지 1번')).toBeInViewport()
+
+  await send(bob, '확인했어요')
+  await expect(message(bob, '확인했어요')).toBeInViewport()
+
+  await sendMany(alice, roomPath, 32, 32)
+  await expect(message(bob, '메시지 32번')).toBeInViewport()
 })
 
 test('지난 대화를 읽던 중 많은 메시지를 놓쳐도 자리를 지키고 아래로 이어진다', async ({ context }) => {

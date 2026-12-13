@@ -54,7 +54,7 @@ repository만 검증할 때는 각 infrastructure 모듈의 `Abstract*PostgresDa
 | `MessageSendConnectionUsageIntegrationTest` | 메시지 전송은 DB connection을 하나만 쓴다 |
 | `RefreshTokenReuseConnectionUsageIntegrationTest` | refresh token 폐기는 connection을 중첩해 쓰지 않는다 |
 | `RealtimeOutboxDispatcherTest` | 전달에 실패한 event를 잃거나 순서를 바꾸지 않는다 |
-| `MessengerConsistencyIntegrationTest` | 동시에 나가거나 삭제를 예약해도 sequence와 멤버십이 어긋나지 않는다. 한 채널의 삭제 실패가 다른 채널에 영향을 주지 않는다 |
+| `MessengerConsistencyIntegrationTest` | 동시에 나가거나 삭제를 예약해도 sequence와 멤버십이 어긋나지 않는다. 읽음 처리가 겹치면 가장 뒤의 위치가 남는다. 한 채널의 삭제 실패가 다른 채널에 영향을 주지 않는다 |
 | `JwtIssuerModeContractTest` | `test`와 `prod`가 같은 JWT 발급 규칙을 쓴다 |
 | `RequiredPropertiesValidatorTest` | `prod`의 필수 환경 변수가 빠지면 시작하지 않는다. 필수 변수를 바꾸면 목록도 고친다 |
 | `ProdProfileStompConnectIntegrationTest` | `prod` profile에서 bearer token만으로 STOMP에 연결된다 |

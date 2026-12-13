@@ -26,4 +26,18 @@ public interface ChatRoomMemberWriteJpaRepository extends JpaRepository<ChatRoom
             @Param("chatRoomId") UUID chatRoomId,
             @Param("userId") UUID userId
     );
+
+    @Query(value = """
+            SELECT id
+              FROM chat_room_member
+             WHERE tenant_id = :tenantId
+               AND chat_room_id = :chatRoomId
+               AND user_id = :userId
+               FOR NO KEY UPDATE
+            """, nativeQuery = true)
+    Optional<UUID> lockForUpdate(
+            @Param("tenantId") UUID tenantId,
+            @Param("chatRoomId") UUID chatRoomId,
+            @Param("userId") UUID userId
+    );
 }

@@ -2,15 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useAuthStore } from '../auth/authStore'
 import { useMessageStore } from '../messages/messageStore'
-import { notify, notifyMention, notifyRoomClosed, notifyRoomMessage } from '../notifications/notifications'
+import { notifyMention, notifyRoomClosed, notifyRoomMessage } from '../notifications/notifications'
 import { roomDisplayName } from '../rooms/roomName'
 import { useRoomStore } from '../rooms/roomStore'
+import { useTypingStore } from '../typing/typingStore'
 import { useRealtimeStore } from './realtimeStore'
 import {
   isMemberJoinedEvent,
   isMemberLeftEvent,
   isMessageDeletedEvent,
   isMessageEditedEvent,
+  isMessageReadEvent,
   isMessageSentEvent,
   isRoomDeletedEvent,
   isRoomSubscriptionRevokedPayload,
@@ -52,6 +54,10 @@ const needsRoomReload = (room: RoomResponse, event: RoomEventEnvelope, userId: U
   if (isMessageEditedEvent(event)) {
     return room.hasUnreadMention !== mentionsUser(event.payload.content, userId)
   }
+  /* 마지막 메시지까지 읽었으면 이미 0이 됐다. 남아 있으면 중간까지만 읽은 것이다 */
+  if (isMessageReadEvent(event)) {
+    return event.payload.userId === userId
+  }
   return isMessageDeletedEvent(event)
 }
 
@@ -64,7 +70,14 @@ function RoomEventSubscription({ tenantId, roomId, userId }: { tenantId: UUID; r
   const markReadUpTo = useRoomStore((state) => state.markReadUpTo)
 
   useEffect(() => {
+    const handledEventIds = new Set<UUID>()
     const subscription = subscribeRoomEvents(tenantId, roomId, (event) => {
+      /* 서버는 전달을 확인하지 못한 event를 같은 eventId로 다시 보낸다 */
+      if (handledEventIds.has(event.eventId)) {
+        return
+      }
+      handledEventIds.add(event.eventId)
+
       const isRoomDeleted = isRoomDeletedEvent(event)
 
       if (isRoomDeleted) {
@@ -114,6 +127,8 @@ export function RealtimeBridge() {
   const disconnect = useRealtimeStore((state) => state.disconnect)
   const clearSubscriptions = useRealtimeStore((state) => state.clearSubscriptions)
   const subscribeTyping = useRealtimeStore((state) => state.subscribeTyping)
+  const applyTypingEvent = useTypingStore((state) => state.applyTypingEvent)
+  const resetTyping = useTypingStore((state) => state.resetTyping)
   const subscribeUserControl = useRealtimeStore((state) => state.subscribeUserControl)
   const loadRooms = useRoomStore((state) => state.loadRooms)
   const connectedTokenRef = useRef<string | null>(null)
@@ -179,24 +194,20 @@ export function RealtimeBridge() {
     }
 
     const subscription = subscribeTyping(tenantId, activeRoomId, (payload) => {
-      if (payload.userId === userId) {
-        return
+      if (payload.userId !== userId) {
+        applyTypingEvent(payload)
       }
-
-      notify({
-        kind: 'info',
-        title: payload.status === 'STARTED' ? 'Typing started' : 'Typing stopped',
-        message: payload.userId,
-        key: `typing:${payload.userId}`,
-      })
     })
 
     return () => {
       subscription.unsubscribe()
+      resetTyping()
     }
   }, [
     activeRoomId,
     accessToken,
+    applyTypingEvent,
+    resetTyping,
     subscribeTyping,
     tenantId,
     userId,

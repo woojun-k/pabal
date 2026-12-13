@@ -34,6 +34,23 @@ class JwtClaimValidatorsTest {
         assertThat(validator.validate(jwt).getErrors()).isEmpty();
     }
 
+    @Test
+    void audience_rejects_token_without_audience() {
+        OAuth2TokenValidator<Jwt> validator = JwtClaimValidators.audience("pabal-client");
+
+        assertThat(validator.validate(jwt(Map.of("sub", "subject"))).getErrors())
+                .extracting("errorCode")
+                .containsExactly("invalid_token");
+    }
+
+    @Test
+    void audience_accepts_only_token_issued_for_required_audience() {
+        OAuth2TokenValidator<Jwt> validator = JwtClaimValidators.audience("pabal-client");
+
+        assertThat(validator.validate(jwt(Map.of("aud", List.of("other", "pabal-client")))).hasErrors()).isFalse();
+        assertThat(validator.validate(jwt(Map.of("aud", List.of("other")))).hasErrors()).isTrue();
+    }
+
     private Jwt jwt(Map<String, Object> claims) {
         return new Jwt(
                 "token",

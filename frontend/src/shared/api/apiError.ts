@@ -16,22 +16,22 @@ const readString = (data: Record<string, unknown>, key: string) =>
   typeof data[key] === 'string' ? data[key] : undefined
 
 const readFieldErrors = (data: Record<string, unknown>) => {
-  const value = data.fieldErrors ?? data.errors
-
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+  if (!Array.isArray(data.details)) {
     return undefined
   }
 
-  return Object.fromEntries(
-    Object.entries(value as Record<string, unknown>).map(([field, messages]) => [
-      field,
-      Array.isArray(messages)
-        ? messages.filter((message): message is string => typeof message === 'string')
-        : typeof messages === 'string'
-          ? [messages]
-          : [],
-    ]),
-  )
+  const fieldErrors: Record<string, string[]> = {}
+
+  /* 게이트웨이처럼 백엔드가 아닌 곳의 오류는 details의 형식이 다를 수 있다 */
+  for (const detail of data.details as unknown[]) {
+    const { field, reason } = (detail ?? {}) as Record<string, unknown>
+
+    if (typeof field === 'string' && typeof reason === 'string') {
+      fieldErrors[field] = [...(fieldErrors[field] ?? []), reason]
+    }
+  }
+
+  return Object.keys(fieldErrors).length > 0 ? fieldErrors : undefined
 }
 
 export const toApiError = (error: unknown): ApiError => {

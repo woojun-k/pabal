@@ -42,6 +42,7 @@ API 호환성, DB migration, 환경 변수가 바뀌면 "배포할 때 주의할
 
 - [ ] 백엔드를 바꿨다면 `backend`에서 `./scripts/run-test.sh`가 통과한다.
 - [ ] 프론트엔드를 바꿨다면 `frontend`에서 `npm run lint`와 `npm run build`가 통과한다.
+- [ ] 화면 동작이나 프론트엔드와 백엔드 사이의 API·event를 바꿨다면 `frontend`에서 [`npm run test:e2e`](../../frontend/README.md)가 통과한다.
 - [ ] 바뀐 동작을 검증하는 테스트가 있다.
 - [ ] [관련 문서](docs-guide.md#무엇을-바꾸면-어떤-문서를-고치는가)를 고쳤다.
 - [ ] 구조를 바꿨다면 [ADR이 필요한지](docs-guide.md#adr을-쓰는-경우) 확인했다.

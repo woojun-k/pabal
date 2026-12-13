@@ -12,6 +12,7 @@ import com.polarishb.pabal.messenger.domain.event.MessageReadEvent;
 import com.polarishb.pabal.messenger.domain.exception.MessageNotFoundException;
 import com.polarishb.pabal.messenger.domain.model.ChatRoomMember;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMemberRepository;
+import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMemberWriteRepository;
 import com.polarishb.pabal.messenger.application.port.out.persistence.MessageReadRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -24,6 +25,7 @@ import java.time.Instant;
 public class MarkReadCommandHandler implements CommandHandler<MarkReadCommand, Void> {
 
     private final ChatRoomMemberRepository chatRoomMemberRepository;
+    private final ChatRoomMemberWriteRepository chatRoomMemberWriteRepository;
     private final MessageReadRepository messageReadRepository;
     private final ChatRoomAccessSupport chatRoomAccessSupport;
     private final DomainEventPublisher eventPublisher;
@@ -32,6 +34,8 @@ public class MarkReadCommandHandler implements CommandHandler<MarkReadCommand, V
     @Override
     @Transactional
     public Void handle(MarkReadCommand command) {
+        // 여러 탭이 동시에 읽어도 충돌하지 않도록, 현재 read cursor를 읽기 전에 잠근다.
+        chatRoomMemberWriteRepository.lockForUpdate(command.tenantId(), command.chatRoomId(), command.userId());
         ChatRoomAccess access = chatRoomAccessSupport.loadReadableActiveMember(
                 command.tenantId(),
                 command.chatRoomId(),

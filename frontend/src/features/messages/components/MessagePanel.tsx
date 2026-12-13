@@ -1,15 +1,17 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { BellIcon, CheckCheckIcon, EllipsisIcon, SearchIcon } from 'lucide-react'
 import { notify } from '@/features/notifications/notifications'
 import { RoomTypeIcon } from '@/features/rooms/components/RoomTypeIcon'
 import { roomDisplayName } from '@/features/rooms/roomName'
+import { TypingIndicator } from '@/features/typing/components/TypingIndicator'
+import { useTypingSender } from '@/features/typing/useTypingSender'
 import { useUserStore } from '@/features/users/userStore'
 import { IconButton } from '@/shared/components/IconButton'
 import { PageHeader } from '@/shared/components/PageHeader'
 import type { RoomResponse, UUID } from '@/shared/types/api'
 import { Alert, AlertDescription } from '@/shared/ui/alert'
 import { unknownUserName } from '@/shared/utils/mentions'
-import { contentFromDraft, draftFromContent, emptyDraft } from '../messageDraft'
+import { contentFromDraft, draftFromContent, emptyDraft, type MessageDraft } from '../messageDraft'
 import { useMessageStore, type MessageView } from '../messageStore'
 import { MessageComposer } from './MessageComposer'
 import { MessageList } from './MessageList'
@@ -39,6 +41,7 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
   } = useMessageStore()
   const [draft, setDraft] = useState(emptyDraft)
   const [editingMessage, setEditingMessage] = useState<MessageView | null>(null)
+  const { keepTyping, stopTyping } = useTypingSender(roomId)
   const name = roomDisplayName(room)
   const title = room.type === 'CHANNEL' ? `#${name}` : name
 
@@ -46,7 +49,26 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
     void loadMessages(roomId)
   }, [loadMessages, roomId])
 
-  const startEdit = (message: MessageView) => {
+  const handleLoadBefore = useCallback(
+    (sequence: number) => loadMessagesBefore(roomId, sequence),
+    [loadMessagesBefore, roomId],
+  )
+
+  const handleReact = useCallback(
+    (message: MessageView, emoji: string) => {
+      if (currentUserId) {
+        void toggleReaction(roomId, message.messageId, currentUserId, emoji)
+      }
+    },
+    [currentUserId, roomId, toggleReaction],
+  )
+
+  const handleDelete = useCallback(
+    (message: MessageView) => void deleteTextMessage(roomId, message.messageId),
+    [deleteTextMessage, roomId],
+  )
+
+  const startEdit = useCallback((message: MessageView) => {
     setEditingMessage(message)
     setDraft(
       draftFromContent(
@@ -54,9 +76,21 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
         (userId) => useUserStore.getState().users[userId]?.name ?? unknownUserName,
       ),
     )
+  }, [])
+
+  const changeDraft = (next: MessageDraft) => {
+    setDraft(next)
+
+    /* 이미 보낸 메시지를 고치는 것은 새 메시지를 쓰는 것이 아니므로 알리지 않는다 */
+    if (!editingMessage && contentFromDraft(next)) {
+      keepTyping()
+    } else {
+      stopTyping()
+    }
   }
 
   const resetComposer = () => {
+    stopTyping()
     setEditingMessage(null)
     setDraft(emptyDraft)
   }
@@ -116,16 +150,13 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
           messages={messages}
           currentUserId={currentUserId}
           isLoading={isLoading}
-          onLoadBefore={(sequence) => loadMessagesBefore(roomId, sequence)}
-          onReact={(message, emoji) => {
-            if (currentUserId) {
-              void toggleReaction(roomId, message.messageId, currentUserId, emoji)
-            }
-          }}
+          onLoadBefore={handleLoadBefore}
+          onReact={handleReact}
           onEdit={startEdit}
-          onDelete={(message) => void deleteTextMessage(roomId, message.messageId)}
+          onDelete={handleDelete}
         />
       </div>
+      <TypingIndicator />
       <MessageComposer
         roomId={roomId}
         currentUserId={currentUserId}
@@ -133,7 +164,7 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
         placeholder={`${title} 에 메시지 보내기`}
         isEditing={editingMessage !== null}
         isSending={isSending}
-        onChange={setDraft}
+        onChange={changeDraft}
         onSubmit={() => void handleSubmit()}
         onCancelEdit={resetComposer}
       />

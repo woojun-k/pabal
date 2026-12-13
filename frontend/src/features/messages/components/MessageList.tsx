@@ -1,3 +1,5 @@
+import { memo, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect } from 'react'
+import { cn } from 'cn'
 import type { UUID } from '@/shared/types/api'
 import { Marker, MarkerContent } from '@/shared/ui/marker'
 import {
@@ -7,6 +9,8 @@ import {
   MessageScrollerItem,
   MessageScrollerProvider,
   MessageScrollerViewport,
+  useMessageScroller,
+  useMessageScrollerScrollable,
 } from '@/shared/ui/message-scroller'
 import { isOptimisticMessage } from '@/shared/utils/messageReconciliation'
 import type { MessageView } from '../messageStore'
@@ -29,9 +33,45 @@ const hasGapBefore = (messages: MessageView[], index: number) =>
   !isOptimisticMessage(messages[index]) &&
   messages[index].sequence > (messages[index - 1]?.sequence ?? 0) + 1
 
-export function MessageList({
+const maxImmediateMessages = 5
+
+/* 지난 대화를 읽던 중에는 새 메시지를 따라 내려가지 않지만, 직접 보낸 메시지는 바로 보여야 한다 */
+function ScrollToSending({ messages }: { messages: MessageView[] }) {
+  const { scrollToEnd } = useMessageScroller()
+  const lastMessage = messages.at(-1)
+  const sendingId = lastMessage?.deliveryStatus === 'sending' ? lastMessage.clientMessageId : null
+
+  useEffect(() => {
+    if (sendingId) {
+      scrollToEnd()
+    }
+  }, [scrollToEnd, sendingId])
+
+  return null
+}
+
+/* 반응이나 수정으로 메시지의 높이가 바뀌면 scroller는 한 프레임 늦게 맨 아래로 따라간다.
+   그동안 아래의 메시지가 밀렸다가 돌아오며 떨리므로 화면에 그리기 전에 맞춘다 */
+function KeepAtEnd({ messages }: { messages: MessageView[] }) {
+  const { scrollToEnd } = useMessageScroller()
+  const { end: canScrollDown } = useMessageScrollerScrollable()
+  const keepAtEnd = useEffectEvent(() => {
+    if (!canScrollDown) {
+      scrollToEnd()
+    }
+  })
+
+  useLayoutEffect(() => {
+    keepAtEnd()
+  }, [messages])
+
+  return null
+}
+
+/* 글자를 입력할 때마다 목록까지 다시 그리지 않는다 */
+export const MessageList = memo(function MessageList({
   title,
-  messages,
+  messages: latestMessages,
   currentUserId,
   isLoading,
   onLoadBefore,
@@ -39,8 +79,16 @@ export function MessageList({
   onEdit,
   onDelete,
 }: MessageListProps) {
+  /* 이전 메시지를 한꺼번에 그리느라 스크롤이 멈추지 않도록, 나눠서 그린 뒤 화면에 반영한다.
+     주고받은 메시지 몇 개는 금방 그리므로 미루지 않고 바로 보여준다 */
+  const deferredMessages = useDeferredValue(latestMessages)
+  const messages =
+    latestMessages.length - deferredMessages.length > maxImmediateMessages ? deferredMessages : latestMessages
+
   return (
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
+      <ScrollToSending messages={latestMessages} />
+      <KeepAtEnd messages={messages} />
       <MessageScroller>
         <MessageScrollerViewport aria-label="메시지 목록" aria-busy={isLoading}>
           <MessageScrollerContent className="mx-auto w-full max-w-4xl gap-3 px-4 py-6">
@@ -72,7 +120,11 @@ export function MessageList({
                   key={message.clientMessageId}
                   messageId={message.clientMessageId}
                   /* 화면 밖이라 그리지 않은 항목의 안쪽은 관찰할 수 없다 */
-                  className={hasGap ? '[content-visibility:visible]' : undefined}
+                  className={cn(
+                    /* 그리기 전의 높이를 한 줄짜리 메시지로 잡아야 스크롤할 때 전체 높이가 덜 바뀐다 */
+                    '[contain-intrinsic-size:auto_2.5625rem]',
+                    hasGap && '[content-visibility:visible]',
+                  )}
                 >
                   {/* 따로 항목으로 두면 앞에 메시지가 붙을 때 scroller가 위치를 지키지 못한다 */}
                   {hasGap && (
@@ -99,4 +151,4 @@ export function MessageList({
       </MessageScroller>
     </MessageScrollerProvider>
   )
-}
+})

@@ -27,6 +27,7 @@ export type RoomResponse = {
   directPartnerId: UUID | null
   status: RoomStatus
   lastMessageId: UUID | null
+  lastMessageSequence: number
   lastMessageAt: Instant | null
   /* lastMessageId가 있는데 null이면 삭제된 메시지다 */
   lastMessagePreview: string | null

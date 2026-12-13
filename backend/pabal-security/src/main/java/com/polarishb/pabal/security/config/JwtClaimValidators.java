@@ -14,7 +14,7 @@ final class JwtClaimValidators {
     }
 
     static OAuth2TokenValidator<Jwt> audience(String requiredAudience) {
-        return jwt -> jwt.getAudience().contains(requiredAudience)
+        return jwt -> jwt.getAudience() != null && jwt.getAudience().contains(requiredAudience)
                 ? OAuth2TokenValidatorResult.success()
                 : OAuth2TokenValidatorResult.failure(
                 new OAuth2Error(OAuth2ErrorCodes.INVALID_TOKEN, "Missing required audience", null)
