@@ -11,7 +11,7 @@ const enableMockBackend = async () => {
 
   const { worker } = await import('./mocks/browser.ts')
   await worker.start({
-    onUnhandledRequest: 'bypass',
+    onUnhandledFrame: 'bypass',
   })
 }
 

@@ -2,6 +2,12 @@
 
 React + TypeScript + Vite chat frontend for local development.
 
+## Requirements
+
+Node.js 26 (LTS) with the npm 11 that ships with it. `nvm use` reads `.nvmrc`. `npm ci` fails on
+other major versions, because a different npm can write a lockfile that CI cannot install.
+TypeScript stays on 6.0 until `typescript-eslint` supports 7.
+
 ## Scripts
 
 ```bash
