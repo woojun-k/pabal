@@ -70,7 +70,14 @@ function RoomEventSubscription({ tenantId, roomId, userId }: { tenantId: UUID; r
   const markReadUpTo = useRoomStore((state) => state.markReadUpTo)
 
   useEffect(() => {
+    const handledEventIds = new Set<UUID>()
     const subscription = subscribeRoomEvents(tenantId, roomId, (event) => {
+      /* 서버는 전달을 확인하지 못한 event를 같은 eventId로 다시 보낸다 */
+      if (handledEventIds.has(event.eventId)) {
+        return
+      }
+      handledEventIds.add(event.eventId)
+
       const isRoomDeleted = isRoomDeletedEvent(event)
 
       if (isRoomDeleted) {

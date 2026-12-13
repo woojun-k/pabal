@@ -212,6 +212,63 @@ test('방을 보다가 다른 화면으로 옮기면 그 방의 새 메시지를
   expect(readStatuses).toEqual([204])
 })
 
+test('같은 메시지 event가 다시 와도 한 번만 읽음 처리한다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await bob.routeWebSocket(/\/websocket\//, (socket) => {
+    const server = socket.connectToServer()
+    server.onMessage((frame) => {
+      socket.send(frame)
+      if (frame.includes('MESSAGE_SENT')) {
+        socket.send(frame)
+      }
+    })
+  })
+  await bob.goto(roomPath)
+  await expect(composer(bob)).toBeVisible()
+
+  let readRequests = 0
+  bob.on('request', (request) => {
+    if (request.url().endsWith('/read-state')) {
+      readRequests += 1
+    }
+  })
+  await send(alice, '안녕')
+  await expect(message(bob, '안녕')).toBeVisible()
+  await send(alice, '반가워')
+  await expect(message(bob, '반가워')).toBeVisible()
+  await bob.waitForLoadState('networkidle')
+  expect(readRequests).toBe(2)
+})
+
+test('보고 있는 방의 새 메시지가 event보다 목록에 먼저 들어와도 읽음 처리한다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  const tenantId = await alice.evaluate(() => sessionStorage.getItem('pabal.local.tenantId') ?? '')
+  const bobId = await bob.evaluate(() => sessionStorage.getItem('pabal.local.userId') ?? '')
+  const heldFrames: (() => void)[] = []
+  await bob.routeWebSocket(/\/websocket\//, (socket) => {
+    const server = socket.connectToServer()
+    server.onMessage((frame) => {
+      if (frame.includes('MESSAGE_SENT')) {
+        heldFrames.push(() => socket.send(frame))
+      } else {
+        socket.send(frame)
+      }
+    })
+  })
+  await bob.goto(roomPath)
+  await expect(composer(bob)).toBeVisible()
+
+  await sendAndStore(alice, '안녕')
+  await expect.poll(() => heldFrames.length).toBe(1)
+  /* 새 대화가 생기면 목록을 다시 읽는다 */
+  const carol = await signIn(context, '다온', tenantId)
+  await createDirectRoom(carol.page, bobId, '나래')
+  await expect(roomRow(bob, '가온')).toContainText('안 읽음')
+
+  heldFrames.forEach((release) => release())
+  await expect(roomRow(bob, '가온')).not.toContainText('안 읽음')
+})
+
 const connectionStatus = (page: Page, status: string) =>
   page.getByRole('heading', { name: status, exact: true })
 
