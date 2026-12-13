@@ -141,20 +141,21 @@ request body는 없다. 활성화 응답은 다음과 같다.
 | `GET /api/v1/users/me` | 자신의 user |
 | `GET /api/v1/users/{userId}` | 같은 tenant의 user |
 
-생성 request는 `name`(최대 100자)만 받는다.
+생성 request는 `name`(최대 100자)과 선택 항목인 `profileImageUrl`(최대 2048자의 `http`, `https` URL)을 받는다. 만든 뒤에 바꾸는 API는 없다.
 
 ```json
 {
   "userId": "018f0000-0000-7000-8000-000000000001",
   "tenantId": "018f0000-0000-7000-8000-000000000101",
   "name": "Alice",
+  "profileImageUrl": "https://cdn.example.com/alice.png",
   "status": "ACTIVE",
   "createdAt": "2026-04-29T00:00:00Z",
   "updatedAt": "2026-04-29T00:00:00Z"
 }
 ```
 
-생성 응답에는 `updatedAt`이 없다.
+`profileImageUrl`이 없으면 `null`이다. 생성 응답에는 `updatedAt`이 없다.
 
 주요 오류는 `USR409001`(이미 있는 user), `USR404001`(없는 user), `CMN002`(활성 tenant가 아님)다.
 
@@ -196,7 +197,7 @@ request body는 없다. 활성화 응답은 다음과 같다.
 { "chatRoomId": "018f0000-0000-7000-8000-000000000501" }
 ```
 
-1:1 대화방에는 이름이 없다.
+1:1 대화방에는 이름을 저장하지 않는다. [대화방 목록](#대화방-목록)은 상대 이름을 `name`으로 준다.
 
 ### 그룹
 
@@ -205,7 +206,7 @@ request body는 없다. 활성화 응답은 다음과 같다.
 | 필드 | 규칙 |
 | --- | --- |
 | `participantIds` | 한 명 이상. 요청자는 자동으로 포함된다 |
-| `roomName` | 선택, 최대 50자. 없으면 서버가 만든다 |
+| `roomName` | 선택, 최대 50자. 없거나 비어 있으면 이름을 저장하지 않고, 응답에는 요청자를 뺀 멤버 이름을 이어 준다 |
 
 ```json
 {
@@ -360,14 +361,20 @@ request body는 없다. 활성화 응답은 다음과 같다.
     "roomId": "018f0000-0000-7000-8000-000000000301",
     "name": "team",
     "type": "GROUP",
+    "directPartnerId": null,
     "status": "ACTIVE",
     "lastMessageId": "018f0000-0000-7000-8000-000000000102",
     "lastMessageAt": "2026-04-29T00:00:00Z",
+    "lastMessagePreview": "hello",
     "unreadCount": 3,
     "joinedAt": "2026-04-29T00:00:00Z"
   }
 ]
 ```
+
+- `name`은 저장한 이름이다. 이름이 없으면 조회하는 사용자를 뺀 멤버의 이름으로 채운다. 1:1 대화방은 상대 이름이고, 그룹은 `가온, 나래, 다솜 외 2명`처럼 세 명까지 이어 쓴다. 표시할 멤버가 없으면 `null`이다.
+- `directPartnerId`는 1:1 대화방 상대의 user ID다. 그룹과 채널은 `null`이다.
+- `lastMessagePreview`는 마지막 메시지 본문의 앞 100자다. 메시지가 없거나 마지막 메시지를 삭제했으면 `null`이다. 삭제한 경우에는 `lastMessageId`가 남아 있다.
 
 마지막 메시지가 최신인 방부터 정렬한다. 메시지가 없는 방은 그 뒤에 참여 시각이 최신인 순서로 둔다. workspace에서 나간 사용자에게는 그 workspace의 채널을 보여 주지 않는다. 삭제를 예약했거나 삭제한 채널은 나가기 전까지 목록에 남으므로 `status`로 구분한다.
 

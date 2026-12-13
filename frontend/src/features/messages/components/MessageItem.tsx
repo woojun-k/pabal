@@ -1,11 +1,11 @@
 import { PencilIcon, ReplyIcon, SmilePlusIcon, Trash2Icon } from 'lucide-react'
+import { UserAvatar } from '@/features/users/components/UserAvatar'
+import { useUser } from '@/features/users/userStore'
 import { IconButton } from '@/shared/components/IconButton'
-import { Avatar, AvatarFallback } from '@/shared/ui/avatar'
 import { Bubble, BubbleContent } from '@/shared/ui/bubble'
 import { Message, MessageAvatar, MessageContent, MessageFooter, MessageHeader } from '@/shared/ui/message'
 import { formatTime } from '@/shared/utils/dateTime'
 import type { MessageView } from '../messageStore'
-import { senderInitials, senderLabel } from '../sender'
 
 type MessageItemProps = {
   message: MessageView
@@ -17,6 +17,8 @@ type MessageItemProps = {
 }
 
 export function MessageItem({ message, isMine, isGrouped, onEdit, onDelete }: MessageItemProps) {
+  const sender = useUser(message.senderId)
+  const senderName = sender?.name ?? `사용자 ${message.senderId.slice(-4)}`
   const isDeleted = message.status === 'DELETED'
   const variant = isDeleted ? 'outline' : isMine ? 'default' : 'muted'
 
@@ -26,15 +28,13 @@ export function MessageItem({ message, isMine, isGrouped, onEdit, onDelete }: Me
         <div className="w-8 shrink-0" />
       ) : (
         <MessageAvatar className="self-start">
-          <Avatar>
-            <AvatarFallback>{senderInitials(message.senderId, isMine)}</AvatarFallback>
-          </Avatar>
+          <UserAvatar name={senderName} imageUrl={sender?.profileImageUrl ?? null} />
         </MessageAvatar>
       )}
       <MessageContent className="gap-1">
         {!isGrouped && (
           <MessageHeader className="gap-2">
-            <span className="text-foreground">{senderLabel(message.senderId, isMine)}</span>
+            <span className="text-foreground">{isMine ? '나' : senderName}</span>
             <time dateTime={message.createdAt}>{formatTime(message.createdAt)}</time>
           </MessageHeader>
         )}

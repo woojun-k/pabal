@@ -57,9 +57,11 @@ public class ChatQueryMapper {
                 room.roomId(),
                 room.name(),
                 room.type(),
+                room.directPartnerId(),
                 room.status(),
                 room.lastMessageId(),
                 room.lastMessageAt(),
+                room.lastMessagePreview(),
                 room.unreadCount(),
                 room.joinedAt()
         );

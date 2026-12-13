@@ -7,6 +7,7 @@ import com.polarishb.pabal.messenger.infrastructure.persistence.jpa.read.ChatRoo
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -26,6 +27,17 @@ public class ChatRoomMemberReadRepositoryImpl implements ChatRoomMemberReadRepos
     @Override
     public List<ChatRoomMemberState> findAllActiveByTenantIdAndUserId(UUID tenantId, UUID userId) {
         return jpaRepository.findAllByTenantIdAndUserIdAndLeftAtIsNull(tenantId, userId).stream()
+                .map(ChatRoomMemberEntity::toState)
+                .toList();
+    }
+
+    @Override
+    public List<ChatRoomMemberState> findAllByTenantIdAndChatRoomIds(UUID tenantId, Collection<UUID> chatRoomIds) {
+        if (chatRoomIds.isEmpty()) {
+            return List.of();
+        }
+
+        return jpaRepository.findAllByTenantIdAndChatRoomIdIn(tenantId, chatRoomIds).stream()
                 .map(ChatRoomMemberEntity::toState)
                 .toList();
     }

@@ -7,9 +7,11 @@ public record RoomResponse(
         UUID roomId,
         String name,
         String type,
+        UUID directPartnerId,
         String status,
         UUID lastMessageId,
         Instant lastMessageAt,
+        String lastMessagePreview,
         long unreadCount,
         Instant joinedAt
 ) {

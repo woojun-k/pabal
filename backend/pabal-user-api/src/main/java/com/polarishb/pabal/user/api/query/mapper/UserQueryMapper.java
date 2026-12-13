@@ -27,6 +27,7 @@ public class UserQueryMapper {
                 user.userId(),
                 user.tenantId(),
                 user.name(),
+                user.profileImageUrl(),
                 user.status(),
                 user.createdAt(),
                 user.updatedAt()

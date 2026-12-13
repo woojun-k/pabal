@@ -1,7 +1,13 @@
 import { useMemo } from 'react'
 import { create } from 'zustand'
 import { toApiError, type ApiError } from '../../shared/api/apiError'
-import { isMessageReadEvent, isMessageSentEvent, isRoomDeletedEvent } from '../../shared/realtime/eventGuards'
+import {
+  isMessageDeletedEvent,
+  isMessageEditedEvent,
+  isMessageReadEvent,
+  isMessageSentEvent,
+  isRoomDeletedEvent,
+} from '../../shared/realtime/eventGuards'
 import type { GetOrCreateDirectRoomRequest, RoomResponse, UUID } from '../../shared/types/api'
 import type { RoomEventEnvelope } from '../../shared/types/realtime'
 import { tokenStorage } from '../../shared/security/tokenStorage'
@@ -168,8 +174,17 @@ export const useRoomStore = create<RoomState>((set, get) => ({
             ...room,
             lastMessageId: payload.messageId,
             lastMessageAt: payload.createdAt,
+            lastMessagePreview: payload.content,
             unreadCount: shouldCountUnread ? room.unreadCount + 1 : room.unreadCount,
           }
+        }
+
+        if (isMessageEditedEvent(event) && event.payload.messageId === room.lastMessageId) {
+          return { ...room, lastMessagePreview: event.payload.content }
+        }
+
+        if (isMessageDeletedEvent(event) && event.payload.messageId === room.lastMessageId) {
+          return { ...room, lastMessagePreview: null }
         }
 
         if (isMessageReadEvent(event) && event.payload.userId === currentUserId) {

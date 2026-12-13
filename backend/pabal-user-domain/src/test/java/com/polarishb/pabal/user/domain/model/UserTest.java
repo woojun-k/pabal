@@ -18,7 +18,7 @@ class UserTest {
         UUID tenantId = UUID.randomUUID();
         Instant now = Instant.parse("2026-04-08T00:00:00Z");
 
-        User user = User.create(userId, tenantId, " Alice ", now);
+        User user = User.create(userId, tenantId, " Alice ", null, now);
 
         assertThat(user.getId()).isEqualTo(userId);
         assertThat(user.getTenantId()).isEqualTo(tenantId);
@@ -35,7 +35,7 @@ class UserTest {
         UUID tenantId = UUID.randomUUID();
         Instant createdAt = Instant.parse("2026-04-08T00:00:00Z");
         Instant renamedAt = Instant.parse("2026-04-08T00:10:00Z");
-        User user = User.create(userId, tenantId, "Alice", createdAt);
+        User user = User.create(userId, tenantId, "Alice", null, createdAt);
 
         User renamed = user.rename("Bob", renamedAt);
 
@@ -58,7 +58,7 @@ class UserTest {
         UUID tenantId = UUID.randomUUID();
         Instant createdAt = Instant.parse("2026-04-08T00:00:00Z");
         Instant disabledAt = Instant.parse("2026-04-08T00:10:00Z");
-        User user = User.create(userId, tenantId, "Alice", createdAt);
+        User user = User.create(userId, tenantId, "Alice", null, createdAt);
 
         User disabled = user.disable(disabledAt);
 
@@ -81,7 +81,7 @@ class UserTest {
     void disable_on_already_disabled_user_throws_and_produces_no_new_state() {
         Instant createdAt = Instant.parse("2026-04-08T00:00:00Z");
         Instant firstDisableAt = Instant.parse("2026-04-08T00:10:00Z");
-        User user = User.create(UUID.randomUUID(), UUID.randomUUID(), "Alice", createdAt);
+        User user = User.create(UUID.randomUUID(), UUID.randomUUID(), "Alice", null, createdAt);
         User disabled = user.disable(firstDisableAt);
 
         assertThatThrownBy(() -> disabled.disable(firstDisableAt.plusSeconds(60)))
@@ -96,7 +96,7 @@ class UserTest {
     void rename_on_disabled_user_throws_and_produces_no_new_state() {
         Instant createdAt = Instant.parse("2026-04-08T00:00:00Z");
         Instant disabledAt = Instant.parse("2026-04-08T00:10:00Z");
-        User user = User.create(UUID.randomUUID(), UUID.randomUUID(), "Alice", createdAt);
+        User user = User.create(UUID.randomUUID(), UUID.randomUUID(), "Alice", null, createdAt);
         User disabled = user.disable(disabledAt);
 
         assertThatThrownBy(() -> disabled.rename("Bob", disabledAt.plusSeconds(60)))
@@ -110,7 +110,7 @@ class UserTest {
     @Test
     void rename_rejects_null_updatedAt() {
         Instant createdAt = Instant.parse("2026-04-08T00:00:00Z");
-        User user = User.create(UUID.randomUUID(), UUID.randomUUID(), "Alice", createdAt);
+        User user = User.create(UUID.randomUUID(), UUID.randomUUID(), "Alice", null, createdAt);
 
         assertThatThrownBy(() -> user.rename("Bob", null))
                 .isInstanceOf(NullPointerException.class);
@@ -119,7 +119,7 @@ class UserTest {
     @Test
     void disable_rejects_null_updatedAt() {
         Instant createdAt = Instant.parse("2026-04-08T00:00:00Z");
-        User user = User.create(UUID.randomUUID(), UUID.randomUUID(), "Alice", createdAt);
+        User user = User.create(UUID.randomUUID(), UUID.randomUUID(), "Alice", null, createdAt);
 
         assertThatThrownBy(() -> user.disable(null))
                 .isInstanceOf(NullPointerException.class);

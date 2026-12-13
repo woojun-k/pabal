@@ -10,6 +10,7 @@ import type {
   RoomResponse,
   SendMessageResponse,
   SendMessageRequest,
+  UserResponse,
   UUID,
 } from '../shared/types/api'
 import type {
@@ -23,7 +24,7 @@ import type {
 } from '../shared/types/realtime'
 import type { MockPrincipal } from './mockAuth'
 
-type MockRoom = Omit<RoomResponse, 'joinedAt' | 'unreadCount'> & {
+type MockRoom = Omit<RoomResponse, 'joinedAt' | 'unreadCount' | 'lastMessagePreview' | 'directPartnerId'> & {
   tenantId: UUID
   memberIds: UUID[]
   joinedAtByUser: Record<UUID, Instant>
@@ -168,7 +169,7 @@ const roomEvent = <TPayload extends RoomEventPayload>(
 const createRoom = (params: {
   tenantId: UUID
   memberIds: UUID[]
-  name: string
+  name: string | null
   type: MockRoom['type']
   joinedAt?: Instant
 }) => {
@@ -232,6 +233,32 @@ const appendSeedMessage = (
   }
 }
 
+const adaId = stableUuid(101)
+const linusId = stableUuid(102)
+const workspaceBotId = stableUuid(103)
+
+const users = new Map<UUID, UserResponse>([
+  [adaId, { userId: adaId, name: 'Ada', profileImageUrl: '/favicon.svg' }],
+  [linusId, { userId: linusId, name: 'Linus', profileImageUrl: null }],
+  [workspaceBotId, { userId: workspaceBotId, name: 'Workspace bot', profileImageUrl: null }],
+])
+
+const getUser = (userId: UUID): UserResponse =>
+  users.get(userId) ?? { userId, name: `Local ${userId.slice(-4)}`, profileImageUrl: null }
+
+const roomNameFor = (room: MockRoom, principal: MockPrincipal) =>
+  room.name ||
+  room.memberIds
+    .filter((memberId) => memberId !== principal.userId)
+    .map((memberId) => getUser(memberId).name)
+    .join(', ') ||
+  null
+
+const lastMessagePreview = (room: MockRoom) => {
+  const message = roomMessages(room.roomId).find(({ messageId }) => messageId === room.lastMessageId)
+  return message && message.status !== 'DELETED' ? message.content : null
+}
+
 const ensureSeeded = (principal: MockPrincipal) => {
   const key = principalKey(principal)
 
@@ -241,9 +268,6 @@ const ensureSeeded = (principal: MockPrincipal) => {
 
   seededPrincipals.add(key)
 
-  const adaId = stableUuid(101)
-  const linusId = stableUuid(102)
-  const workspaceBotId = stableUuid(103)
   const baseTime = Date.now() - 1000 * 60 * 45
   const at = (minutes: number) => new Date(baseTime + minutes * 60_000).toISOString()
 
@@ -281,16 +305,23 @@ const ensureSeeded = (principal: MockPrincipal) => {
 
 const toRoomResponse = (room: MockRoom, principal: MockPrincipal): RoomResponse => ({
   roomId: room.roomId,
-  name: room.name,
+  name: roomNameFor(room, principal),
   type: room.type,
+  directPartnerId:
+    room.type === 'DIRECT'
+      ? (room.memberIds.find((memberId) => memberId !== principal.userId) ?? null)
+      : null,
   status: room.status,
   lastMessageId: room.lastMessageId,
   lastMessageAt: room.lastMessageAt,
+  lastMessagePreview: lastMessagePreview(room),
   unreadCount: room.unreadByUser[principal.userId] ?? 0,
   joinedAt: room.joinedAtByUser[principal.userId] ?? now(),
 })
 
 export const mockDb = {
+  getUser,
+
   createChannelRoom(principal: MockPrincipal, request: CreateChannelRoomRequest) {
     ensureSeeded(principal)
     const room = createRoom({
@@ -311,13 +342,13 @@ export const mockDb = {
     const room = createRoom({
       tenantId: principal.tenantId,
       memberIds: [principal.userId, ...request.participantIds],
-      name: request.roomName ?? 'Mock group',
+      name: request.roomName || null,
       type: 'GROUP',
     })
 
     return {
       chatRoomId: room.roomId,
-      roomName: room.name,
+      roomName: roomNameFor(room, principal),
     }
   },
 

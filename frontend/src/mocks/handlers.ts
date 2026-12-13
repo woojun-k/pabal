@@ -78,7 +78,20 @@ export const handlers = [
   http.get(apiPaths.me(), ({ request }) => {
     const principal = principalOrError(request)
 
-    return principal instanceof Response ? principal : HttpResponse.json(principal)
+    return principal instanceof Response ? principal : HttpResponse.json(mockDb.getUser(principal.userId))
+  }),
+
+  http.get(apiPaths.user(':userId'), ({ request, params }) => {
+    const principal = principalOrError(request)
+
+    if (principal instanceof Response) {
+      return principal
+    }
+
+    const userId = routeParam(params.userId)
+    return userId
+      ? HttpResponse.json(mockDb.getUser(userId))
+      : errorResponse(404, 'MOCK404', 'User not found', new URL(request.url).pathname)
   }),
 
   http.get(apiPaths.chatRooms(), ({ request }) => {

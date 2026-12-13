@@ -10,6 +10,7 @@ export const apiPaths = {
   health: () => appPaths.health,
 
   me: () => `${api}/users/me`,
+  user: (userId: UUID) => `${api}/users/${userId}`,
 
   chatRooms: () => `${api}/chat-rooms`,
   directRooms: () => `${api}/chat-rooms/direct`,

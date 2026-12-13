@@ -16,7 +16,8 @@ public class UserCommandMapper {
         return new CreateUserCommand(
                 principal.userId(),
                 principal.tenantId(),
-                request.name()
+                request.name(),
+                request.profileImageUrl()
         );
     }
 
@@ -25,6 +26,7 @@ public class UserCommandMapper {
                 result.userId(),
                 result.tenantId(),
                 result.name(),
+                result.profileImageUrl(),
                 result.status(),
                 result.createdAt()
         );

@@ -11,10 +11,12 @@ import com.polarishb.pabal.user.infrastructure.persistence.jpa.entity.TenantUser
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
+import java.util.Map;
 import java.util.Optional;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Repository
 @RequiredArgsConstructor
@@ -63,5 +65,17 @@ public class UserRepositoryImpl implements UserRepository {
         }
 
         return Set.copyOf(jpaRepository.findIdsByTenantIdAndIdInAndStatus(tenantId, ids, UserStatus.ACTIVE));
+    }
+
+    @Override
+    public Map<UUID, String> findNamesByTenantIdAndIds(UUID tenantId, Set<UUID> ids) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(ids, "ids must not be null");
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+
+        return jpaRepository.findAllByTenantIdAndIdIn(tenantId, ids).stream()
+                .collect(Collectors.toMap(TenantUserEntity::getId, TenantUserEntity::getName));
     }
 }

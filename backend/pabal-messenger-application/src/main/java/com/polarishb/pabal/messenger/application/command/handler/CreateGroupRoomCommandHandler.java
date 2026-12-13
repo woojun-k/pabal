@@ -3,6 +3,7 @@ package com.polarishb.pabal.messenger.application.command.handler;
 import com.polarishb.pabal.common.cqrs.CommandHandler;
 import com.polarishb.pabal.messenger.application.command.input.CreateGroupRoomCommand;
 import com.polarishb.pabal.messenger.application.command.output.CreateRoomResult;
+import com.polarishb.pabal.messenger.application.port.out.identity.RoomParticipantDirectoryPort;
 import com.polarishb.pabal.messenger.application.port.out.time.ClockPort;
 import com.polarishb.pabal.messenger.application.service.ChatRoomCreationSupport;
 import com.polarishb.pabal.messenger.application.service.RoomParticipantPolicy;
@@ -15,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Component
@@ -24,6 +26,7 @@ public class CreateGroupRoomCommandHandler implements CommandHandler<CreateGroup
     private final ChatRoomCreationSupport creationSupport;
     private final ClockPort clockPort;
     private final RoomParticipantPolicy participantPolicy;
+    private final RoomParticipantDirectoryPort participantDirectoryPort;
 
     @Override
     @Transactional
@@ -36,12 +39,8 @@ public class CreateGroupRoomCommandHandler implements CommandHandler<CreateGroup
 
         Instant now = clockPort.now();
 
-        String roomName = (command.roomName() != null)
-                ? command.roomName()
-                : RoomNameFormatter.formatGroupRoomName(command.requesterId(), participantIds);
-
         ChatRoom chatRoom = ChatRoom.createGroup(
-                roomName,
+                command.roomName(),
                 command.requesterId(),
                 command.tenantId(),
                 now
@@ -57,6 +56,12 @@ public class CreateGroupRoomCommandHandler implements CommandHandler<CreateGroup
                 now,
                 saved.state().lastMessageSequenceOrZero()
         );
+
+        String roomName = saved.state().name() != null
+                ? saved.state().name()
+                : RoomNameFormatter.formatMemberNames(
+                        participantDirectoryPort.findDisplayNames(command.tenantId(), Set.copyOf(participantIds)).values()
+                );
 
         return new CreateRoomResult(saved.state().id(), roomName);
     }

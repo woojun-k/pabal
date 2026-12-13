@@ -41,6 +41,7 @@ public class CreateUserCommandHandler implements CommandHandler<CreateUserComman
                 command.userId(),
                 command.tenantId(),
                 command.name(),
+                command.profileImageUrl(),
                 now
         );
 
@@ -49,6 +50,7 @@ public class CreateUserCommandHandler implements CommandHandler<CreateUserComman
                 saved.state().id(),
                 saved.state().tenantId(),
                 saved.state().name(),
+                saved.state().profileImageUrl(),
                 saved.state().status().name(),
                 saved.state().createdAt()
         );

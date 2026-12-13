@@ -12,6 +12,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -77,6 +78,17 @@ public class MessageReadRepositoryImpl implements MessageReadRepository {
         );
 
         return messages.stream()
+                .map(MessageEntity::toState)
+                .toList();
+    }
+
+    @Override
+    public List<MessageState> findAllByTenantIdAndIds(UUID tenantId, Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+
+        return jpaRepository.findAllByTenantIdAndIdIn(tenantId, ids).stream()
                 .map(MessageEntity::toState)
                 .toList();
     }

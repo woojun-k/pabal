@@ -15,6 +15,7 @@ schema의 기준은 `backend/pabal-app/src/main/resources/db/migration`의 Flywa
 | `V11` | 삭제를 예약한 채널 조회 index |
 | `V12` | `chat_room`의 마지막 메시지 참조를 커밋할 때 검사 |
 | `V13` | 전달을 기다리는 realtime 메시지 |
+| `V14` | 사용자 프로필 이미지 주소 |
 
 ## 관리 원칙
 

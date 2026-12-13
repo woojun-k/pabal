@@ -2,6 +2,7 @@ package com.polarishb.pabal.user.contract.persistence;
 
 import com.polarishb.pabal.user.domain.model.snapshot.UserSnapshot;
 import com.polarishb.pabal.user.domain.model.type.UserStatus;
+import com.polarishb.pabal.user.domain.model.vo.ProfileImageUrl;
 import com.polarishb.pabal.user.domain.model.vo.UserName;
 
 import java.time.Instant;
@@ -11,6 +12,7 @@ public record UserState(
         UUID id,
         UUID tenantId,
         String name,
+        String profileImageUrl,
         UserStatus status,
         Instant createdAt,
         Instant updatedAt,
@@ -24,6 +26,7 @@ public record UserState(
                 snapshot.id(),
                 snapshot.tenantId(),
                 snapshot.name().value(),
+                snapshot.profileImageUrl() == null ? null : snapshot.profileImageUrl().value(),
                 snapshot.status(),
                 snapshot.createdAt(),
                 snapshot.updatedAt(),
@@ -36,6 +39,7 @@ public record UserState(
                 id,
                 tenantId,
                 new UserName(name),
+                ProfileImageUrl.ofNullable(profileImageUrl),
                 status,
                 createdAt,
                 updatedAt

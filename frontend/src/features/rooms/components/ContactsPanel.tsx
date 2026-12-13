@@ -6,7 +6,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@/shared/ui/item'
 import { roomDisplayName } from '../roomName'
 import { useDirectRooms } from '../roomStore'
-import { RoomTypeIcon } from './RoomTypeIcon'
+import { RoomAvatar } from './RoomAvatar'
 
 type ContactsPanelProps = {
   onOpenRoom: (roomId: UUID) => void
@@ -39,7 +39,7 @@ export function ContactsPanel({ onOpenRoom }: ContactsPanelProps) {
           {directRooms.map((room) => (
             <Item key={room.roomId} variant="outline" render={<li />}>
               <ItemMedia variant="icon">
-                <RoomTypeIcon type={room.type} />
+                <RoomAvatar room={room} />
               </ItemMedia>
               <ItemContent>
                 <ItemTitle>{roomDisplayName(room)}</ItemTitle>

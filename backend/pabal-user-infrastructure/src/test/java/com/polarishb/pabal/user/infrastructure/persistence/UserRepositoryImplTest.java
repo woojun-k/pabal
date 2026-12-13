@@ -24,7 +24,7 @@ class UserRepositoryImplTest extends AbstractUserPostgresDataJpaTest {
         UUID userId = UUID.randomUUID();
         UUID tenantId = UUID.randomUUID();
         Instant now = Instant.parse("2026-04-08T00:00:00Z");
-        User user = User.create(userId, tenantId, "Alice", now);
+        User user = User.create(userId, tenantId, "Alice", null, now);
 
         PersistedUser saved = userRepository.save(user);
         Optional<PersistedUser> found = userRepository.findByTenantIdAndId(tenantId, userId);
@@ -43,7 +43,7 @@ class UserRepositoryImplTest extends AbstractUserPostgresDataJpaTest {
         UUID userId = UUID.randomUUID();
         UUID tenantId = UUID.randomUUID();
         Instant now = Instant.parse("2026-04-08T00:00:00Z");
-        User user = User.create(userId, tenantId, "Alice", now);
+        User user = User.create(userId, tenantId, "Alice", null, now);
         User disabledUser = user.disable(now.plusSeconds(60));
 
         userRepository.save(disabledUser);
@@ -60,12 +60,12 @@ class UserRepositoryImplTest extends AbstractUserPostgresDataJpaTest {
         UUID otherTenantUserId = UUID.randomUUID();
         UUID missingUserId = UUID.randomUUID();
         Instant now = Instant.parse("2026-04-08T00:00:00Z");
-        User disabledUser = User.create(disabledUserId, tenantId, "Disabled", now)
+        User disabledUser = User.create(disabledUserId, tenantId, "Disabled", null, now)
                 .disable(now.plusSeconds(60));
 
-        userRepository.save(User.create(activeUserId, tenantId, "Active", now));
+        userRepository.save(User.create(activeUserId, tenantId, "Active", null, now));
         userRepository.save(disabledUser);
-        userRepository.save(User.create(otherTenantUserId, otherTenantId, "Other Tenant", now));
+        userRepository.save(User.create(otherTenantUserId, otherTenantId, "Other Tenant", null, now));
 
         Set<UUID> activeIds = userRepository.findActiveIdsByTenantIdAndIds(
                 tenantId,

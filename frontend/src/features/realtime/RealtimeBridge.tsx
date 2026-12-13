@@ -5,7 +5,12 @@ import { notify, notifyRoomClosed, notifyRoomMessage } from '../notifications/no
 import { roomDisplayName } from '../rooms/roomName'
 import { useRoomStore } from '../rooms/roomStore'
 import { useRealtimeStore } from './realtimeStore'
-import { isMessageSentEvent, isRoomDeletedEvent } from '../../shared/realtime/eventGuards'
+import {
+  isMemberJoinedEvent,
+  isMemberLeftEvent,
+  isMessageSentEvent,
+  isRoomDeletedEvent,
+} from '../../shared/realtime/eventGuards'
 import type { UUID } from '../../shared/types/api'
 
 const findRoom = (roomId: UUID) =>
@@ -80,6 +85,14 @@ export function RealtimeBridge() {
         applyMessageEvent(event)
         applyRoomEvent(event, userId)
 
+        /* 이름을 정하지 않은 그룹은 멤버가 바뀌면 이름도 바뀐다 */
+        if (
+          (isMemberJoinedEvent(event) || isMemberLeftEvent(event)) &&
+          findRoom(event.chatRoomId)?.type === 'GROUP'
+        ) {
+          void loadRooms()
+        }
+
         if (!isMessageSentEvent(event) || event.payload.senderId === userId) {
           return
         }
@@ -99,6 +112,7 @@ export function RealtimeBridge() {
     accessToken,
     applyMessageEvent,
     applyRoomEvent,
+    loadRooms,
     markReadUpTo,
     roomIds,
     subscribeRoomEvents,

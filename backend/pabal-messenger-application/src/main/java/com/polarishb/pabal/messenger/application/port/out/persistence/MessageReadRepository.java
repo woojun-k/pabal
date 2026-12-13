@@ -2,6 +2,7 @@ package com.polarishb.pabal.messenger.application.port.out.persistence;
 
 import com.polarishb.pabal.messenger.contract.persistence.message.MessageState;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -22,6 +23,7 @@ public interface MessageReadRepository {
             Long cursor,
             int limit
     );
+    List<MessageState> findAllByTenantIdAndIds(UUID tenantId, Collection<UUID> ids);
     Map<UUID, Long> countUnreadByRooms(
             UUID tenantId,
             UUID userId,

@@ -79,7 +79,7 @@ class GetUserQueryHandlerTest {
         return new UserState(
                 userId,
                 tenantId,
-                "Alice",
+                "Alice", null,
                 status,
                 CREATED_AT,
                 UPDATED_AT,

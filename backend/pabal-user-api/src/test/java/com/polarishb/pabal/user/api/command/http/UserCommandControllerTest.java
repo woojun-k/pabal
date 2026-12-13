@@ -52,7 +52,7 @@ class UserCommandControllerTest {
         UUID userId = UUID.randomUUID();
         Instant createdAt = Instant.parse("2026-06-19T00:00:00Z");
         when(createUserCommandHandler.handle(any(CreateUserCommand.class)))
-                .thenReturn(new CreateUserResult(userId, tenantId, "Alice", "ACTIVE", createdAt));
+                .thenReturn(new CreateUserResult(userId, tenantId, "Alice", null, "ACTIVE", createdAt));
 
         mockMvc.perform(
                         post("/api/v1/users/me")

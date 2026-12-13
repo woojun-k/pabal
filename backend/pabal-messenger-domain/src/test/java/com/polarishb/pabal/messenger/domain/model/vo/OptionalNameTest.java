@@ -10,9 +10,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class OptionalNameTest {
 
     @Test
-    void constructor_accepts_null_blank_and_maximum_length_name() {
+    void constructor_treats_blank_as_absent_and_accepts_maximum_length_name() {
         assertThat(new OptionalName(null).valueOrNull()).isNull();
-        assertThat(new OptionalName("   ").valueOrNull()).isEmpty();
+        assertThat(new OptionalName("   ").valueOrNull()).isNull();
         assertThatCode(() -> new OptionalName("a".repeat(OptionalName.MAX_LENGTH))).doesNotThrowAnyException();
     }
 

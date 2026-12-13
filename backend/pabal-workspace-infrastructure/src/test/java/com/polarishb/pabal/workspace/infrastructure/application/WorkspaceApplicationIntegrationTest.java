@@ -207,6 +207,15 @@ class WorkspaceApplicationIntegrationTest extends AbstractWorkspacePostgresDataJ
         }
 
         @Override
+        public Map<UUID, String> findUserNamesInTenant(UUID tenantId, Set<UUID> userIds) {
+            Map<UUID, String> names = new HashMap<>();
+            for (UUID userId : findActiveUserIdsInTenant(tenantId, userIds)) {
+                names.put(userId, usersById.get(userId).name());
+            }
+            return names;
+        }
+
+        @Override
         public UserInfo getUserInfo(UUID userId) {
             return Optional.ofNullable(usersById.get(userId))
                     .orElseThrow();

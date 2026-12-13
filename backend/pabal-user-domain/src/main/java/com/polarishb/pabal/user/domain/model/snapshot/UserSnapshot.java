@@ -1,6 +1,7 @@
 package com.polarishb.pabal.user.domain.model.snapshot;
 
 import com.polarishb.pabal.user.domain.model.type.UserStatus;
+import com.polarishb.pabal.user.domain.model.vo.ProfileImageUrl;
 import com.polarishb.pabal.user.domain.model.vo.UserName;
 
 import java.time.Instant;
@@ -11,6 +12,7 @@ public record UserSnapshot(
         UUID id,
         UUID tenantId,
         UserName name,
+        ProfileImageUrl profileImageUrl,
         UserStatus status,
         Instant createdAt,
         Instant updatedAt

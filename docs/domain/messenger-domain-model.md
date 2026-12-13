@@ -20,7 +20,7 @@
 - `deleteImmediately`는 `PENDING_DELETION`인 채널만 `DELETED`로 바꾼다.
 - 비공개 채널, 그룹, 1:1 대화방은 ID를 알아도 직접 참여할 수 없다. 이 규칙은 `ChatRoom.canJoin()`과 `validateCanJoin()`에 있다.
 - 채널 이름은 한글, 영문, 숫자, `_`, `-`만 허용하고 소문자로 저장한다.
-- 그룹 이름을 주지 않으면 `RoomNameFormatter`가 참여자 UUID를 정렬하고 앞 8자리씩 최대 세 명까지 이어 이름을 만든다.
+- 그룹 이름을 주지 않으면 이름 없이 저장한다. 조회할 때 `RoomNameFormatter`가 현재 멤버의 이름을 정렬해 최대 세 명까지 이어 만든다.
 
 채널 삭제 설정은 모두 `pabal.messenger.channel-deletion`으로 시작한다.
 

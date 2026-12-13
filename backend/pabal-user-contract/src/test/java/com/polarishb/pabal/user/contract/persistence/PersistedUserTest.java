@@ -46,6 +46,6 @@ class PersistedUserTest {
     }
 
     private static UserState state(UUID id, UUID tenantId, String name) {
-        return new UserState(id, tenantId, name, UserStatus.DISABLED, CREATED_AT, UPDATED_AT, 7L);
+        return new UserState(id, tenantId, name, null, UserStatus.DISABLED, CREATED_AT, UPDATED_AT, 7L);
     }
 }
