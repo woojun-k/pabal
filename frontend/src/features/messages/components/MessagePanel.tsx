@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { BellIcon, CheckCheckIcon, EllipsisIcon, SearchIcon } from 'lucide-react'
 import { notify } from '@/features/notifications/notifications'
 import { RoomTypeIcon } from '@/features/rooms/components/RoomTypeIcon'
@@ -46,7 +46,26 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
     void loadMessages(roomId)
   }, [loadMessages, roomId])
 
-  const startEdit = (message: MessageView) => {
+  const handleLoadBefore = useCallback(
+    (sequence: number) => loadMessagesBefore(roomId, sequence),
+    [loadMessagesBefore, roomId],
+  )
+
+  const handleReact = useCallback(
+    (message: MessageView, emoji: string) => {
+      if (currentUserId) {
+        void toggleReaction(roomId, message.messageId, currentUserId, emoji)
+      }
+    },
+    [currentUserId, roomId, toggleReaction],
+  )
+
+  const handleDelete = useCallback(
+    (message: MessageView) => void deleteTextMessage(roomId, message.messageId),
+    [deleteTextMessage, roomId],
+  )
+
+  const startEdit = useCallback((message: MessageView) => {
     setEditingMessage(message)
     setDraft(
       draftFromContent(
@@ -54,7 +73,7 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
         (userId) => useUserStore.getState().users[userId]?.name ?? unknownUserName,
       ),
     )
-  }
+  }, [])
 
   const resetComposer = () => {
     setEditingMessage(null)
@@ -116,14 +135,10 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
           messages={messages}
           currentUserId={currentUserId}
           isLoading={isLoading}
-          onLoadBefore={(sequence) => loadMessagesBefore(roomId, sequence)}
-          onReact={(message, emoji) => {
-            if (currentUserId) {
-              void toggleReaction(roomId, message.messageId, currentUserId, emoji)
-            }
-          }}
+          onLoadBefore={handleLoadBefore}
+          onReact={handleReact}
           onEdit={startEdit}
-          onDelete={(message) => void deleteTextMessage(roomId, message.messageId)}
+          onDelete={handleDelete}
         />
       </div>
       <MessageComposer

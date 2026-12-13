@@ -306,6 +306,54 @@ test('위로 스크롤하면 이전 메시지가 대화의 시작까지 이어�
   expect(await messageNumbers(bob)).toEqual(range(1, 70))
 })
 
+test('메시지가 보내지는 동안과 보내진 뒤에 대화의 위치가 흔들리지 않는다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await bob.close()
+  await sendMany(alice, roomPath, 1, 30)
+  await alice.bringToFront()
+  await expect(message(alice, '메시지 30번')).toBeInViewport()
+
+  let respond = () => {}
+  const canRespond = new Promise<void>((resolve) => {
+    respond = resolve
+  })
+  /* MESSAGE_SENT가 먼저 확정하지 못하도록 요청이 서버에 닿기 전에 붙잡는다 */
+  await alice.route(/\/messages$/, async (route) => {
+    await canRespond
+    await route.continue()
+  })
+
+  await send(alice, '보내는 메시지')
+  const sending = message(alice, '보내는 메시지').getByText('보내는 중')
+  await expect(sending).toHaveCount(1)
+  await expect(message(alice, '보내는 메시지')).toBeInViewport({ ratio: 1 })
+  const positionWhileSending = await message(alice, '메시지 30번').boundingBox()
+
+  respond()
+  await expect(sending).toHaveCount(0)
+  expect(await message(alice, '메시지 30번').boundingBox()).toEqual(positionWhileSending)
+})
+
+test('지난 대화를 읽던 중 받은 메시지는 자리를 지키고, 보낸 메시지는 맨 아래로 내려가 보여 준다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await sendMany(alice, roomPath, 1, 30)
+  await bob.bringToFront()
+  await bob.goto(roomPath)
+  await expect(message(bob, '메시지 30번')).toBeInViewport()
+  await scrollMessages(bob, -10_000)
+  await expect(message(bob, '메시지 1번')).toBeInViewport()
+
+  await sendMany(alice, roomPath, 31, 31)
+  await expect(message(bob, '메시지 31번')).toHaveCount(1)
+  await expect(message(bob, '메시지 1번')).toBeInViewport()
+
+  await send(bob, '확인했어요')
+  await expect(message(bob, '확인했어요')).toBeInViewport()
+
+  await sendMany(alice, roomPath, 32, 32)
+  await expect(message(bob, '메시지 32번')).toBeInViewport()
+})
+
 test('지난 대화를 읽던 중 많은 메시지를 놓쳐도 자리를 지키고 아래로 이어진다', async ({ context }) => {
   /* 한 페이지보다 많은 메시지를 만드느라 오래 걸린다 */
   test.slow()

@@ -1,3 +1,5 @@
+import { memo } from 'react'
+import { cn } from 'cn'
 import { PencilIcon, ReplyIcon, SmilePlusIcon, Trash2Icon } from 'lucide-react'
 import { MentionText } from '@/features/users/components/MentionText'
 import { UserAvatar } from '@/features/users/components/UserAvatar'
@@ -28,7 +30,8 @@ const quickReactions = [
   { value: '🎉', name: '축하해요' },
 ]
 
-export function MessageItem({
+/* 메시지가 많으면 새 메시지를 받거나 글자를 입력할 때마다 전부 다시 그리느라 화면이 멈춘다 */
+export const MessageItem = memo(function MessageItem({
   message,
   currentUserId,
   isGrouped,
@@ -40,6 +43,7 @@ export function MessageItem({
   const sender = useUser(message.senderId)
   const senderName = sender?.name ?? `사용자 ${message.senderId.slice(-4)}`
   const isDeleted = message.status === 'DELETED'
+  const isSending = message.deliveryStatus === 'sending'
   const isEdited = message.status === 'EDITED'
   const variant = isDeleted ? 'outline' : isMine ? 'default' : 'muted'
 
@@ -63,10 +67,15 @@ export function MessageItem({
         {/* 좁은 화면에서도 말풍선 옆에 버튼 자리를 남긴다 */}
         <Bubble
           variant={variant}
-          className={isMine ? 'max-w-[min(80%,calc(100%-7.5rem))]' : 'max-w-[min(80%,calc(100%-4rem))]'}
+          className={cn(
+            isMine ? 'max-w-[min(80%,calc(100%-7.5rem))]' : 'max-w-[min(80%,calc(100%-4rem))]',
+            /* 대부분 바로 보내지므로 늦어질 때만 흐리게 한다. 글자를 넣었다 빼면 대화 전체가 위아래로 흔들린다 */
+            isSending && 'opacity-60 transition-opacity delay-500 starting:opacity-100',
+          )}
         >
           <BubbleContent className="whitespace-pre-wrap">
             {isDeleted ? '삭제된 메시지입니다' : <MentionText content={message.content} />}
+            {isSending && <span className="sr-only">보내는 중</span>}
           </BubbleContent>
           {!isDeleted && (
             /* 목록 항목은 content-visibility 때문에 영역 밖을 그리지 않으므로 위아래로 벗어나지 않게 둔다 */
@@ -106,10 +115,8 @@ export function MessageItem({
             onToggle={(emoji) => onReact(message, emoji)}
           />
         )}
-        {message.deliveryStatus && message.deliveryStatus !== 'sent' && (
-          <MessageFooter>{message.deliveryStatus}</MessageFooter>
-        )}
+        {message.deliveryStatus === 'failed' && <MessageFooter>{message.deliveryStatus}</MessageFooter>}
       </MessageContent>
     </Message>
   )
-}
+})
