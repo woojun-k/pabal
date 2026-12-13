@@ -181,6 +181,37 @@ test('멘션과 반응이 상대에게 전달된다', async ({ context }) => {
   await expect(received.getByRole('button', { name: '👍 반응 2명' })).toBeVisible()
 })
 
+test('방을 보다가 다른 화면으로 옮기면 그 방의 새 메시지를 알린다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await bob.getByRole('button', { name: '메시지', exact: true }).click()
+  await roomRow(bob, '가온').click()
+  await expect(composer(bob)).toBeVisible()
+  await send(alice, '안녕')
+  await expect(message(bob, '안녕')).toBeVisible()
+
+  await bob.getByRole('button', { name: '연락처', exact: true }).click()
+  await expect(bob).toHaveURL('/contacts')
+  await send(alice, '보고 있나요')
+
+  const contact = bob.getByRole('region', { name: '연락처' }).getByRole('button', { name: '가온' })
+  await expect(contact).toContainText('보고 있나요')
+  await expect(contact).toContainText('1개 안 읽음')
+  await expect(bob.getByText('New room message')).toBeVisible()
+
+  const readStatuses: number[] = []
+  bob.on('response', (response) => {
+    if (response.url().endsWith('/read-state')) {
+      readStatuses.push(response.status())
+    }
+  })
+  await bob.getByRole('button', { name: '메시지', exact: true }).first().click()
+  await expect(bob).toHaveURL(roomPath)
+  await expect(message(bob, '보고 있나요')).toBeVisible()
+  await expect(roomRow(bob, '가온')).not.toContainText('안 읽음')
+  await bob.waitForLoadState('networkidle')
+  expect(readStatuses).toEqual([204])
+})
+
 const connectionStatus = (page: Page, status: string) =>
   page.getByRole('heading', { name: status, exact: true })
 

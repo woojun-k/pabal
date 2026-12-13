@@ -28,13 +28,17 @@ export type RoomLoadStatus = 'loading' | 'ready' | 'error'
 
 type RoomState = {
   rooms: RoomResponse[]
+  /* 지금 화면에 보이는 방. 여기로 온 메시지는 알리지 않고 바로 읽음 처리한다 */
   activeRoomId: UUID | null
+  /* 다른 화면에서 메시지 화면으로 돌아올 때 다시 열 방 */
+  lastRoomId: UUID | null
   loadStatus: RoomLoadStatus
   isFetching: boolean
   isMutating: boolean
   error: ApiError | null
   loadRooms: () => Promise<void>
   selectRoom: (roomId: UUID | null) => Promise<void>
+  hideActiveRoom: () => void
   markReadUpTo: (roomId: UUID, lastReadMessageId: UUID) => Promise<void>
   resetRooms: () => void
   createDirectRoom: (request: GetOrCreateDirectRoomRequest) => Promise<UUID | null>
@@ -51,6 +55,7 @@ const sortRooms = (rooms: RoomResponse[]) =>
 export const useRoomStore = create<RoomState>((set, get) => ({
   rooms: [],
   activeRoomId: null,
+  lastRoomId: null,
   loadStatus: 'loading',
   isFetching: false,
   isMutating: false,
@@ -106,11 +111,12 @@ export const useRoomStore = create<RoomState>((set, get) => ({
   },
 
   selectRoom: async (roomId) => {
-    if (get().activeRoomId === roomId) {
+    const isAlreadyActive = get().activeRoomId === roomId
+    set({ activeRoomId: roomId, lastRoomId: roomId })
+
+    if (isAlreadyActive) {
       return
     }
-
-    set({ activeRoomId: roomId })
 
     if (!roomId) {
       return
@@ -124,6 +130,8 @@ export const useRoomStore = create<RoomState>((set, get) => ({
 
     await get().markReadUpTo(roomId, room.lastMessageId)
   },
+
+  hideActiveRoom: () => set({ activeRoomId: null }),
 
   markReadUpTo: async (roomId, lastReadMessageId) => {
     const token = sessionToken()
@@ -152,7 +160,7 @@ export const useRoomStore = create<RoomState>((set, get) => ({
   },
 
   resetRooms: () => {
-    set({ rooms: [], activeRoomId: null, loadStatus: 'loading', isFetching: false, error: null })
+    set({ rooms: [], activeRoomId: null, lastRoomId: null, loadStatus: 'loading', isFetching: false, error: null })
   },
 
   createDirectRoom: async (request) => {
