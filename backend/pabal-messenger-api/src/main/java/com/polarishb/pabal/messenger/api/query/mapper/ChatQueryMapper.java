@@ -73,6 +73,7 @@ public class ChatQueryMapper {
                 room.directPartnerId(),
                 room.status(),
                 room.lastMessageId(),
+                room.lastMessageSequence(),
                 room.lastMessageAt(),
                 room.lastMessagePreview(),
                 room.unreadCount(),

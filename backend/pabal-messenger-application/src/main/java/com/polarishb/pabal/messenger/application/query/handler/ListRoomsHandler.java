@@ -239,6 +239,7 @@ public class ListRoomsHandler implements QueryHandler<ListRoomsQuery, List<RoomD
                 directPartnerId,
                 room.status().name(),
                 room.lastMessageId(),
+                room.lastMessageSequenceOrZero(),
                 room.lastMessageAt(),
                 lastMessagePreviews.get(chatRoomId),
                 unreadCount,

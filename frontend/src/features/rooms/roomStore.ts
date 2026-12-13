@@ -183,12 +183,19 @@ export const useRoomStore = create<RoomState>((set, get) => ({
 
         if (isMessageSentEvent(event)) {
           const payload = event.payload
+
+          /* 다시 온 event이거나, 목록을 읽을 때 이미 들어 있던 메시지다 */
+          if (payload.sequence <= room.lastMessageSequence) {
+            return room
+          }
+
           const shouldCountUnread =
             payload.senderId !== currentUserId && state.activeRoomId !== event.chatRoomId
 
           return {
             ...room,
             lastMessageId: payload.messageId,
+            lastMessageSequence: payload.sequence,
             lastMessageAt: payload.createdAt,
             lastMessagePreview: payload.content,
             unreadCount: shouldCountUnread ? room.unreadCount + 1 : room.unreadCount,
@@ -206,7 +213,11 @@ export const useRoomStore = create<RoomState>((set, get) => ({
           return { ...room, lastMessagePreview: null }
         }
 
-        if (isMessageReadEvent(event) && event.payload.userId === currentUserId) {
+        if (
+          isMessageReadEvent(event) &&
+          event.payload.userId === currentUserId &&
+          event.payload.sequence >= room.lastMessageSequence
+        ) {
           return {
             ...room,
             unreadCount: 0,

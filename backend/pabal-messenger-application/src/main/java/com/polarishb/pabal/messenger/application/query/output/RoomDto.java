@@ -10,6 +10,7 @@ public record RoomDto(
         UUID directPartnerId,
         String status,
         UUID lastMessageId,
+        long lastMessageSequence,
         Instant lastMessageAt,
         String lastMessagePreview,
         long unreadCount,

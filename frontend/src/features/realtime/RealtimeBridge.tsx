@@ -11,6 +11,7 @@ import {
   isMemberLeftEvent,
   isMessageDeletedEvent,
   isMessageEditedEvent,
+  isMessageReadEvent,
   isMessageSentEvent,
   isRoomDeletedEvent,
   isRoomSubscriptionRevokedPayload,
@@ -51,6 +52,10 @@ const needsRoomReload = (room: RoomResponse, event: RoomEventEnvelope, userId: U
   }
   if (isMessageEditedEvent(event)) {
     return room.hasUnreadMention !== mentionsUser(event.payload.content, userId)
+  }
+  /* 마지막 메시지까지 읽었으면 이미 0이 됐다. 남아 있으면 중간까지만 읽은 것이다 */
+  if (isMessageReadEvent(event)) {
+    return event.payload.userId === userId
   }
   return isMessageDeletedEvent(event)
 }

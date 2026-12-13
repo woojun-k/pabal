@@ -134,6 +134,7 @@ class UserMessengerIntegrationTest {
                 .satisfies(room -> {
                     assertThat(room.name()).isEqualTo("나래");
                     assertThat(room.lastMessagePreview()).isEqualTo("안녕");
+                    assertThat(room.lastMessageSequence()).isEqualTo(1L);
                 });
         assertThat(listRoomsHandler.handle(new ListRoomsQuery(tenantId, participantId))).singleElement()
                 .satisfies(room -> assertThat(room.name()).isEqualTo("가온"));

@@ -124,6 +124,7 @@ const addMessage = (
   const messages = roomMessages(chatRoomId)
   messagesByRoomId.set(chatRoomId, [...messages, message])
   room.lastMessageId = message.messageId
+  room.lastMessageSequence = message.sequence
   room.lastMessageAt = message.createdAt
 
   for (const memberId of room.memberIds) {
@@ -185,6 +186,7 @@ const createRoom = (params: {
     type: params.type,
     status: 'ACTIVE',
     lastMessageId: null,
+    lastMessageSequence: 0,
     lastMessageAt: null,
     memberIds: [...new Set(params.memberIds)],
     joinedAtByUser: Object.fromEntries(
@@ -231,6 +233,7 @@ const appendSeedMessage = (
 
   messagesByRoomId.set(chatRoomId, [...roomMessages(chatRoomId), message])
   room.lastMessageId = message.messageId
+  room.lastMessageSequence = message.sequence
   room.lastMessageAt = message.createdAt
 
   if (senderId !== principal.userId) {
@@ -318,6 +321,7 @@ const toRoomResponse = (room: MockRoom, principal: MockPrincipal): RoomResponse 
       : null,
   status: room.status,
   lastMessageId: room.lastMessageId,
+  lastMessageSequence: room.lastMessageSequence,
   lastMessageAt: room.lastMessageAt,
   lastMessagePreview: lastMessagePreview(room),
   unreadCount: room.unreadByUser[principal.userId] ?? 0,
