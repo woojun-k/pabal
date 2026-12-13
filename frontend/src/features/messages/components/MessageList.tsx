@@ -1,4 +1,4 @@
-import { memo, useDeferredValue, useEffect } from 'react'
+import { memo, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect } from 'react'
 import { cn } from 'cn'
 import type { UUID } from '@/shared/types/api'
 import { Marker, MarkerContent } from '@/shared/ui/marker'
@@ -10,6 +10,7 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
   useMessageScroller,
+  useMessageScrollerScrollable,
 } from '@/shared/ui/message-scroller'
 import { isOptimisticMessage } from '@/shared/utils/messageReconciliation'
 import type { MessageView } from '../messageStore'
@@ -49,6 +50,24 @@ function ScrollToSending({ messages }: { messages: MessageView[] }) {
   return null
 }
 
+/* 반응이나 수정으로 메시지의 높이가 바뀌면 scroller는 한 프레임 늦게 맨 아래로 따라간다.
+   그동안 아래의 메시지가 밀렸다가 돌아오며 떨리므로 화면에 그리기 전에 맞춘다 */
+function KeepAtEnd({ messages }: { messages: MessageView[] }) {
+  const { scrollToEnd } = useMessageScroller()
+  const { end: canScrollDown } = useMessageScrollerScrollable()
+  const keepAtEnd = useEffectEvent(() => {
+    if (!canScrollDown) {
+      scrollToEnd()
+    }
+  })
+
+  useLayoutEffect(() => {
+    keepAtEnd()
+  }, [messages])
+
+  return null
+}
+
 /* 글자를 입력할 때마다 목록까지 다시 그리지 않는다 */
 export const MessageList = memo(function MessageList({
   title,
@@ -69,6 +88,7 @@ export const MessageList = memo(function MessageList({
   return (
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
       <ScrollToSending messages={latestMessages} />
+      <KeepAtEnd messages={messages} />
       <MessageScroller>
         <MessageScrollerViewport aria-label="메시지 목록" aria-busy={isLoading}>
           <MessageScrollerContent className="mx-auto w-full max-w-4xl gap-3 px-4 py-6">

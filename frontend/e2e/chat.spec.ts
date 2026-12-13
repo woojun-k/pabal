@@ -391,6 +391,32 @@ test('메시지가 보내지는 동안과 보내진 뒤에 대화의 위치가 �
   expect(await message(alice, '메시지 30번').boundingBox()).toEqual(positionWhileSending)
 })
 
+test('맨 아래를 보는 동안 반응이 달려도 마지막 메시지가 흔들리지 않는다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await bob.close()
+  await sendMany(alice, roomPath, 1, 30)
+  await alice.bringToFront()
+  await expect(message(alice, '메시지 30번')).toBeInViewport({ ratio: 1 })
+
+  /* 잠깐 밀렸다가 돌아오는 것도 찾도록 프레임마다 위치를 기록한다 */
+  const positions = await message(alice, '메시지 30번').evaluateHandle((element) => {
+    const tops = new Set<number>()
+    const record = () => {
+      tops.add(Math.round(element.getBoundingClientRect().top))
+      requestAnimationFrame(record)
+    }
+    record()
+    return tops
+  })
+  const target = message(alice, '메시지 27번')
+  await target.hover()
+  await target.getByRole('button', { name: '반응', exact: true }).click()
+  await alice.getByRole('button', { name: '좋아요' }).click()
+  await expect(target.getByRole('button', { name: '👍 반응 1명' })).toBeVisible()
+  await alice.waitForTimeout(500)
+  expect(await positions.evaluate((tops) => [...tops])).toHaveLength(1)
+})
+
 test('상대가 입력하는 동안에만 입력 중이라고 보여 준다', async ({ context }) => {
   const { alice, bob, roomPath } = await openDirectRoom(context)
   await bob.goto(roomPath)
