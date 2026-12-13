@@ -8,8 +8,9 @@ import { Alert, AlertDescription } from '@/shared/ui/alert'
 import { Badge } from '@/shared/ui/badge'
 import { Button } from '@/shared/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/ui/card'
-import { Field, FieldGroup, FieldLabel } from '@/shared/ui/field'
+import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/shared/ui/field'
 import { Input } from '@/shared/ui/input'
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/shared/ui/input-group'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
 import { Spinner } from '@/shared/ui/spinner'
 import { formatDateTime } from '@/shared/utils/dateTime'
@@ -34,15 +35,26 @@ export function DevAuthPanel() {
     roles,
     isIssuingToken,
     error,
+    createDevTenant,
     issueDevToken,
     clearSession,
   } = useAuthStore()
   const [userId, setUserId] = useState(() => activeUserId ?? createUuid())
-  const [tenantId, setTenantId] = useState(() => activeTenantId ?? createUuid())
+  const [tenantId, setTenantId] = useState(
+    () => activeTenantId ?? (env.backendMode === 'mock' ? createUuid() : ''),
+  )
   const [role, setRole] = useState(roles[0] ?? '')
   const isUserIdValid = isUuid(userId)
   const isTenantIdValid = isUuid(tenantId)
   const canSubmit = isUserIdValid && isTenantIdValid && !isIssuingToken
+
+  const handleCreateTenant = async () => {
+    const createdTenantId = await createDevTenant()
+
+    if (createdTenantId) {
+      setTenantId(createdTenantId)
+    }
+  }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -78,15 +90,21 @@ export function DevAuthPanel() {
                 spellCheck={false}
               />
             </Field>
-            <Field data-invalid={!isTenantIdValid}>
+            <Field data-invalid={tenantId !== '' && !isTenantIdValid}>
               <FieldLabel htmlFor="tenant-id">Tenant ID</FieldLabel>
-              <Input
-                id="tenant-id"
-                value={tenantId}
-                onChange={(event) => setTenantId(event.target.value)}
-                aria-invalid={!isTenantIdValid}
-                spellCheck={false}
-              />
+              <InputGroup>
+                <InputGroupInput
+                  id="tenant-id"
+                  value={tenantId}
+                  onChange={(event) => setTenantId(event.target.value)}
+                  aria-invalid={tenantId !== '' && !isTenantIdValid}
+                  spellCheck={false}
+                />
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton onClick={() => void handleCreateTenant()}>새 tenant</InputGroupButton>
+                </InputGroupAddon>
+              </InputGroup>
+              <FieldDescription>백엔드에 있는 tenant여야 합니다. 없으면 새로 만드세요.</FieldDescription>
             </Field>
             <Field>
               <FieldLabel htmlFor="role">Local test role</FieldLabel>

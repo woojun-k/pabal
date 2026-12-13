@@ -5,8 +5,11 @@ import type { UUID } from '../types/api'
 const api = apiContract.apiPrefix
 
 export const apiPaths = {
+  devTenants: () => appPaths.devTenants,
   devToken: () => appPaths.devToken,
   health: () => appPaths.health,
+
+  me: () => `${api}/users/me`,
 
   chatRooms: () => `${api}/chat-rooms`,
   directRooms: () => `${api}/chat-rooms/direct`,

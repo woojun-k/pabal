@@ -73,6 +73,14 @@ export const handlers = [
     })
   }),
 
+  http.post(apiPaths.devTenants(), () => HttpResponse.json({ tenantId: crypto.randomUUID() })),
+
+  http.get(apiPaths.me(), ({ request }) => {
+    const principal = principalOrError(request)
+
+    return principal instanceof Response ? principal : HttpResponse.json(principal)
+  }),
+
   http.get(apiPaths.chatRooms(), ({ request }) => {
     const principal = principalOrError(request)
 

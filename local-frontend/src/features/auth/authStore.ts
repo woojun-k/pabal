@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { toApiError, type ApiError } from '../../shared/api/apiError'
 import { tokenStorage } from '../../shared/security/tokenStorage'
 import type { UUID } from '../../shared/types/api'
-import { issueLocalToken } from './authApi'
+import { createLocalTenant, ensureLocalUser, issueLocalToken } from './authApi'
 
 type AuthState = {
   accessToken: string | null
@@ -12,6 +12,7 @@ type AuthState = {
   isIssuingToken: boolean
   error: ApiError | null
   hydrate: () => void
+  createDevTenant: () => Promise<UUID | null>
   issueDevToken: (userId: UUID, tenantId: UUID, roles?: string[]) => Promise<void>
   clearSession: () => void
 }
@@ -36,11 +37,23 @@ export const useAuthStore = create<AuthState>((set) => ({
     })
   },
 
+  createDevTenant: async () => {
+    set({ error: null })
+
+    try {
+      return await createLocalTenant('Local tenant')
+    } catch (error) {
+      set({ error: toApiError(error) })
+      return null
+    }
+  },
+
   issueDevToken: async (userId, tenantId, roles = []) => {
     set({ isIssuingToken: true, error: null })
 
     try {
       const response = await issueLocalToken({ userId, tenantId, roles })
+      await ensureLocalUser(response.accessToken, `Local ${userId.slice(-4)}`)
       const session = {
         accessToken: response.accessToken,
         userId,

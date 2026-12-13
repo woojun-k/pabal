@@ -5,6 +5,7 @@ export const appPaths = {
   apiPrefix: '/api/v1',
   actuatorPrefix: '/actuator',
   devPrefix: '/dev',
+  devTenants: '/dev/tenants',
   devToken: '/dev/token',
   health: '/actuator/health',
   websocket: '/websocket',

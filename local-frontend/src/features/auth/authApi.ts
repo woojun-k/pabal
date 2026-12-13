@@ -1,5 +1,7 @@
+import { toApiError } from '../../shared/api/apiError'
 import { httpClient } from '../../shared/api/httpClient'
 import { apiPaths } from '../../shared/api/apiPaths'
+import { createBearerAuthorization } from '../../shared/security/session'
 import type { LocalTokenResponse, UUID } from '../../shared/types/api'
 
 export type IssueLocalTokenParams = {
@@ -21,4 +23,24 @@ export const issueLocalToken = async (params: IssueLocalTokenParams) => {
   )
 
   return response.data
+}
+
+export const createLocalTenant = async (name: string) => {
+  const response = await httpClient.post<{ tenantId: UUID }>(apiPaths.devTenants(), { name })
+  return response.data.tenantId
+}
+
+/* 토큰 발급은 user를 만들지 않는다. user가 없으면 채팅 API가 403을 반환하므로 처음 쓰는 ID면 만든다 */
+export const ensureLocalUser = async (accessToken: string, name: string) => {
+  const config = { headers: { Authorization: createBearerAuthorization(accessToken) } }
+
+  try {
+    await httpClient.get(apiPaths.me(), config)
+  } catch (error) {
+    if (toApiError(error).status !== 404) {
+      throw error
+    }
+
+    await httpClient.post(apiPaths.me(), { name }, config)
+  }
 }

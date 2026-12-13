@@ -17,11 +17,12 @@ const isUnauthenticatedRequest = (url?: string) => {
     return false
   }
 
-  return pathnameOf(url) === appPaths.devToken
+  return pathnameOf(url).startsWith(`${appPaths.devPrefix}/`)
 }
 
 httpClient.interceptors.request.use((config) => {
-  if (!isUnauthenticatedRequest(config.url)) {
+  /* 세션을 저장하기 전의 요청은 Authorization을 직접 넣는다 */
+  if (!isUnauthenticatedRequest(config.url) && !config.headers.has('Authorization')) {
     Object.assign(config.headers, createAuthHeaders())
   }
 
