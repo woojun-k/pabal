@@ -1,13 +1,12 @@
 import { useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { useNotificationStore } from '../../features/notifications/notificationStore'
-import { useRoomStore } from '../../features/rooms/roomStore'
-import { roomsPath } from '../paths'
+import { dismissRoomMessage } from '@/features/notifications/notifications'
+import { useRoomStore } from '@/features/rooms/roomStore'
+import { roomsPath } from './paths'
 
 export function useRoomRouteSync() {
   const params = useParams()
   const navigate = useNavigate()
-  const clearNotificationsForRoom = useNotificationStore((state) => state.clearNotificationsForRoom)
   const rooms = useRoomStore((state) => state.rooms)
   const loadStatus = useRoomStore((state) => state.loadStatus)
   const selectRoom = useRoomStore((state) => state.selectRoom)
@@ -17,9 +16,9 @@ export function useRoomRouteSync() {
      클릭뿐 아니라 딥링크·뒤로가기로 들어와도 해당 방 알림이 지워진다 */
   useEffect(() => {
     if (roomId) {
-      clearNotificationsForRoom(roomId)
+      dismissRoomMessage(roomId)
     }
-  }, [clearNotificationsForRoom, roomId])
+  }, [roomId])
 
   useEffect(() => {
     if (!roomId) {

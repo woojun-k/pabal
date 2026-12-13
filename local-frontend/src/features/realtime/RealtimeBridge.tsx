@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useAuthStore } from '../auth/authStore'
 import { useMessageStore } from '../messages/messageStore'
-import { useNotificationStore } from '../notifications/notificationStore'
+import { notify, notifyRoomMessage } from '../notifications/notifications'
 import { useRoomStore } from '../rooms/roomStore'
 import { useRealtimeStore } from './realtimeStore'
 import { isMessageSentEvent } from '../../shared/realtime/eventGuards'
@@ -23,7 +23,6 @@ export function RealtimeBridge() {
   const applyMessageEvent = useMessageStore((state) => state.applyRoomEvent)
   const applyRoomEvent = useRoomStore((state) => state.applyRoomEvent)
   const loadRooms = useRoomStore((state) => state.loadRooms)
-  const addNotification = useNotificationStore((state) => state.addNotification)
   const roomIds = useMemo(() => (roomIdsKey ? roomIdsKey.split('|') : []), [roomIdsKey])
   const activeRoomIdRef = useRef(activeRoomId)
 
@@ -48,7 +47,7 @@ export function RealtimeBridge() {
     }
 
     const subscription = subscribeUserControl((payload) => {
-      addNotification({
+      notify({
         kind: 'warning',
         title: 'Room subscription revoked',
         message: payload.chatRoomId,
@@ -57,7 +56,7 @@ export function RealtimeBridge() {
     })
 
     return () => subscription.unsubscribe()
-  }, [accessToken, addNotification, loadRooms, subscribeUserControl])
+  }, [accessToken, loadRooms, subscribeUserControl])
 
   useEffect(() => {
     if (!accessToken || !tenantId || roomIds.length === 0) {
@@ -74,12 +73,7 @@ export function RealtimeBridge() {
           event.payload.senderId !== userId &&
           event.chatRoomId !== activeRoomIdRef.current
         ) {
-          addNotification({
-            kind: 'info',
-            title: 'New room message',
-            message: event.chatRoomId,
-            roomId: event.chatRoomId,
-          })
+          notifyRoomMessage(event.chatRoomId)
         }
       }),
     )
@@ -89,7 +83,6 @@ export function RealtimeBridge() {
     }
   }, [
     accessToken,
-    addNotification,
     applyMessageEvent,
     applyRoomEvent,
     roomIds,
@@ -108,10 +101,11 @@ export function RealtimeBridge() {
         return
       }
 
-      addNotification({
+      notify({
         kind: 'info',
         title: payload.status === 'STARTED' ? 'Typing started' : 'Typing stopped',
         message: payload.userId,
+        key: `typing:${payload.userId}`,
       })
     })
 
@@ -121,7 +115,6 @@ export function RealtimeBridge() {
   }, [
     activeRoomId,
     accessToken,
-    addNotification,
     subscribeTyping,
     tenantId,
     userId,

@@ -5,6 +5,8 @@
 - 범위: 디렉토리 구조, 컴포넌트 분류, 디자인 토큰 체계, Tailwind 도입·운영 규칙, 마이그레이션 로드맵
 - 범위 외: 비주얼 리디자인(색/타이포 변경), 다크모드 값 정의, 단위 테스트 인프라(vitest), 라우팅 URL 스킴 상세(별도 스펙)
 
+> **2026-12-13 개정.** 화면 전체를 shadcn/ui로 옮기고 `App.css`와 legacy alias를 삭제했다. §3의 `app/`은 `routes`, `pages`, `layout`으로 나뉘었고, import 방향은 lint로 강제한다. 토큰 이름은 §4 대신 shadcn/ui의 이름을 쓴다. 현재 구조는 [README](../../README.md#structure)를 기준으로 한다.
+
 ## 1. 배경
 
 `local-frontend/`는 React 19 + TypeScript + Vite 8 + zustand 기반 채팅 클라이언트 프로토타입이다.

@@ -1,10 +1,15 @@
-import { ContactsMain } from '../../features/rooms/components/ContactsMain'
-import { useDirectRooms } from '../../features/rooms/roomStore'
-import { useAppNavigation } from '../navigation'
+import { ContactsPanel } from '@/features/rooms/components/ContactsPanel'
+import { ContactsSidebar } from '@/features/rooms/components/ContactsSidebar'
+import { useAppNavigation } from './useAppNavigation'
 
 export function ContactsRoute() {
   const { goToRoom } = useAppNavigation()
-  const directRooms = useDirectRooms()
 
-  return <ContactsMain directRooms={directRooms} onOpenRoom={goToRoom} />
+  return <ContactsPanel onOpenRoom={goToRoom} />
+}
+
+export function ContactsSidebarRoute() {
+  const { goToRoom } = useAppNavigation()
+
+  return <ContactsSidebar onSelectRoom={goToRoom} />
 }

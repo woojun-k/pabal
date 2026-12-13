@@ -61,9 +61,11 @@ Working plan for the Pabal chat frontend on the `front` branch.
 
 ## Phase 5: App Shell
 
-- [ ] Build responsive two-pane chat layout.
-- [ ] Add Android-width layout behavior.
-- [ ] Add loading, empty, and error states.
+- [x] Build responsive two-pane chat layout.
+- [x] Add Android-width layout behavior.
+- [x] Add loading, empty, and error states.
+- [ ] Replace placeholder values: workspace names, profile name, and the fixed "오늘" day marker.
+- [ ] Implement the controls marked "준비 중": search, reactions, attachments, mentions, room menu.
 - [ ] Add Tauri packaging only after web MVP is usable.
 
 ## Known Backend Gaps
