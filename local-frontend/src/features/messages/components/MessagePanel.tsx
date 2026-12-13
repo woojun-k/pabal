@@ -58,13 +58,14 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
       return
     }
 
+    /* 응답을 기다리는 동안 입력한 다음 메시지를 지우지 않도록 요청 전에 비운다 */
+    resetComposer()
+
     if (editingMessage) {
       await editTextMessage(roomId, editingMessage.messageId, text)
     } else {
       await sendTextMessage(roomId, currentUserId, text)
     }
-
-    resetComposer()
   }
 
   const handleMarkRead = async () => {

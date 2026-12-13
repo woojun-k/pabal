@@ -1,4 +1,4 @@
-import type { FormEvent } from 'react'
+import type { FormEvent, KeyboardEvent } from 'react'
 import { AtSignIcon, PlusIcon, SmileIcon } from 'lucide-react'
 import { IconButton } from '@/shared/components/IconButton'
 import { apiContract } from '@/shared/constants/apiContract'
@@ -6,6 +6,7 @@ import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
+  InputGroupText,
   InputGroupTextarea,
 } from '@/shared/ui/input-group'
 
@@ -36,6 +37,19 @@ export function MessageComposer({
     onSubmit()
   }
 
+  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    /* 한글을 조합하는 중의 Enter는 글자를 확정하는 키이므로 전송하지 않는다 */
+    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) {
+      return
+    }
+
+    event.preventDefault()
+
+    if (canSubmit) {
+      onSubmit()
+    }
+  }
+
   return (
     <form className="mx-auto w-full max-w-4xl shrink-0 px-4 pb-4" onSubmit={handleSubmit}>
       {/* InputGroup은 안에 비활성 버튼이 하나라도 있으면 전체를 흐리게 한다. 입력은 항상 가능하므로 되돌린다 */}
@@ -45,6 +59,7 @@ export function MessageComposer({
           rows={1}
           value={content}
           onChange={(event) => onChange(event.target.value)}
+          onKeyDown={handleKeyDown}
           placeholder={label}
           aria-label={label}
           maxLength={apiContract.message.contentMaxLength}
@@ -60,6 +75,7 @@ export function MessageComposer({
             <AtSignIcon />
           </IconButton>
           <div className="ml-auto flex items-center gap-2">
+            <InputGroupText className="hidden text-xs sm:flex">Enter 전송 · Shift+Enter 줄바꿈</InputGroupText>
             {isEditing && (
               <InputGroupButton size="sm" onClick={onCancelEdit}>
                 취소
