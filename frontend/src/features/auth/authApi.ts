@@ -30,8 +30,13 @@ export const createLocalTenant = async (name: string) => {
   return response.data.tenantId
 }
 
+export type LocalUserProfile = {
+  name: string
+  profileImageUrl: string | null
+}
+
 /* 토큰 발급은 user를 만들지 않는다. user가 없으면 채팅 API가 403을 반환하므로 처음 쓰는 ID면 만든다 */
-export const ensureLocalUser = async (accessToken: string, name: string) => {
+export const ensureLocalUser = async (accessToken: string, profile: LocalUserProfile) => {
   const config = { headers: { Authorization: createBearerAuthorization(accessToken) } }
 
   try {
@@ -41,6 +46,6 @@ export const ensureLocalUser = async (accessToken: string, name: string) => {
       throw error
     }
 
-    await httpClient.post(apiPaths.me(), { name }, config)
+    await httpClient.post(apiPaths.me(), profile, config)
   }
 }

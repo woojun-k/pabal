@@ -55,8 +55,8 @@ class MessageSendConnectionUsageIntegrationTest {
         UUID tenantId = createTenantCommandHandler.handle(new CreateTenantCommand("Tenant")).tenantId();
         UUID senderId = UUID.randomUUID();
         UUID participantId = UUID.randomUUID();
-        createUserCommandHandler.handle(new CreateUserCommand(senderId, tenantId, "Sender"));
-        createUserCommandHandler.handle(new CreateUserCommand(participantId, tenantId, "Participant"));
+        createUserCommandHandler.handle(new CreateUserCommand(senderId, tenantId, "Sender", null));
+        createUserCommandHandler.handle(new CreateUserCommand(participantId, tenantId, "Participant", null));
         UUID chatRoomId = getOrCreateDirectRoomCommandHandler.handle(
                 new GetOrCreateDirectRoomCommand(tenantId, senderId, participantId)
         ).chatRoomId();

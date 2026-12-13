@@ -19,7 +19,7 @@ class TenantUserEntityTimestampMappingTest {
         UserState state = new UserState(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                "Alice",
+                "Alice", null,
                 UserStatus.ACTIVE,
                 CREATED_AT,
                 UPDATED_AT,

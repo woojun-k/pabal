@@ -17,6 +17,7 @@ export type RoomEventType =
   | 'MESSAGE_SENT'
   | 'MESSAGE_EDITED'
   | 'MESSAGE_DELETED'
+  | 'MESSAGE_REACTION_CHANGED'
   | 'MESSAGE_READ'
   | 'MEMBER_JOINED'
   | 'MEMBER_LEFT'
@@ -45,6 +46,15 @@ export type MessageDeletedRealtimePayload = {
   chatRoomId: UUID
   sequence: number
   deletedAt: Instant
+}
+
+export type MessageReactionChangedRealtimePayload = {
+  messageId: UUID
+  chatRoomId: UUID
+  sequence: number
+  userId: UUID
+  emoji: string
+  reacted: boolean
 }
 
 export type MessageReadRealtimePayload = {
@@ -79,6 +89,7 @@ export type RoomEventPayload =
   | MessageSentRealtimePayload
   | MessageEditedRealtimePayload
   | MessageDeletedRealtimePayload
+  | MessageReactionChangedRealtimePayload
   | MessageReadRealtimePayload
   | MemberJoinedRealtimePayload
   | MemberLeftRealtimePayload

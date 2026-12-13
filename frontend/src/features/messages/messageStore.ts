@@ -3,6 +3,7 @@ import { toApiError, type ApiError } from '../../shared/api/apiError'
 import {
   isMessageDeletedEvent,
   isMessageEditedEvent,
+  isMessageReactionChangedEvent,
   isMessageSentEvent,
 } from '../../shared/realtime/eventGuards'
 import type { MessagePageResponse, UUID } from '../../shared/types/api'
@@ -10,6 +11,8 @@ import type { RoomEventEnvelope } from '../../shared/types/realtime'
 import {
   applyMessageDeletedPayload,
   applyMessageEditedPayload,
+  applyReactionChangedPayload,
+  confirmSentMessage,
   createOptimisticMessage,
   isOptimisticMessage,
   mapPageMessagesToSent,
@@ -28,6 +31,7 @@ import {
   markRead,
   sendMessage,
   sendReply,
+  setReaction,
 } from './messagesApi'
 
 export type { MessageDeliveryStatus }
@@ -54,6 +58,7 @@ type MessageState = {
   ) => Promise<void>
   editTextMessage: (chatRoomId: UUID, messageId: UUID, newContent: string) => Promise<void>
   deleteTextMessage: (chatRoomId: UUID, messageId: UUID) => Promise<void>
+  toggleReaction: (chatRoomId: UUID, messageId: UUID, userId: UUID, emoji: string) => Promise<void>
   markRoomRead: (chatRoomId: UUID) => Promise<void>
   applyRoomEvent: (event: RoomEventEnvelope) => void
   resetMessages: () => void
@@ -111,6 +116,9 @@ const updateRoomMessages = (
 /* 사용자를 바꾸기 전에 보낸 요청의 응답이 새 사용자의 상태에 섞이지 않게 한다.
    resetMessages가 세대를 올리면 이전 세대의 요청은 결과를 반영하지 못한다 */
 let sessionGeneration = 0
+
+/* 응답을 기다리는 반응. 추가와 취소 요청의 순서가 뒤바뀌지 않도록 끝날 때까지 같은 반응을 다시 보내지 않는다 */
+const pendingReactions = new Set<string>()
 
 type MessageStateUpdate = Partial<MessageState> | ((state: MessageState) => Partial<MessageState>)
 
@@ -184,7 +192,7 @@ export const useMessageStore = create<MessageState>((setState, get) => ({
       set((state) => ({
         isSending: false,
         rooms: updateRoomMessages(state.rooms, chatRoomId, (roomState) =>
-          mergeMessagesByClientMessageId(roomState.messages, [confirmed]),
+          confirmSentMessage(roomState.messages, confirmed),
         ),
       }))
     } catch (error) {
@@ -233,7 +241,7 @@ export const useMessageStore = create<MessageState>((setState, get) => ({
       set((state) => ({
         isSending: false,
         rooms: updateRoomMessages(state.rooms, chatRoomId, (roomState) =>
-          mergeMessagesByClientMessageId(roomState.messages, [confirmed]),
+          confirmSentMessage(roomState.messages, confirmed),
         ),
       }))
     } catch (error) {
@@ -298,6 +306,46 @@ export const useMessageStore = create<MessageState>((setState, get) => ({
     }
   },
 
+  toggleReaction: async (chatRoomId, messageId, userId, emoji) => {
+    const set = currentSessionSet()
+    const message = get().rooms[chatRoomId]?.messages.find(
+      (candidate) => candidate.messageId === messageId,
+    )
+    const pendingKey = `${messageId}:${userId}:${emoji}`
+
+    if (!message || isOptimisticMessage(message) || pendingReactions.has(pendingKey)) {
+      return
+    }
+
+    const reacted = !message.reactions.some(
+      (reaction) => reaction.emoji === emoji && reaction.userIds.includes(userId),
+    )
+    const apply = (isReacted: boolean) =>
+      set((state) => ({
+        rooms: updateRoomMessages(state.rooms, chatRoomId, (roomState) =>
+          applyReactionChangedPayload(roomState.messages, {
+            messageId,
+            userId,
+            emoji,
+            reacted: isReacted,
+          }),
+        ),
+      }))
+
+    pendingReactions.add(pendingKey)
+    set({ error: null })
+    apply(reacted)
+
+    try {
+      await setReaction(chatRoomId, messageId, emoji, reacted)
+    } catch (error) {
+      apply(!reacted)
+      set({ error: toApiError(error) })
+    } finally {
+      pendingReactions.delete(pendingKey)
+    }
+  },
+
   markRoomRead: async (chatRoomId) => {
     const set = currentSessionSet()
     const lastMessage = [...(get().rooms[chatRoomId]?.messages ?? [])]
@@ -320,7 +368,7 @@ export const useMessageStore = create<MessageState>((setState, get) => ({
       const message = messageFromSentPayload(event.payload)
       setState((state) => ({
         rooms: updateRoomMessages(state.rooms, event.chatRoomId, (roomState) =>
-          mergeMessagesByClientMessageId(roomState.messages, [message]),
+          confirmSentMessage(roomState.messages, message),
         ),
       }))
       return
@@ -330,6 +378,15 @@ export const useMessageStore = create<MessageState>((setState, get) => ({
       setState((state) => ({
         rooms: updateRoomMessages(state.rooms, event.chatRoomId, (roomState) =>
           applyMessageEditedPayload(roomState.messages, event.payload),
+        ),
+      }))
+      return
+    }
+
+    if (isMessageReactionChangedEvent(event)) {
+      setState((state) => ({
+        rooms: updateRoomMessages(state.rooms, event.chatRoomId, (roomState) =>
+          applyReactionChangedPayload(roomState.messages, event.payload),
         ),
       }))
       return

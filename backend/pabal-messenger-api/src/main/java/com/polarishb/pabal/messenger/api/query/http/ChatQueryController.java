@@ -2,11 +2,13 @@ package com.polarishb.pabal.messenger.api.query.http;
 
 import com.polarishb.pabal.messenger.api.query.http.response.MessagePageResponse;
 import com.polarishb.pabal.messenger.api.query.http.response.MessageResponse;
+import com.polarishb.pabal.messenger.api.query.http.response.RoomMemberResponse;
 import com.polarishb.pabal.messenger.api.query.http.response.RoomResponse;
 import com.polarishb.pabal.messenger.api.query.http.response.UnreadCountResponse;
 import com.polarishb.pabal.messenger.api.query.mapper.ChatQueryMapper;
 import com.polarishb.pabal.messenger.application.query.handler.GetUnreadCountHandler;
 import com.polarishb.pabal.messenger.application.query.handler.ListMessagesHandler;
+import com.polarishb.pabal.messenger.application.query.handler.ListRoomMembersHandler;
 import com.polarishb.pabal.messenger.application.query.handler.ListRoomsHandler;
 import com.polarishb.pabal.messenger.application.query.handler.ReadMessageHandler;
 import jakarta.validation.constraints.Max;
@@ -25,6 +27,7 @@ public class ChatQueryController {
 
     private final ChatQueryMapper chatQueryMapper;
     private final ListRoomsHandler listRoomsHandler;
+    private final ListRoomMembersHandler listRoomMembersHandler;
     private final ListMessagesHandler listMessagesHandler;
     private final ReadMessageHandler readMessageHandler;
     private final GetUnreadCountHandler getUnreadCountHandler;
@@ -33,6 +36,16 @@ public class ChatQueryController {
     public List<RoomResponse> listRooms(Authentication authentication) {
         return listRoomsHandler.handle(chatQueryMapper.toListRoomsQuery(authentication)).stream()
                 .map(chatQueryMapper::toRoomResponse)
+                .toList();
+    }
+
+    @GetMapping("/chat-rooms/{chatRoomId}/members")
+    public List<RoomMemberResponse> listRoomMembers(
+            @PathVariable UUID chatRoomId,
+            Authentication authentication
+    ) {
+        return listRoomMembersHandler.handle(chatQueryMapper.toListRoomMembersQuery(chatRoomId, authentication)).stream()
+                .map(chatQueryMapper::toRoomMemberResponse)
                 .toList();
     }
 

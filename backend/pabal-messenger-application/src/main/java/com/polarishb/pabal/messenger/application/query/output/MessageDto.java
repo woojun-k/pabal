@@ -1,6 +1,7 @@
 package com.polarishb.pabal.messenger.application.query.output;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public record MessageDto(
@@ -14,7 +15,8 @@ public record MessageDto(
         UUID replyToMessageId,
         Instant createdAt,
         Instant updatedAt,
-        Instant deletedAt
+        Instant deletedAt,
+        List<MessageReactionDto> reactions
 ) {
     private static final String DELETED_STATUS = "DELETED";
     private static final String DELETED_TOMBSTONE_VALUE = "[deleted]";
@@ -24,5 +26,9 @@ public record MessageDto(
             return DELETED_TOMBSTONE_VALUE;
         }
         return content;
+    }
+
+    public List<MessageReactionDto> reactions() {
+        return DELETED_STATUS.equals(status) ? List.of() : reactions;
     }
 }

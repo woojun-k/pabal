@@ -1,27 +1,39 @@
+import { useId, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { AtSignIcon, PlusIcon, SmileIcon } from 'lucide-react'
 import { IconButton } from '@/shared/components/IconButton'
 import { apiContract } from '@/shared/constants/apiContract'
+import type { UUID } from '@/shared/types/api'
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
-  InputGroupText,
   InputGroupTextarea,
 } from '@/shared/ui/input-group'
+import { addedEmojis, recordEmojiUsage } from '../emojiUsage'
+import { contentFromDraft, editDraft, insertMention, type MessageDraft } from '../messageDraft'
+import { mentionOptionId, useMentionPicker } from '../useMentionPicker'
+import { DraftHighlight } from './DraftHighlight'
+import { EmojiPicker } from './EmojiPicker'
+import { MentionList } from './MentionList'
 
 type MessageComposerProps = {
-  content: string
+  roomId: UUID
+  currentUserId: UUID | null
+  draft: MessageDraft
   placeholder: string
   isEditing: boolean
   isSending: boolean
-  onChange: (content: string) => void
+  onChange: (draft: MessageDraft) => void
   onSubmit: () => void
   onCancelEdit: () => void
 }
 
 export function MessageComposer({
-  content,
+  roomId,
+  currentUserId,
+  draft,
   placeholder,
   isEditing,
   isSending,
@@ -30,7 +42,57 @@ export function MessageComposer({
   onCancelEdit,
 }: MessageComposerProps) {
   const label = isEditing ? '메시지 수정' : placeholder
-  const canSubmit = !isSending && content.trim().length > 0
+  const listId = useId()
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const highlightRef = useRef<HTMLDivElement>(null)
+  const [caret, setCaret] = useState(0)
+  /* 멘션은 저장할 때 이름보다 길어지므로 실제로 보낼 본문으로 길이를 확인한다 */
+  const contentLength = contentFromDraft(draft).length
+  const canSubmit =
+    !isSending && contentLength > 0 && contentLength <= apiContract.message.contentMaxLength
+
+  const applyDraft = (next: MessageDraft, nextCaret: number) => {
+    /* 새 글자가 입력창에 들어간 뒤에 커서를 옮긴다 */
+    flushSync(() => {
+      onChange(next)
+      setCaret(nextCaret)
+    })
+    textareaRef.current?.focus()
+    textareaRef.current?.setSelectionRange(nextCaret, nextCaret)
+  }
+
+  const mentionPicker = useMentionPicker({
+    roomId,
+    currentUserId,
+    draft,
+    caret,
+    onPick: (query, member) => {
+      const inserted = insertMention(draft, query, member)
+      applyDraft(inserted.draft, inserted.caret)
+    },
+  })
+  const isMentionListOpen = mentionPicker.candidates.length > 0
+
+  /* 커서 자리에 넣고, 선택한 글자가 있으면 바꾼다 */
+  const insertText = (toInserted: (before: string) => string) => {
+    const { selectionStart, selectionEnd } = textareaRef.current ?? { selectionStart: 0, selectionEnd: 0 }
+    const before = draft.text.slice(0, selectionStart)
+    const inserted = toInserted(before)
+    const nextCaret = selectionStart + inserted.length
+    applyDraft(
+      editDraft(draft, before + inserted + draft.text.slice(selectionEnd), nextCaret),
+      nextCaret,
+    )
+  }
+
+  const startMention = () => insertText((before) => (/[\w@]$/.test(before) ? ' @' : '@'))
+
+  /* 휴대폰 키보드나 Win+.처럼 이모지 창을 거치지 않은 입력도 센다. 붙여넣기와 실행 취소는 고른 것이 아니므로 뺀다 */
+  const recordTypedEmojis = (text: string, inputType: string) => {
+    if (currentUserId && (inputType === 'insertText' || inputType === 'insertCompositionText')) {
+      recordEmojiUsage(currentUserId, addedEmojis(draft.text, text))
+    }
+  }
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -38,6 +100,10 @@ export function MessageComposer({
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mentionPicker.handleKeyDown(event)) {
+      return
+    }
+
     /* 한글을 조합하는 중의 Enter는 글자를 확정하는 키이므로 전송하지 않는다 */
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) {
       return
@@ -51,31 +117,67 @@ export function MessageComposer({
   }
 
   return (
-    <form className="mx-auto w-full max-w-4xl shrink-0 px-4 pb-4" onSubmit={handleSubmit}>
+    <form className="relative mx-auto w-full max-w-4xl shrink-0 px-4 pb-4" onSubmit={handleSubmit}>
+      {isMentionListOpen && (
+        <MentionList
+          id={listId}
+          members={mentionPicker.candidates}
+          activeIndex={mentionPicker.activeIndex}
+          onHover={mentionPicker.setActiveIndex}
+          onPick={mentionPicker.pick}
+        />
+      )}
       {/* InputGroup은 안에 비활성 버튼이 하나라도 있으면 전체를 흐리게 한다. 입력은 항상 가능하므로 되돌린다 */}
       <InputGroup className="bg-background! opacity-100!">
-        <InputGroupTextarea
-          className="max-h-36 min-h-10"
-          rows={1}
-          value={content}
-          onChange={(event) => onChange(event.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder={label}
-          aria-label={label}
-          maxLength={apiContract.message.contentMaxLength}
-        />
+        <div className="relative w-full">
+          <DraftHighlight ref={highlightRef} draft={draft} />
+          <InputGroupTextarea
+            ref={textareaRef}
+            className="relative block max-h-36 min-h-10 scrollbar-thin scrollbar-gutter-stable"
+            rows={1}
+            value={draft.text}
+            onChange={(event) => {
+              const { value, selectionEnd } = event.target
+              setCaret(selectionEnd)
+              recordTypedEmojis(value, (event.nativeEvent as InputEvent).inputType)
+              onChange(editDraft(draft, value, selectionEnd))
+            }}
+            onSelect={(event) => setCaret(event.currentTarget.selectionEnd)}
+            onScroll={(event) => {
+              if (highlightRef.current) {
+                highlightRef.current.scrollTop = event.currentTarget.scrollTop
+              }
+            }}
+            onKeyDown={handleKeyDown}
+            placeholder={label}
+            aria-label={label}
+            aria-autocomplete="list"
+            aria-controls={isMentionListOpen ? listId : undefined}
+            aria-activedescendant={
+              isMentionListOpen ? mentionOptionId(listId, mentionPicker.activeIndex) : undefined
+            }
+            maxLength={apiContract.message.contentMaxLength}
+          />
+        </div>
         <InputGroupAddon align="block-end">
           <IconButton label="첨부 (준비 중)" size="icon-sm" disabled>
             <PlusIcon />
           </IconButton>
-          <IconButton label="이모지 (준비 중)" size="icon-sm" disabled>
-            <SmileIcon />
-          </IconButton>
-          <IconButton label="멘션 (준비 중)" size="icon-sm" disabled>
+          <EmojiPicker
+            currentUserId={currentUserId}
+            label="이모지"
+            icon={<SmileIcon />}
+            align="start"
+            /* 버튼 바로 위의 입력 중인 글을 가리지 않게 입력창 높이만큼 더 올린다 */
+            sideOffset={() => (textareaRef.current?.offsetHeight ?? 0) + 8}
+            /* 닫힌 뒤 바로 이어서 입력할 수 있게 한다 */
+            finalFocus={textareaRef}
+            onPick={(emoji) => insertText(() => emoji)}
+          />
+          <IconButton label="멘션" size="icon-sm" onClick={startMention}>
             <AtSignIcon />
           </IconButton>
           <div className="ml-auto flex items-center gap-2">
-            <InputGroupText className="hidden text-xs sm:flex">Enter 전송 · Shift+Enter 줄바꿈</InputGroupText>
             {isEditing && (
               <InputGroupButton size="sm" onClick={onCancelEdit}>
                 취소

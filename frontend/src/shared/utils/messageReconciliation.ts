@@ -1,8 +1,9 @@
 import { apiContract } from '../constants/apiContract'
-import type { Instant, MessageResponse, UUID } from '../types/api'
+import type { Instant, MessageReaction, MessageResponse, UUID } from '../types/api'
 import type {
   MessageDeletedRealtimePayload,
   MessageEditedRealtimePayload,
+  MessageReactionChangedRealtimePayload,
   MessageSentRealtimePayload,
 } from '../types/realtime'
 
@@ -37,6 +38,7 @@ export const createOptimisticMessage = (params: {
   createdAt: params.createdAt ?? new Date().toISOString(),
   updatedAt: null,
   deletedAt: null,
+  reactions: [],
   deliveryStatus: 'sending',
 })
 
@@ -89,6 +91,22 @@ export const mergeMessagesByClientMessageId = <TMessage extends ReconciledMessag
   return sortMessagesBySequence([...byMessageId.values()])
 }
 
+/* 전송 응답과 MESSAGE_SENT는 순서가 바뀌거나 다시 올 수 있고, 보낸 시점의 내용만 담고 있다.
+   이미 확정된 메시지에는 그 뒤의 수정, 삭제, 반응이 반영돼 있으므로 덮어쓰지 않는다 */
+export const confirmSentMessage = (
+  messages: ReconciledMessage[],
+  sent: ReconciledMessage,
+): ReconciledMessage[] => {
+  const isConfirmed = messages.some(
+    (message) =>
+      !isOptimisticMessage(message) &&
+      (message.messageId === sent.messageId ||
+        (message.senderId === sent.senderId && message.clientMessageId === sent.clientMessageId)),
+  )
+
+  return isConfirmed ? messages : mergeMessagesByClientMessageId(messages, [sent])
+}
+
 export const mapPageMessagesToSent = (messages: MessageResponse[]): ReconciledMessage[] =>
   messages.map((message) => ({
     ...message,
@@ -109,6 +127,7 @@ export const messageFromSentPayload = (
   createdAt: payload.createdAt,
   updatedAt: null,
   deletedAt: null,
+  reactions: [],
   deliveryStatus: 'sent',
 })
 
@@ -138,6 +157,39 @@ export const applyMessageDeletedPayload = (
           status: 'DELETED' as const,
           deletedAt: payload.deletedAt,
         }
+      : message,
+  )
+
+/* 같은 변경을 여러 번 적용해도 결과가 같다. 내가 누른 반응은 화면에 먼저 반영되고 event로 다시 온다 */
+export const setReaction = (
+  reactions: MessageReaction[],
+  { emoji, userId, reacted }: { emoji: string; userId: UUID; reacted: boolean },
+): MessageReaction[] => {
+  const userIds = reactions.find((reaction) => reaction.emoji === emoji)?.userIds ?? []
+
+  if (userIds.includes(userId) === reacted) {
+    return reactions
+  }
+  if (userIds.length === 0) {
+    return [...reactions, { emoji, userIds: [userId] }]
+  }
+
+  return reactions
+    .map((reaction) =>
+      reaction.emoji === emoji
+        ? { emoji, userIds: reacted ? [...userIds, userId] : userIds.filter((id) => id !== userId) }
+        : reaction,
+    )
+    .filter((reaction) => reaction.userIds.length > 0)
+}
+
+export const applyReactionChangedPayload = (
+  messages: ReconciledMessage[],
+  payload: Pick<MessageReactionChangedRealtimePayload, 'messageId' | 'userId' | 'emoji' | 'reacted'>,
+): ReconciledMessage[] =>
+  messages.map((message) =>
+    message.messageId === payload.messageId
+      ? { ...message, reactions: setReaction(message.reactions, payload) }
       : message,
   )
 

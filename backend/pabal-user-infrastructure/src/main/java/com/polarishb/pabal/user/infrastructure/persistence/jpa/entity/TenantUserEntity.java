@@ -25,6 +25,9 @@ public class TenantUserEntity extends UpdatableEntity {
     @Column(nullable = false, length = 100)
     private String name;
 
+    @Column(length = 2048)
+    private String profileImageUrl;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private UserStatus status;
@@ -38,6 +41,7 @@ public class TenantUserEntity extends UpdatableEntity {
         entity.id = state.id();
         entity.tenantId = state.tenantId();
         entity.name = state.name();
+        entity.profileImageUrl = state.profileImageUrl();
         entity.status = state.status();
         entity.setCreatedAt(state.createdAt());
         entity.setUpdatedAt(state.updatedAt());
@@ -49,6 +53,7 @@ public class TenantUserEntity extends UpdatableEntity {
                 this.id,
                 this.tenantId,
                 this.name,
+                this.profileImageUrl,
                 this.status,
                 this.getCreatedAt(),
                 this.getUpdatedAt(),

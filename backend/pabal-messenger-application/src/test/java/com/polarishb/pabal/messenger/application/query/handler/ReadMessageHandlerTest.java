@@ -14,6 +14,7 @@ import com.polarishb.pabal.messenger.domain.model.type.RoomStatus;
 import com.polarishb.pabal.messenger.domain.model.type.RoomType;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMemberReadRepository;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomReadRepository;
+import com.polarishb.pabal.messenger.application.port.out.persistence.MessageReactionReadRepository;
 import com.polarishb.pabal.messenger.application.port.out.persistence.MessageReadRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,6 +44,9 @@ class ReadMessageHandlerTest {
     @Mock
     private MessageReadRepository messageReadRepository;
 
+    @Mock
+    private MessageReactionReadRepository messageReactionReadRepository;
+
     private ReadMessageHandler readMessageHandler;
 
     @BeforeEach
@@ -54,6 +58,7 @@ class ReadMessageHandlerTest {
         );
         readMessageHandler = new ReadMessageHandler(
                 messageReadRepository,
+                messageReactionReadRepository,
                 new MessageQueryMapper(),
                 chatRoomReadAccessSupport
         );

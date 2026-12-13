@@ -49,7 +49,7 @@ class CreateUserCommandHandlerTest {
         when(clockPort.now()).thenReturn(NOW);
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> persistedUser(invocation.getArgument(0)));
 
-        CreateUserResult result = handler.handle(new CreateUserCommand(userId, tenantId, "Alice"));
+        CreateUserResult result = handler.handle(new CreateUserCommand(userId, tenantId, "Alice", null));
 
         assertThat(result.userId()).isEqualTo(userId);
         assertThat(result.tenantId()).isEqualTo(tenantId);
@@ -75,7 +75,7 @@ class CreateUserCommandHandlerTest {
         when(userRepository.findById(userId)).thenReturn(Optional.empty());
         when(tenantContract.existsActiveTenant(tenantId)).thenReturn(false);
 
-        assertThatThrownBy(() -> handler.handle(new CreateUserCommand(userId, tenantId, "Alice")))
+        assertThatThrownBy(() -> handler.handle(new CreateUserCommand(userId, tenantId, "Alice", null)))
                 .isInstanceOf(InvalidInputException.class);
 
         verify(tenantContract).existsActiveTenant(tenantId);
@@ -90,7 +90,7 @@ class CreateUserCommandHandlerTest {
         when(userRepository.findById(userId))
                 .thenReturn(Optional.of(persistedUser(userId, UUID.randomUUID(), "Existing")));
 
-        assertThatThrownBy(() -> handler.handle(new CreateUserCommand(userId, tenantId, "Alice")))
+        assertThatThrownBy(() -> handler.handle(new CreateUserCommand(userId, tenantId, "Alice", null)))
                 .isInstanceOf(DuplicateUserException.class);
 
         verifyNoInteractions(tenantContract, clockPort);
@@ -105,7 +105,7 @@ class CreateUserCommandHandlerTest {
         UserState state = new UserState(
                 userId,
                 tenantId,
-                name,
+                name, null,
                 UserStatus.ACTIVE,
                 NOW,
                 NOW,

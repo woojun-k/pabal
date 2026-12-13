@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -13,6 +14,8 @@ import java.util.UUID;
 public interface TenantUserJpaRepository extends JpaRepository<TenantUserEntity, UUID> {
 
     Optional<TenantUserEntity> findByTenantIdAndId(UUID tenantId, UUID id);
+
+    List<TenantUserEntity> findAllByTenantIdAndIdIn(UUID tenantId, Set<UUID> ids);
 
     boolean existsByTenantIdAndIdAndStatus(UUID tenantId, UUID id, UserStatus status);
 

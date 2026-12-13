@@ -7,6 +7,7 @@ public record CreateUserResponse(
         UUID userId,
         UUID tenantId,
         String name,
+        String profileImageUrl,
         String status,
         Instant createdAt
 ) {

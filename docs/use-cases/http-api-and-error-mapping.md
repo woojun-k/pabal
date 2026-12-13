@@ -141,20 +141,21 @@ request body는 없다. 활성화 응답은 다음과 같다.
 | `GET /api/v1/users/me` | 자신의 user |
 | `GET /api/v1/users/{userId}` | 같은 tenant의 user |
 
-생성 request는 `name`(최대 100자)만 받는다.
+생성 request는 `name`(최대 100자)과 선택 항목인 `profileImageUrl`(최대 2048자의 `http`, `https` URL)을 받는다. 만든 뒤에 바꾸는 API는 없다.
 
 ```json
 {
   "userId": "018f0000-0000-7000-8000-000000000001",
   "tenantId": "018f0000-0000-7000-8000-000000000101",
   "name": "Alice",
+  "profileImageUrl": "https://cdn.example.com/alice.png",
   "status": "ACTIVE",
   "createdAt": "2026-04-29T00:00:00Z",
   "updatedAt": "2026-04-29T00:00:00Z"
 }
 ```
 
-생성 응답에는 `updatedAt`이 없다.
+`profileImageUrl`이 없으면 `null`이다. 생성 응답에는 `updatedAt`이 없다.
 
 주요 오류는 `USR409001`(이미 있는 user), `USR404001`(없는 user), `CMN002`(활성 tenant가 아님)다.
 
@@ -196,7 +197,7 @@ request body는 없다. 활성화 응답은 다음과 같다.
 { "chatRoomId": "018f0000-0000-7000-8000-000000000501" }
 ```
 
-1:1 대화방에는 이름이 없다.
+1:1 대화방에는 이름을 저장하지 않는다. [대화방 목록](#대화방-목록)은 상대 이름을 `name`으로 준다.
 
 ### 그룹
 
@@ -205,7 +206,7 @@ request body는 없다. 활성화 응답은 다음과 같다.
 | 필드 | 규칙 |
 | --- | --- |
 | `participantIds` | 한 명 이상. 요청자는 자동으로 포함된다 |
-| `roomName` | 선택, 최대 50자. 없으면 서버가 만든다 |
+| `roomName` | 선택, 최대 50자. 없거나 비어 있으면 이름을 저장하지 않고, 응답에는 요청자를 뺀 멤버 이름을 이어 준다 |
 
 ```json
 {
@@ -242,10 +243,11 @@ request body는 없다. 활성화 응답은 다음과 같다.
 
 ## 참여, 읽음, 삭제
 
-모두 `204`를 반환한다.
+멤버 조회를 뺀 나머지는 `204`를 반환한다.
 
 | 요청 | 동작 |
 | --- | --- |
+| `GET /api/v1/chat-rooms/{chatRoomId}/members` | 현재 참여 중인 활성 멤버의 `userId`, `name`을 이름순 배열로 반환한다. 대화방 멤버만 조회할 수 있다 |
 | `PUT /api/v1/chat-rooms/{chatRoomId}/members/me` | 공개 채널에 참여한다 |
 | `DELETE /api/v1/chat-rooms/{chatRoomId}/members/me` | 대화방에서 나간다 |
 | `PUT /api/v1/chat-rooms/{chatRoomId}/read-state` | `lastReadMessageId`까지 읽음으로 처리한다. 이전 위치로는 돌아가지 않는다 |
@@ -292,6 +294,21 @@ request body는 없다. 활성화 응답은 다음과 같다.
 
 `clientMessageId`는 client가 만든다. 응답을 받지 못해 다시 보낼 때는 같은 값을 쓴다. 이미 저장된 메시지라면 그 메시지를 `duplicated: true`로 반환한다.
 
+### 멘션
+
+본문에 `<@{userId}>`를 넣으면 그 사용자를 멘션한다. `userId`는 소문자 UUID다.
+
+```json
+{
+  "clientMessageId": "018f0000-0000-7000-8000-000000000001",
+  "content": "<@018f0000-0000-7000-8000-000000000201> 확인 부탁해요"
+}
+```
+
+- 전송, 답장, 수정, STOMP 명령에서 같은 표기를 쓴다. 메시지 조회와 실시간 event도 본문을 그대로 주므로 client가 이름으로 바꿔 보여준다.
+- 서버는 멘션한 사용자가 방의 멤버인지 확인하지 않는다. 멤버가 아닌 사용자에게는 아무 표시도 가지 않는다.
+- 본문 최대 길이는 이 표기를 포함해 계산한다.
+
 ### 수정과 삭제
 
 | 요청 | Request | Response |
@@ -300,6 +317,17 @@ request body는 없다. 활성화 응답은 다음과 같다.
 | `DELETE /api/v1/chat-rooms/{chatRoomId}/messages/{messageId}` | 없음 | `messageId`, `sequence`, `deletedAt` |
 
 전송자만 수정하고 삭제할 수 있다.
+
+### 반응
+
+| 요청 | 동작 |
+| --- | --- |
+| `PUT /api/v1/chat-rooms/{chatRoomId}/messages/{messageId}/reactions/{emoji}` | 메시지에 반응을 남긴다 |
+| `DELETE /api/v1/chat-rooms/{chatRoomId}/messages/{messageId}/reactions/{emoji}` | 자신이 남긴 반응을 취소한다 |
+
+둘 다 `204`를 반환한다. 이미 남긴 반응을 다시 남기거나 없는 반응을 취소해도 `204`이고 event는 보내지 않는다.
+
+`emoji`는 URL encoding한 이모지 하나다. 피부색이나 가족처럼 여러 문자로 된 이모지도 하나로 본다. 다른 글자가 섞이면 `CMN002`를 반환한다. 대화방의 활성 멤버만 반응할 수 있고, 삭제된 메시지에는 반응할 수 없다.
 
 ### 조회
 
@@ -323,7 +351,8 @@ request body는 없다. 활성화 응답은 다음과 같다.
       "replyToMessageId": null,
       "createdAt": "2026-04-29T00:00:00Z",
       "updatedAt": "2026-04-29T00:02:00Z",
-      "deletedAt": "2026-04-29T00:02:00Z"
+      "deletedAt": "2026-04-29T00:02:00Z",
+      "reactions": []
     }
   ],
   "nextCursor": 42,
@@ -334,6 +363,7 @@ request body는 없다. 활성화 응답은 다음과 같다.
 - `size`는 1~100이고 기본값은 50이다.
 - `cursor`가 없으면 최신 메시지부터 조회한다. 더 오래된 메시지는 `nextCursor`를 `cursor`로 보내 조회한다.
 - 한 page 안에서는 오래된 메시지가 먼저 온다.
+- `reactions`는 `{ "emoji": "👍", "userIds": ["..."] }`의 배열이다. 이모지와 사용자 모두 먼저 남긴 순서다. 삭제된 메시지는 빈 배열이다.
 - 삭제된 메시지도 목록에 포함되고 본문은 `[deleted]`다.
 - 읽지 않은 메시지 수에는 자신이 보낸 메시지와 삭제된 메시지를 넣지 않는다.
 
@@ -348,7 +378,7 @@ request body는 없다. 활성화 응답은 다음과 같다.
 | `MSG403006` | 대화방이 활성 상태가 아니다 |
 | `MSG400001` | 다른 대화방의 메시지에 답장했다 |
 | `MSG403003`, `MSG403005` | 다른 사람의 메시지를 수정하거나 삭제하려고 했다 |
-| `MSG400005` | 이미 삭제된 메시지다 |
+| `MSG400005` | 이미 삭제된 메시지를 수정하거나 삭제하거나, 반응을 바꾸려고 했다 |
 
 ## 대화방 목록
 
@@ -360,14 +390,22 @@ request body는 없다. 활성화 응답은 다음과 같다.
     "roomId": "018f0000-0000-7000-8000-000000000301",
     "name": "team",
     "type": "GROUP",
+    "directPartnerId": null,
     "status": "ACTIVE",
     "lastMessageId": "018f0000-0000-7000-8000-000000000102",
     "lastMessageAt": "2026-04-29T00:00:00Z",
+    "lastMessagePreview": "hello",
     "unreadCount": 3,
+    "hasUnreadMention": false,
     "joinedAt": "2026-04-29T00:00:00Z"
   }
 ]
 ```
+
+- `name`은 저장한 이름이다. 이름이 없으면 조회하는 사용자를 뺀 멤버의 이름으로 채운다. 1:1 대화방은 상대 이름이고, 그룹은 `가온, 나래, 다솜 외 2명`처럼 세 명까지 이어 쓴다. 표시할 멤버가 없으면 `null`이다.
+- `directPartnerId`는 1:1 대화방 상대의 user ID다. 그룹과 채널은 `null`이다.
+- `lastMessagePreview`는 마지막 메시지 본문의 앞 100자다. 멘션은 `@이름`으로 바꿔 준다. 메시지가 없거나 마지막 메시지를 삭제했으면 `null`이다. 삭제한 경우에는 `lastMessageId`가 남아 있다.
+- `hasUnreadMention`은 읽지 않은 메시지 중에 자신을 멘션한 메시지가 있는지를 나타낸다.
 
 마지막 메시지가 최신인 방부터 정렬한다. 메시지가 없는 방은 그 뒤에 참여 시각이 최신인 순서로 둔다. workspace에서 나간 사용자에게는 그 workspace의 채널을 보여 주지 않는다. 삭제를 예약했거나 삭제한 채널은 나가기 전까지 목록에 남으므로 `status`로 구분한다.
 

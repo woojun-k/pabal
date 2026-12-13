@@ -14,3 +14,6 @@ export const roomDisplayName = (room: RoomResponse) => {
       return room.roomId
   }
 }
+
+export const lastMessageText = (room: RoomResponse) =>
+  room.lastMessageId ? (room.lastMessagePreview ?? '삭제된 메시지입니다') : '아직 메시지가 없습니다'

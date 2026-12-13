@@ -43,6 +43,8 @@ export function DevAuthPanel() {
   const [tenantId, setTenantId] = useState(
     () => activeTenantId ?? (env.backendMode === 'mock' ? createUuid() : ''),
   )
+  const [name, setName] = useState('')
+  const [profileImageUrl, setProfileImageUrl] = useState('')
   const [role, setRole] = useState(roles[0] ?? '')
   const isUserIdValid = isUuid(userId)
   const isTenantIdValid = isUuid(tenantId)
@@ -60,7 +62,10 @@ export function DevAuthPanel() {
     event.preventDefault()
 
     if (canSubmit) {
-      await issueDevToken(userId, tenantId, role ? [role] : [])
+      await issueDevToken(userId, tenantId, role ? [role] : [], {
+        name: name.trim() || `Local ${userId.slice(-4)}`,
+        profileImageUrl: profileImageUrl.trim() || null,
+      })
     }
   }
 
@@ -105,6 +110,28 @@ export function DevAuthPanel() {
                 </InputGroupAddon>
               </InputGroup>
               <FieldDescription>백엔드에 있는 tenant여야 합니다. 없으면 새로 만드세요.</FieldDescription>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="user-name">이름</FieldLabel>
+              <Input
+                id="user-name"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder={`Local ${userId.slice(-4)}`}
+                maxLength={100}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="profile-image-url">프로필 이미지 URL (선택)</FieldLabel>
+              <Input
+                id="profile-image-url"
+                type="url"
+                value={profileImageUrl}
+                onChange={(event) => setProfileImageUrl(event.target.value)}
+                placeholder="https://"
+                maxLength={2048}
+              />
+              <FieldDescription>이름과 이미지는 처음 쓰는 User ID일 때만 저장됩니다.</FieldDescription>
             </Field>
             <Field>
               <FieldLabel htmlFor="role">Local test role</FieldLabel>

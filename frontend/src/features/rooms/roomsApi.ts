@@ -7,6 +7,7 @@ import type {
   GetOrCreateDirectRoomRequest,
   GetOrCreateDirectRoomResponse,
   MarkReadRequest,
+  RoomMemberResponse,
   RoomResponse,
   UUID,
 } from '../../shared/types/api'
@@ -36,6 +37,11 @@ export const createChannelRoom = async (request: CreateChannelRoomRequest) => {
     apiPaths.channelRooms(),
     request,
   )
+  return response.data
+}
+
+export const listRoomMembers = async (chatRoomId: UUID) => {
+  const response = await httpClient.get<RoomMemberResponse[]>(apiPaths.roomMembers(chatRoomId))
   return response.data
 }
 

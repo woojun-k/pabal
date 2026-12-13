@@ -7,6 +7,7 @@ import java.util.UUID;
 public record CreateUserCommand(
         UUID userId,
         UUID tenantId,
-        String name
+        String name,
+        String profileImageUrl
 ) implements Command {
 }

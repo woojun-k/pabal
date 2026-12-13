@@ -28,6 +28,7 @@ public class GetUserQueryHandler implements QueryHandler<GetUserQuery, UserDto> 
                 user.id(),
                 user.tenantId(),
                 user.name(),
+                user.profileImageUrl(),
                 user.status().name(),
                 user.createdAt(),
                 user.updatedAt()

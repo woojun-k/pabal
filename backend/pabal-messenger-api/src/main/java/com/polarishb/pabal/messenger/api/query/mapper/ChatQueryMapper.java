@@ -1,16 +1,20 @@
 package com.polarishb.pabal.messenger.api.query.mapper;
 
+import com.polarishb.pabal.messenger.api.query.http.response.MessageReactionResponse;
 import com.polarishb.pabal.messenger.api.query.http.response.MessageResponse;
 import com.polarishb.pabal.messenger.api.query.http.response.MessagePageResponse;
+import com.polarishb.pabal.messenger.api.query.http.response.RoomMemberResponse;
 import com.polarishb.pabal.messenger.api.query.http.response.RoomResponse;
 import com.polarishb.pabal.messenger.api.query.http.response.UnreadCountResponse;
 import com.polarishb.pabal.messenger.application.query.input.GetUnreadCountQuery;
 import com.polarishb.pabal.messenger.application.query.input.ListMessagesQuery;
+import com.polarishb.pabal.messenger.application.query.input.ListRoomMembersQuery;
 import com.polarishb.pabal.messenger.application.query.input.ListRoomsQuery;
 import com.polarishb.pabal.messenger.application.query.input.ReadMessageQuery;
 import com.polarishb.pabal.messenger.application.query.output.MessageDto;
 import com.polarishb.pabal.messenger.application.query.output.MessagePageDto;
 import com.polarishb.pabal.messenger.application.query.output.RoomDto;
+import com.polarishb.pabal.messenger.application.query.output.RoomMemberDto;
 import com.polarishb.pabal.messenger.application.query.output.UnreadCountResult;
 import com.polarishb.pabal.security.authentication.PabalPrincipal;
 import org.springframework.security.core.Authentication;
@@ -24,6 +28,15 @@ public class ChatQueryMapper {
     public ListRoomsQuery toListRoomsQuery(Authentication authentication) {
         PabalPrincipal principal = PabalPrincipal.require(authentication);
         return new ListRoomsQuery(principal.tenantId(), principal.userId());
+    }
+
+    public ListRoomMembersQuery toListRoomMembersQuery(UUID chatRoomId, Authentication authentication) {
+        PabalPrincipal principal = PabalPrincipal.require(authentication);
+        return new ListRoomMembersQuery(principal.tenantId(), chatRoomId, principal.userId());
+    }
+
+    public RoomMemberResponse toRoomMemberResponse(RoomMemberDto member) {
+        return new RoomMemberResponse(member.userId(), member.name());
     }
 
     public ListMessagesQuery toListMessagesQuery(
@@ -57,10 +70,13 @@ public class ChatQueryMapper {
                 room.roomId(),
                 room.name(),
                 room.type(),
+                room.directPartnerId(),
                 room.status(),
                 room.lastMessageId(),
                 room.lastMessageAt(),
+                room.lastMessagePreview(),
                 room.unreadCount(),
+                room.hasUnreadMention(),
                 room.joinedAt()
         );
     }
@@ -77,7 +93,10 @@ public class ChatQueryMapper {
                 message.replyToMessageId(),
                 message.createdAt(),
                 message.updatedAt(),
-                message.deletedAt()
+                message.deletedAt(),
+                message.reactions().stream()
+                        .map(reaction -> new MessageReactionResponse(reaction.emoji(), reaction.userIds()))
+                        .toList()
         );
     }
 

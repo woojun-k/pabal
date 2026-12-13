@@ -62,6 +62,24 @@ public class ChatCommandMapper {
         );
     }
 
+    public SetMessageReactionCommand toSetMessageReactionCommand(
+            UUID chatRoomId,
+            UUID messageId,
+            String emoji,
+            boolean reacted,
+            Authentication authentication
+    ) {
+        PabalPrincipal principal = PabalPrincipal.require(authentication);
+        return new SetMessageReactionCommand(
+                principal.tenantId(),
+                chatRoomId,
+                messageId,
+                principal.userId(),
+                emoji,
+                reacted
+        );
+    }
+
     public DeleteMessageCommand toDeleteMessageCommand(
             UUID chatRoomId,
             UUID messageId,

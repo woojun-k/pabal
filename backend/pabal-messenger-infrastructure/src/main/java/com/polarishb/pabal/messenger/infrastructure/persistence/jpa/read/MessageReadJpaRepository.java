@@ -7,11 +7,13 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 public interface MessageReadJpaRepository extends JpaRepository<MessageEntity, UUID> {
+    List<MessageEntity> findAllByTenantIdAndIdIn(UUID tenantId, Collection<UUID> ids);
     Optional<MessageEntity> findByTenantIdAndId(UUID tenantId, UUID id);
     Optional<MessageEntity> findByTenantIdAndChatRoomIdAndId(UUID tenantId, UUID chatRoomId, UUID id);
     Optional<MessageEntity> findByTenantIdAndChatRoomIdAndSenderIdAndClientMessageId(

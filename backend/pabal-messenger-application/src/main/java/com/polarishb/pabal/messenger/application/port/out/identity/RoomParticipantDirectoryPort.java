@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.application.port.out.identity;
 
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -17,4 +18,9 @@ public interface RoomParticipantDirectoryPort {
     Set<UUID> findTenantMemberIds(UUID tenantId, Set<UUID> userIds);
 
     Set<UUID> findWorkspaceMemberIds(UUID tenantId, UUID workspaceId, Set<UUID> userIds);
+
+    /**
+     * 화면에 표시할 이름. 비활성 사용자도 포함하고, tenant에 없는 사용자는 결과에서 뺀다.
+     */
+    Map<UUID, String> findDisplayNames(UUID tenantId, Set<UUID> userIds);
 }

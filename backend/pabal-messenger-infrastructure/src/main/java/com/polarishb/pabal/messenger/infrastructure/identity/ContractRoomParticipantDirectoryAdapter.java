@@ -6,6 +6,7 @@ import com.polarishb.pabal.messenger.application.port.out.identity.RoomParticipa
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -49,6 +50,16 @@ public class ContractRoomParticipantDirectoryAdapter implements RoomParticipantD
         }
 
         return workspaceContract.findActiveMemberIds(tenantId, workspaceId, requestedUserIds);
+    }
+
+    @Override
+    public Map<UUID, String> findDisplayNames(UUID tenantId, Set<UUID> userIds) {
+        Set<UUID> requestedUserIds = normalize(userIds);
+        if (requestedUserIds.isEmpty()) {
+            return Map.of();
+        }
+
+        return userContract.findUserNamesInTenant(tenantId, requestedUserIds);
     }
 
     private Set<UUID> normalize(Set<UUID> userIds) {

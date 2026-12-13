@@ -78,7 +78,20 @@ export const handlers = [
   http.get(apiPaths.me(), ({ request }) => {
     const principal = principalOrError(request)
 
-    return principal instanceof Response ? principal : HttpResponse.json(principal)
+    return principal instanceof Response ? principal : HttpResponse.json(mockDb.getUser(principal.userId))
+  }),
+
+  http.get(apiPaths.user(':userId'), ({ request, params }) => {
+    const principal = principalOrError(request)
+
+    if (principal instanceof Response) {
+      return principal
+    }
+
+    const userId = routeParam(params.userId)
+    return userId
+      ? HttpResponse.json(mockDb.getUser(userId))
+      : errorResponse(404, 'MOCK404', 'User not found', new URL(request.url).pathname)
   }),
 
   http.get(apiPaths.chatRooms(), ({ request }) => {
@@ -127,6 +140,21 @@ export const handlers = [
 
     const body = await request.json() as CreateChannelRoomRequest
     return HttpResponse.json(mockDb.createChannelRoom(principal, body))
+  }),
+
+  http.get(apiPaths.roomMembers(':chatRoomId'), ({ request, params }) => {
+    const principal = principalOrError(request)
+
+    if (principal instanceof Response) {
+      return principal
+    }
+
+    const chatRoomId = routeParam(params.chatRoomId)
+    const members = chatRoomId ? mockDb.listRoomMembers(principal, chatRoomId) : null
+
+    return members
+      ? HttpResponse.json(members)
+      : errorResponse(404, 'MOCK404', 'Room not found', new URL(request.url).pathname)
   }),
 
   http.put(apiPaths.myRoomMembership(':chatRoomId'), ({ request, params }) => {
@@ -307,6 +335,31 @@ export const handlers = [
     emitRoomEvent(result.event)
     return HttpResponse.json(result.response)
   }),
+
+  ...([http.put, http.delete] as const).map((method) =>
+    method(apiPaths.reaction(':chatRoomId', ':messageId', ':emoji'), ({ request, params }) => {
+      const principal = principalOrError(request)
+
+      if (principal instanceof Response) {
+        return principal
+      }
+
+      const chatRoomId = routeParam(params.chatRoomId)
+      const messageId = routeParam(params.messageId)
+      const emoji = routeParam(params.emoji)
+      const event =
+        chatRoomId && messageId && emoji
+          ? mockDb.setReaction(principal, chatRoomId, messageId, emoji, request.method === 'PUT')
+          : null
+
+      if (!event) {
+        return errorResponse(404, 'MOCK404', 'Message not found', new URL(request.url).pathname)
+      }
+
+      emitRoomEvent(event)
+      return noContent()
+    }),
+  ),
 
   http.put(apiPaths.readState(':chatRoomId'), async ({ request, params }) => {
     const principal = principalOrError(request)

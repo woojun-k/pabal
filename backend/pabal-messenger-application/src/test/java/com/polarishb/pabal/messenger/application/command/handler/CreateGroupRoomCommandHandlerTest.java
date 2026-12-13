@@ -2,6 +2,7 @@ package com.polarishb.pabal.messenger.application.command.handler;
 
 import com.polarishb.pabal.messenger.application.command.input.CreateGroupRoomCommand;
 import com.polarishb.pabal.messenger.application.command.output.CreateRoomResult;
+import com.polarishb.pabal.messenger.application.port.out.identity.RoomParticipantDirectoryPort;
 import com.polarishb.pabal.messenger.application.port.out.time.ClockPort;
 import com.polarishb.pabal.messenger.application.service.ChatRoomCreationSupport;
 import com.polarishb.pabal.messenger.application.service.RoomParticipantPolicy;
@@ -9,7 +10,6 @@ import com.polarishb.pabal.messenger.contract.persistence.chatroom.ChatRoomState
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.PersistedChatRoom;
 import com.polarishb.pabal.messenger.domain.exception.RoomParticipantNotInvitableException;
 import com.polarishb.pabal.messenger.domain.model.ChatRoom;
-import com.polarishb.pabal.messenger.domain.model.vo.OptionalName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -19,6 +19,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -42,14 +43,17 @@ class CreateGroupRoomCommandHandlerTest {
     @Mock
     private RoomParticipantPolicy participantPolicy;
 
+    @Mock
+    private RoomParticipantDirectoryPort participantDirectoryPort;
+
     @InjectMocks
     private CreateGroupRoomCommandHandler handler;
 
     @Test
-    void handle_generates_bounded_group_room_name_when_room_name_is_omitted() {
+    void handle_leaves_room_unnamed_and_returns_member_names_when_room_name_is_omitted() {
         UUID tenantId = uuid(100);
         UUID requesterId = uuid(1);
-        List<UUID> participantIds = List.of(uuid(2), uuid(3), uuid(4), uuid(5));
+        List<UUID> participantIds = List.of(uuid(2), uuid(3));
         UUID chatRoomId = uuid(200);
         Instant now = Instant.parse("2026-04-02T12:00:00Z");
 
@@ -59,6 +63,9 @@ class CreateGroupRoomCommandHandlerTest {
         when(creationSupport.saveRoom(any(ChatRoom.class)))
                 .thenAnswer(invocation -> persistedRoom(invocation.getArgument(0), chatRoomId));
 
+        when(participantDirectoryPort.findDisplayNames(tenantId, Set.copyOf(participantIds)))
+                .thenReturn(Map.of(uuid(2), "나래", uuid(3), "가온"));
+
         CreateRoomResult result = handler.handle(new CreateGroupRoomCommand(
                 tenantId,
                 requesterId,
@@ -66,12 +73,11 @@ class CreateGroupRoomCommandHandlerTest {
                 null
         ));
 
-        assertThat(result.roomName()).isEqualTo("00000001, 00000002, 00000003 외 2명");
-        assertThat(result.roomName()).hasSizeLessThanOrEqualTo(OptionalName.MAX_LENGTH);
+        assertThat(result.roomName()).isEqualTo("가온, 나래");
 
         ArgumentCaptor<ChatRoom> roomCaptor = ArgumentCaptor.forClass(ChatRoom.class);
         verify(creationSupport).saveRoom(roomCaptor.capture());
-        assertThat(roomCaptor.getValue().getName().valueOrNull()).isEqualTo(result.roomName());
+        assertThat(roomCaptor.getValue().getName().valueOrNull()).isNull();
 
         verify(creationSupport).addMembers(
                 tenantId,

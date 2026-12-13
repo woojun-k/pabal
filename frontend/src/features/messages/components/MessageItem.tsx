@@ -1,23 +1,46 @@
 import { PencilIcon, ReplyIcon, SmilePlusIcon, Trash2Icon } from 'lucide-react'
+import { MentionText } from '@/features/users/components/MentionText'
+import { UserAvatar } from '@/features/users/components/UserAvatar'
+import { useUser } from '@/features/users/userStore'
 import { IconButton } from '@/shared/components/IconButton'
-import { Avatar, AvatarFallback } from '@/shared/ui/avatar'
+import type { UUID } from '@/shared/types/api'
 import { Bubble, BubbleContent } from '@/shared/ui/bubble'
 import { Message, MessageAvatar, MessageContent, MessageFooter, MessageHeader } from '@/shared/ui/message'
 import { formatTime } from '@/shared/utils/dateTime'
 import type { MessageView } from '../messageStore'
-import { senderInitials, senderLabel } from '../sender'
+import { EmojiPicker } from './EmojiPicker'
+import { MessageReactions } from './MessageReactions'
 
 type MessageItemProps = {
   message: MessageView
-  isMine: boolean
-  /* 바로 앞 메시지와 보낸 사람이 같으면 아바타와 이름을 생략한다 */
+  currentUserId: UUID | null
+  /* 바로 앞 메시지와 보낸 사람이 같으면 아바타와 이름을 생략한다. 수정한 메시지는 시간 옆에 표시를 남긴다 */
   isGrouped: boolean
+  onReact: (message: MessageView, emoji: string) => void
   onEdit: (message: MessageView) => void
   onDelete: (message: MessageView) => void
 }
 
-export function MessageItem({ message, isMine, isGrouped, onEdit, onDelete }: MessageItemProps) {
+const quickReactions = [
+  { value: '👍', name: '좋아요' },
+  { value: '❤️', name: '하트' },
+  { value: '😂', name: '웃겨요' },
+  { value: '🎉', name: '축하해요' },
+]
+
+export function MessageItem({
+  message,
+  currentUserId,
+  isGrouped,
+  onReact,
+  onEdit,
+  onDelete,
+}: MessageItemProps) {
+  const isMine = message.senderId === currentUserId
+  const sender = useUser(message.senderId)
+  const senderName = sender?.name ?? `사용자 ${message.senderId.slice(-4)}`
   const isDeleted = message.status === 'DELETED'
+  const isEdited = message.status === 'EDITED'
   const variant = isDeleted ? 'outline' : isMine ? 'default' : 'muted'
 
   return (
@@ -26,51 +49,67 @@ export function MessageItem({ message, isMine, isGrouped, onEdit, onDelete }: Me
         <div className="w-8 shrink-0" />
       ) : (
         <MessageAvatar className="self-start">
-          <Avatar>
-            <AvatarFallback>{senderInitials(message.senderId, isMine)}</AvatarFallback>
-          </Avatar>
+          <UserAvatar name={senderName} imageUrl={sender?.profileImageUrl ?? null} />
         </MessageAvatar>
       )}
       <MessageContent className="gap-1">
-        {!isGrouped && (
+        {(!isGrouped || isEdited) && (
           <MessageHeader className="gap-2">
-            <span className="text-foreground">{senderLabel(message.senderId, isMine)}</span>
+            {!isGrouped && <span className="text-foreground">{isMine ? '나' : senderName}</span>}
             <time dateTime={message.createdAt}>{formatTime(message.createdAt)}</time>
+            {isEdited && <span>수정됨</span>}
           </MessageHeader>
         )}
-        <Bubble variant={variant}>
+        {/* 좁은 화면에서도 말풍선 옆에 버튼 자리를 남긴다 */}
+        <Bubble
+          variant={variant}
+          className={isMine ? 'max-w-[min(80%,calc(100%-7.5rem))]' : 'max-w-[min(80%,calc(100%-4rem))]'}
+        >
           <BubbleContent className="whitespace-pre-wrap">
-            {isDeleted ? '삭제된 메시지입니다' : message.content}
-            {message.status === 'EDITED' && <span className="ml-1 text-xs">(수정됨)</span>}
+            {isDeleted ? '삭제된 메시지입니다' : <MentionText content={message.content} />}
           </BubbleContent>
+          {!isDeleted && (
+            /* 목록 항목은 content-visibility 때문에 영역 밖을 그리지 않으므로 위아래로 벗어나지 않게 둔다 */
+            <div
+              data-align={isMine ? 'end' : 'start'}
+              className="absolute top-1 flex rounded-lg border bg-popover opacity-0 shadow-sm transition-opacity group-focus-within/message:opacity-100 group-hover/message:opacity-100 has-data-popup-open:opacity-100 data-[align=end]:right-full data-[align=end]:mr-1 data-[align=start]:left-full data-[align=start]:ml-1 [@media(hover:none)]:opacity-100"
+            >
+              <EmojiPicker
+                currentUserId={currentUserId}
+                label="반응"
+                icon={<SmilePlusIcon />}
+                quickEmojis={quickReactions}
+                /* 마우스로 골랐을 때 버튼에 focus가 남으면 버튼 줄이 사라지지 않는다 */
+                finalFocus={(closeType) => closeType === 'keyboard'}
+                onPick={(emoji) => onReact(message, emoji)}
+              />
+              <IconButton label="답글 (준비 중)" size="icon-sm" disabled>
+                <ReplyIcon />
+              </IconButton>
+              {isMine && (
+                <>
+                  <IconButton label="수정" size="icon-sm" onClick={() => onEdit(message)}>
+                    <PencilIcon />
+                  </IconButton>
+                  <IconButton label="삭제" size="icon-sm" onClick={() => onDelete(message)}>
+                    <Trash2Icon />
+                  </IconButton>
+                </>
+              )}
+            </div>
+          )}
         </Bubble>
+        {!isDeleted && message.reactions.length > 0 && (
+          <MessageReactions
+            reactions={message.reactions}
+            currentUserId={currentUserId}
+            onToggle={(emoji) => onReact(message, emoji)}
+          />
+        )}
         {message.deliveryStatus && message.deliveryStatus !== 'sent' && (
           <MessageFooter>{message.deliveryStatus}</MessageFooter>
         )}
       </MessageContent>
-      {!isDeleted && (
-        <div
-          data-align={isMine ? 'end' : 'start'}
-          className="absolute -top-2 flex rounded-lg border bg-popover opacity-0 shadow-sm transition-opacity group-focus-within/message:opacity-100 group-hover/message:opacity-100 data-[align=end]:left-0 data-[align=start]:right-0 [@media(hover:none)]:opacity-100"
-        >
-          <IconButton label="반응 (준비 중)" size="icon-sm" disabled>
-            <SmilePlusIcon />
-          </IconButton>
-          <IconButton label="답글 (준비 중)" size="icon-sm" disabled>
-            <ReplyIcon />
-          </IconButton>
-          {isMine && (
-            <>
-              <IconButton label="수정" size="icon-sm" onClick={() => onEdit(message)}>
-                <PencilIcon />
-              </IconButton>
-              <IconButton label="삭제" size="icon-sm" onClick={() => onDelete(message)}>
-                <Trash2Icon />
-              </IconButton>
-            </>
-          )}
-        </div>
-      )}
     </Message>
   )
 }

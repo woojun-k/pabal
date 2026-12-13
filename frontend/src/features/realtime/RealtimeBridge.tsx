@@ -1,15 +1,41 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useAuthStore } from '../auth/authStore'
 import { useMessageStore } from '../messages/messageStore'
-import { notify, notifyRoomClosed, notifyRoomMessage } from '../notifications/notifications'
+import { notify, notifyMention, notifyRoomClosed, notifyRoomMessage } from '../notifications/notifications'
 import { roomDisplayName } from '../rooms/roomName'
 import { useRoomStore } from '../rooms/roomStore'
 import { useRealtimeStore } from './realtimeStore'
-import { isMessageSentEvent, isRoomDeletedEvent } from '../../shared/realtime/eventGuards'
-import type { UUID } from '../../shared/types/api'
+import {
+  isMemberJoinedEvent,
+  isMemberLeftEvent,
+  isMessageDeletedEvent,
+  isMessageEditedEvent,
+  isMessageSentEvent,
+  isRoomDeletedEvent,
+} from '../../shared/realtime/eventGuards'
+import type { RoomResponse, UUID } from '../../shared/types/api'
+import type { RoomEventEnvelope } from '../../shared/types/realtime'
+import { mentionsUser } from '../../shared/utils/mentions'
 
 const findRoom = (roomId: UUID) =>
   useRoomStore.getState().rooms.find((room) => room.roomId === roomId)
+
+/* event만으로 방 목록의 새 값을 알 수 없어 서버에서 다시 읽어야 하는가 */
+const needsRoomReload = (room: RoomResponse, event: RoomEventEnvelope, userId: UUID | null) => {
+  /* 이름을 정하지 않은 그룹은 멤버가 바뀌면 이름도 바뀐다 */
+  if (isMemberJoinedEvent(event) || isMemberLeftEvent(event)) {
+    return room.type === 'GROUP'
+  }
+
+  /* 열지 않은 방은 읽지 않은 메시지의 내용을 모르므로, 읽지 않은 수나 멘션이 바뀔 수 있으면 다시 읽는다 */
+  if (room.unreadCount === 0) {
+    return false
+  }
+  if (isMessageEditedEvent(event)) {
+    return room.hasUnreadMention !== mentionsUser(event.payload.content, userId)
+  }
+  return isMessageDeletedEvent(event)
+}
 
 export function RealtimeBridge() {
   const accessToken = useAuthStore((state) => state.accessToken)
@@ -80,12 +106,20 @@ export function RealtimeBridge() {
         applyMessageEvent(event)
         applyRoomEvent(event, userId)
 
+        const room = findRoom(event.chatRoomId)
+
+        if (room && needsRoomReload(room, event, userId)) {
+          void loadRooms()
+        }
+
         if (!isMessageSentEvent(event) || event.payload.senderId === userId) {
           return
         }
 
         if (event.chatRoomId === activeRoomIdRef.current) {
           void markReadUpTo(event.chatRoomId, event.payload.messageId)
+        } else if (mentionsUser(event.payload.content, userId)) {
+          notifyMention(event.chatRoomId, room ? roomDisplayName(room) : event.chatRoomId)
         } else {
           notifyRoomMessage(event.chatRoomId)
         }
@@ -99,6 +133,7 @@ export function RealtimeBridge() {
     accessToken,
     applyMessageEvent,
     applyRoomEvent,
+    loadRooms,
     markReadUpTo,
     roomIds,
     subscribeRoomEvents,

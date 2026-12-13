@@ -4,6 +4,7 @@ import com.polarishb.pabal.messenger.domain.model.type.MessageStatus;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -16,6 +17,12 @@ class MessageDtoTest {
 
         assertThat(dto.content()).isEqualTo("[deleted]");
         assertThat(dto.status()).isEqualTo("DELETED");
+    }
+
+    @Test
+    void reactions_are_hidden_only_for_deleted_message() {
+        assertThat(messageDto("hello", MessageStatus.DELETED).reactions()).isEmpty();
+        assertThat(messageDto("hello", MessageStatus.ACTIVE).reactions()).hasSize(1);
     }
 
     @Test
@@ -39,7 +46,8 @@ class MessageDtoTest {
                 null,
                 createdAt,
                 deletedAt == null ? createdAt : deletedAt,
-                deletedAt
+                deletedAt,
+                List.of(new MessageReactionDto("👍", List.of(UUID.randomUUID())))
         );
     }
 }

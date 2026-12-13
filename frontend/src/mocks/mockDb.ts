@@ -7,9 +7,11 @@ import type {
   Instant,
   MessagePageResponse,
   MessageResponse,
+  RoomMemberResponse,
   RoomResponse,
   SendMessageResponse,
   SendMessageRequest,
+  UserResponse,
   UUID,
 } from '../shared/types/api'
 import type {
@@ -21,9 +23,11 @@ import type {
   RoomEventPayload,
   RoomEventType,
 } from '../shared/types/realtime'
+import { setReaction } from '../shared/utils/messageReconciliation'
+import { mentionsUser } from '../shared/utils/mentions'
 import type { MockPrincipal } from './mockAuth'
 
-type MockRoom = Omit<RoomResponse, 'joinedAt' | 'unreadCount'> & {
+type MockRoom = Omit<RoomResponse, 'joinedAt' | 'unreadCount' | 'lastMessagePreview' | 'directPartnerId' | 'hasUnreadMention'> & {
   tenantId: UUID
   memberIds: UUID[]
   joinedAtByUser: Record<UUID, Instant>
@@ -114,6 +118,7 @@ const addMessage = (
     createdAt,
     updatedAt: null,
     deletedAt: null,
+    reactions: [],
   }
 
   const messages = roomMessages(chatRoomId)
@@ -168,7 +173,7 @@ const roomEvent = <TPayload extends RoomEventPayload>(
 const createRoom = (params: {
   tenantId: UUID
   memberIds: UUID[]
-  name: string
+  name: string | null
   type: MockRoom['type']
   joinedAt?: Instant
 }) => {
@@ -221,6 +226,7 @@ const appendSeedMessage = (
     createdAt,
     updatedAt: null,
     deletedAt: null,
+    reactions: [],
   }
 
   messagesByRoomId.set(chatRoomId, [...roomMessages(chatRoomId), message])
@@ -232,6 +238,32 @@ const appendSeedMessage = (
   }
 }
 
+const adaId = stableUuid(101)
+const linusId = stableUuid(102)
+const workspaceBotId = stableUuid(103)
+
+const users = new Map<UUID, UserResponse>([
+  [adaId, { userId: adaId, name: 'Ada', profileImageUrl: '/favicon.svg' }],
+  [linusId, { userId: linusId, name: 'Linus', profileImageUrl: null }],
+  [workspaceBotId, { userId: workspaceBotId, name: 'Workspace bot', profileImageUrl: null }],
+])
+
+const getUser = (userId: UUID): UserResponse =>
+  users.get(userId) ?? { userId, name: `Local ${userId.slice(-4)}`, profileImageUrl: null }
+
+const roomNameFor = (room: MockRoom, principal: MockPrincipal) =>
+  room.name ||
+  room.memberIds
+    .filter((memberId) => memberId !== principal.userId)
+    .map((memberId) => getUser(memberId).name)
+    .join(', ') ||
+  null
+
+const lastMessagePreview = (room: MockRoom) => {
+  const message = roomMessages(room.roomId).find(({ messageId }) => messageId === room.lastMessageId)
+  return message && message.status !== 'DELETED' ? message.content : null
+}
+
 const ensureSeeded = (principal: MockPrincipal) => {
   const key = principalKey(principal)
 
@@ -241,9 +273,6 @@ const ensureSeeded = (principal: MockPrincipal) => {
 
   seededPrincipals.add(key)
 
-  const adaId = stableUuid(101)
-  const linusId = stableUuid(102)
-  const workspaceBotId = stableUuid(103)
   const baseTime = Date.now() - 1000 * 60 * 45
   const at = (minutes: number) => new Date(baseTime + minutes * 60_000).toISOString()
 
@@ -281,16 +310,40 @@ const ensureSeeded = (principal: MockPrincipal) => {
 
 const toRoomResponse = (room: MockRoom, principal: MockPrincipal): RoomResponse => ({
   roomId: room.roomId,
-  name: room.name,
+  name: roomNameFor(room, principal),
   type: room.type,
+  directPartnerId:
+    room.type === 'DIRECT'
+      ? (room.memberIds.find((memberId) => memberId !== principal.userId) ?? null)
+      : null,
   status: room.status,
   lastMessageId: room.lastMessageId,
   lastMessageAt: room.lastMessageAt,
+  lastMessagePreview: lastMessagePreview(room),
   unreadCount: room.unreadByUser[principal.userId] ?? 0,
+  hasUnreadMention: hasUnreadMention(room, principal.userId),
   joinedAt: room.joinedAtByUser[principal.userId] ?? now(),
 })
 
+const hasUnreadMention = (room: MockRoom, userId: UUID) => {
+  const unreadCount = room.unreadByUser[userId] ?? 0
+  const received = roomMessages(room.roomId).filter(({ senderId }) => senderId !== userId)
+  return received
+    .slice(received.length - unreadCount)
+    .some(({ status, content }) => status !== 'DELETED' && mentionsUser(content, userId))
+}
+
 export const mockDb = {
+  listRoomMembers(principal: MockPrincipal, chatRoomId: UUID): RoomMemberResponse[] | null {
+    ensureSeeded(principal)
+    const room = rooms.get(chatRoomId)
+    return room?.memberIds.includes(principal.userId)
+      ? room.memberIds.map((userId) => ({ userId, name: getUser(userId).name }))
+      : null
+  },
+
+  getUser,
+
   createChannelRoom(principal: MockPrincipal, request: CreateChannelRoomRequest) {
     ensureSeeded(principal)
     const room = createRoom({
@@ -311,13 +364,13 @@ export const mockDb = {
     const room = createRoom({
       tenantId: principal.tenantId,
       memberIds: [principal.userId, ...request.participantIds],
-      name: request.roomName ?? 'Mock group',
+      name: request.roomName || null,
       type: 'GROUP',
     })
 
     return {
       chatRoomId: room.roomId,
-      roomName: room.name,
+      roomName: roomNameFor(room, principal),
     }
   },
 
@@ -352,6 +405,30 @@ export const mockDb = {
         deletedAt,
       }),
     }
+  },
+
+  setReaction(
+    principal: MockPrincipal,
+    chatRoomId: UUID,
+    messageId: UUID,
+    emoji: string,
+    reacted: boolean,
+  ) {
+    const message = roomMessages(chatRoomId).find((candidate) => candidate.messageId === messageId)
+
+    if (!message || message.status === 'DELETED') {
+      return null
+    }
+
+    const change = { emoji, userId: principal.userId, reacted }
+    message.reactions = setReaction(message.reactions, change)
+
+    return roomEvent('MESSAGE_REACTION_CHANGED', principal.tenantId, chatRoomId, message.sequence, {
+      messageId,
+      chatRoomId,
+      sequence: message.sequence,
+      ...change,
+    })
   },
 
   editMessage(

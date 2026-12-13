@@ -46,6 +46,7 @@ workspace를 만들면 생성자를 `OWNER` 멤버로 함께 저장한다.
 | 답장 | `POST .../messages/{replyToMessageId}/replies` | | `SendReplyCommandHandler` | `MessageSentEvent` |
 | 수정 | `PATCH .../messages/{messageId}` | `/app/chat.message.edit` | `EditMessageCommandHandler` | `MessageEditedEvent` |
 | 삭제 | `DELETE .../messages/{messageId}` | `/app/chat.message.delete` | `DeleteMessageCommandHandler` | `MessageDeletedEvent` |
+| 반응 추가와 취소 | `PUT`, `DELETE .../messages/{messageId}/reactions/{emoji}` | | `SetMessageReactionCommandHandler` | `MessageReactionChangedEvent` |
 | 읽음 처리 | `PUT .../read-state` | | `MarkReadCommandHandler` | `MessageReadEvent` |
 | 입력 중 | | `/app/chat.typing.start`, `/app/chat.typing.stop` | `SendTypingCommandHandler` | 없음. 바로 전송 |
 | 참여 | `PUT .../members/me` | | `JoinRoomCommandHandler` | `MemberJoinedEvent` |
@@ -56,6 +57,7 @@ workspace를 만들면 생성자를 `OWNER` 멤버로 함께 저장한다.
 | 채널 삭제 예약 | `PUT .../deletion-schedule` | | `ScheduleRoomDeletionCommandHandler` | 없음 |
 | 채널 즉시 삭제 | `DELETE /api/v1/chat-rooms/{chatRoomId}` | | `DeleteRoomImmediatelyCommandHandler` | `RoomDeletedEvent` |
 | 대화방 목록 | `GET /api/v1/chat-rooms` | | `ListRoomsHandler` | |
+| 대화방 멤버 목록 | `GET .../members` | | `ListRoomMembersHandler` | |
 | 메시지 목록 | `GET .../messages` | | `ListMessagesHandler` | |
 | 메시지 조회 | `GET .../messages/{messageId}` | | `ReadMessageHandler` | |
 | 읽지 않은 메시지 수 | `GET .../unread-count` | | `GetUnreadCountHandler` | |

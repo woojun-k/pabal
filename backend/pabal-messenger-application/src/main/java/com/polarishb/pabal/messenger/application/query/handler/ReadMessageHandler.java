@@ -7,16 +7,20 @@ import com.polarishb.pabal.messenger.application.query.output.MessageDto;
 import com.polarishb.pabal.messenger.application.service.ChatRoomReadAccessSupport;
 import com.polarishb.pabal.messenger.contract.persistence.message.MessageState;
 import com.polarishb.pabal.messenger.domain.exception.MessageNotFoundException;
+import com.polarishb.pabal.messenger.application.port.out.persistence.MessageReactionReadRepository;
 import com.polarishb.pabal.messenger.application.port.out.persistence.MessageReadRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
 
 @Component
 @RequiredArgsConstructor
 public class ReadMessageHandler implements QueryHandler<ReadMessageQuery, MessageDto> {
 
     private final MessageReadRepository messageReadRepository;
+    private final MessageReactionReadRepository messageReactionReadRepository;
     private final MessageQueryMapper messageQueryMapper;
     private final ChatRoomReadAccessSupport chatRoomReadAccessSupport;
 
@@ -35,6 +39,9 @@ public class ReadMessageHandler implements QueryHandler<ReadMessageQuery, Messag
                 query.messageId()
         ).orElseThrow(() -> new MessageNotFoundException(query.messageId()));
 
-        return messageQueryMapper.toMessageDto(message);
+        return messageQueryMapper.toMessageDto(
+                message,
+                messageReactionReadRepository.findAllByTenantIdAndMessageIds(query.tenantId(), List.of(message.id()))
+        );
     }
 }

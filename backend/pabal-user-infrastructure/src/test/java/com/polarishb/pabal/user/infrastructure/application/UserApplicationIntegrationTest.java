@@ -71,7 +71,7 @@ class UserApplicationIntegrationTest extends AbstractUserPostgresDataJpaTest {
         tenantContract.addActiveTenant(tenantId);
         clockPort.setNow(now);
 
-        CreateUserResult result = createUserHandler.handle(new CreateUserCommand(userId, tenantId, "Alice"));
+        CreateUserResult result = createUserHandler.handle(new CreateUserCommand(userId, tenantId, "Alice", null));
 
         flushAndClear();
         PersistedUser found = userRepository.findByTenantIdAndId(tenantId, userId).orElseThrow();
@@ -92,12 +92,12 @@ class UserApplicationIntegrationTest extends AbstractUserPostgresDataJpaTest {
         UUID userId = UUID.randomUUID();
         UUID tenantId = UUID.randomUUID();
         Instant now = Instant.parse("2026-06-19T00:00:00Z");
-        userRepository.save(User.create(userId, tenantId, "Alice", now));
+        userRepository.save(User.create(userId, tenantId, "Alice", null, now));
         flushAndClear();
 
         tenantContract.addActiveTenant(tenantId);
 
-        assertThatThrownBy(() -> createUserHandler.handle(new CreateUserCommand(userId, tenantId, "Alice")))
+        assertThatThrownBy(() -> createUserHandler.handle(new CreateUserCommand(userId, tenantId, "Alice", null)))
                 .isInstanceOf(DuplicateUserException.class);
     }
 
@@ -106,7 +106,7 @@ class UserApplicationIntegrationTest extends AbstractUserPostgresDataJpaTest {
         UUID userId = UUID.randomUUID();
         UUID tenantId = UUID.randomUUID();
 
-        assertThatThrownBy(() -> createUserHandler.handle(new CreateUserCommand(userId, tenantId, "Alice")))
+        assertThatThrownBy(() -> createUserHandler.handle(new CreateUserCommand(userId, tenantId, "Alice", null)))
                 .isInstanceOf(InvalidInputException.class);
 
         flushAndClear();
@@ -122,11 +122,11 @@ class UserApplicationIntegrationTest extends AbstractUserPostgresDataJpaTest {
         UUID missingUserId = UUID.randomUUID();
         Instant now = Instant.parse("2026-06-19T00:00:00Z");
 
-        userRepository.save(User.create(activeUserId, tenantId, "Active", now));
-        User disabled = User.create(disabledUserId, tenantId, "Disabled", now)
+        userRepository.save(User.create(activeUserId, tenantId, "Active", null, now));
+        User disabled = User.create(disabledUserId, tenantId, "Disabled", null, now)
                 .disable(now.plusSeconds(60));
         userRepository.save(disabled);
-        userRepository.save(User.create(otherTenantUserId, UUID.randomUUID(), "Other", now));
+        userRepository.save(User.create(otherTenantUserId, UUID.randomUUID(), "Other", null, now));
         flushAndClear();
 
         UserInfo userInfo = userContractService.getUserInfo(activeUserId);

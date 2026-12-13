@@ -16,6 +16,7 @@ type MessageListProps = {
   messages: MessageView[]
   currentUserId: UUID | null
   isLoading: boolean
+  onReact: (message: MessageView, emoji: string) => void
   onEdit: (message: MessageView) => void
   onDelete: (message: MessageView) => void
 }
@@ -25,6 +26,7 @@ export function MessageList({
   messages,
   currentUserId,
   isLoading,
+  onReact,
   onEdit,
   onDelete,
 }: MessageListProps) {
@@ -53,8 +55,9 @@ export function MessageList({
               <MessageScrollerItem key={message.clientMessageId} messageId={message.clientMessageId}>
                 <MessageItem
                   message={message}
-                  isMine={message.senderId === currentUserId}
+                  currentUserId={currentUserId}
                   isGrouped={messages[index - 1]?.senderId === message.senderId}
+                  onReact={onReact}
                   onEdit={onEdit}
                   onDelete={onDelete}
                 />

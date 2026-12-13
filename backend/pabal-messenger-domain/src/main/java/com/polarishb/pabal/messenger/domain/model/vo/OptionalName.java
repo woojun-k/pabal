@@ -12,6 +12,9 @@ public record OptionalName(String value) implements RoomName {
             if (value.length() > MAX_LENGTH) {
                 throw new InvalidInputException("방 이름은 최대 " + MAX_LENGTH + "자까지 가능합니다");
             }
+            if (value.isEmpty()) {
+                value = null;
+            }
         }
     }
 

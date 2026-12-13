@@ -5,6 +5,9 @@ import com.polarishb.pabal.messenger.application.query.input.ListRoomsQuery;
 import com.polarishb.pabal.messenger.application.query.output.RoomDto;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.ChatRoomState;
 import com.polarishb.pabal.messenger.contract.persistence.chatroommember.ChatRoomMemberState;
+import com.polarishb.pabal.messenger.contract.persistence.message.MessageState;
+import com.polarishb.pabal.messenger.domain.model.type.MessageStatus;
+import com.polarishb.pabal.messenger.domain.model.type.MessageType;
 import com.polarishb.pabal.messenger.domain.model.type.RoomStatus;
 import com.polarishb.pabal.messenger.domain.model.type.RoomType;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMemberReadRepository;
@@ -19,7 +22,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
@@ -81,6 +87,118 @@ class ListRoomsHandlerTest {
         assertThat(result.get(1).roomId()).isEqualTo(olderRoomId);
     }
 
+    @Test
+    void handle_names_unnamed_rooms_after_other_members() {
+        UUID tenantId = UUID.randomUUID();
+        UUID viewerId = UUID.randomUUID();
+        UUID partnerId = UUID.randomUUID();
+        UUID remainingId = UUID.randomUUID();
+        UUID leftId = UUID.randomUUID();
+        Instant base = Instant.parse("2026-04-02T12:00:00Z");
+        ChatRoomState direct = room(tenantId, UUID.randomUUID(), RoomType.DIRECT, null, base);
+        ChatRoomState unnamedGroup = room(tenantId, UUID.randomUUID(), RoomType.GROUP, null, base);
+        ChatRoomState namedGroup = room(tenantId, UUID.randomUUID(), RoomType.GROUP, "team", base);
+        givenRooms(tenantId, viewerId, base, List.of(direct, unnamedGroup, namedGroup));
+        when(chatRoomMemberReadRepository.findAllByTenantIdAndChatRoomIds(
+                tenantId,
+                Set.of(direct.id(), unnamedGroup.id())
+        )).thenReturn(List.of(
+                membership(tenantId, direct.id(), viewerId, base),
+                leftMembership(tenantId, direct.id(), partnerId, base),
+                membership(tenantId, unnamedGroup.id(), viewerId, base),
+                membership(tenantId, unnamedGroup.id(), partnerId, base),
+                membership(tenantId, unnamedGroup.id(), remainingId, base),
+                leftMembership(tenantId, unnamedGroup.id(), leftId, base)
+        ));
+        when(participantDirectoryPort.findDisplayNames(tenantId, Set.of(partnerId, remainingId)))
+                .thenReturn(Map.of(partnerId, "나래", remainingId, "가온"));
+
+        List<RoomDto> rooms = listRoomsHandler.handle(new ListRoomsQuery(tenantId, viewerId));
+        Map<UUID, String> names = rooms.stream()
+                .collect(Collectors.toMap(RoomDto::roomId, RoomDto::name));
+
+        assertThat(names)
+                .containsEntry(direct.id(), "나래")
+                .containsEntry(unnamedGroup.id(), "가온, 나래")
+                .containsEntry(namedGroup.id(), "team");
+        assertThat(rooms).filteredOn(room -> room.directPartnerId() != null).singleElement()
+                .satisfies(room -> {
+                    assertThat(room.roomId()).isEqualTo(direct.id());
+                    assertThat(room.directPartnerId()).isEqualTo(partnerId);
+                });
+    }
+
+    @Test
+    void handle_previews_last_message_without_splitting_characters_or_exposing_deleted_content() {
+        UUID tenantId = UUID.randomUUID();
+        UUID viewerId = UUID.randomUUID();
+        Instant base = Instant.parse("2026-04-02T12:00:00Z");
+        ChatRoomState shortRoom = room(tenantId, UUID.randomUUID(), RoomType.GROUP, "short", base);
+        ChatRoomState longRoom = room(tenantId, UUID.randomUUID(), RoomType.GROUP, "long", base);
+        ChatRoomState deletedRoom = room(tenantId, UUID.randomUUID(), RoomType.GROUP, "deleted", base);
+        givenRooms(tenantId, viewerId, base, List.of(shortRoom, longRoom, deletedRoom));
+        when(messageReadRepository.findAllByTenantIdAndIds(
+                tenantId,
+                List.of(shortRoom.lastMessageId(), longRoom.lastMessageId(), deletedRoom.lastMessageId())
+        )).thenReturn(List.of(
+                lastMessage(shortRoom, "hello", MessageStatus.ACTIVE),
+                lastMessage(longRoom, "😀".repeat(101), MessageStatus.EDITED),
+                lastMessage(deletedRoom, "secret", MessageStatus.DELETED)
+        ));
+
+        Map<UUID, RoomDto> rooms = listRoomsHandler.handle(new ListRoomsQuery(tenantId, viewerId)).stream()
+                .collect(Collectors.toMap(RoomDto::roomId, Function.identity()));
+
+        assertThat(rooms.get(shortRoom.id()).lastMessagePreview()).isEqualTo("hello");
+        assertThat(rooms.get(longRoom.id()).lastMessagePreview()).isEqualTo("😀".repeat(100));
+        assertThat(rooms.get(deletedRoom.id()).lastMessageId()).isNotNull();
+        assertThat(rooms.get(deletedRoom.id()).lastMessagePreview()).isNull();
+    }
+
+    private void givenRooms(UUID tenantId, UUID viewerId, Instant joinedAt, List<ChatRoomState> rooms) {
+        List<UUID> roomIds = rooms.stream().map(ChatRoomState::id).toList();
+        when(participantDirectoryPort.existsActiveTenantMember(tenantId, viewerId)).thenReturn(true);
+        when(chatRoomMemberReadRepository.findAllActiveByTenantIdAndUserId(tenantId, viewerId))
+                .thenReturn(roomIds.stream().map(id -> membership(tenantId, id, viewerId, joinedAt)).toList());
+        when(chatRoomReadRepository.findAllByTenantIdAndIds(tenantId, roomIds)).thenReturn(rooms);
+    }
+
+    private static MessageState lastMessage(ChatRoomState room, String content, MessageStatus status) {
+        return new MessageState(
+                room.lastMessageId(),
+                room.tenantId(),
+                room.id(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                room.lastMessageSequence(),
+                MessageType.USER,
+                content,
+                status,
+                null,
+                room.lastMessageAt(),
+                room.lastMessageAt(),
+                status == MessageStatus.DELETED ? room.lastMessageAt() : null,
+                0L
+        );
+    }
+
+    private static ChatRoomMemberState leftMembership(UUID tenantId, UUID roomId, UUID userId, Instant joinedAt) {
+        return new ChatRoomMemberState(
+                UUID.randomUUID(),
+                tenantId,
+                roomId,
+                userId,
+                null,
+                0L,
+                null,
+                joinedAt,
+                joinedAt.plusSeconds(1),
+                joinedAt,
+                joinedAt,
+                0L
+        );
+    }
+
     private static ChatRoomMemberState membership(UUID tenantId, UUID roomId, UUID userId, Instant joinedAt) {
         return new ChatRoomMemberState(
                 UUID.randomUUID(),
@@ -99,9 +217,24 @@ class ListRoomsHandlerTest {
     }
 
     private static ChatRoomState room(UUID tenantId, UUID roomId, String name, long lastMessageSequence, Instant lastMessageAt) {
+        return room(tenantId, roomId, RoomType.GROUP, name, lastMessageSequence, lastMessageAt);
+    }
+
+    private static ChatRoomState room(UUID tenantId, UUID roomId, RoomType type, String name, Instant lastMessageAt) {
+        return room(tenantId, roomId, type, name, 1L, lastMessageAt);
+    }
+
+    private static ChatRoomState room(
+            UUID tenantId,
+            UUID roomId,
+            RoomType type,
+            String name,
+            long lastMessageSequence,
+            Instant lastMessageAt
+    ) {
         return new ChatRoomState(
                 roomId,
-                RoomType.GROUP,
+                type,
                 name,
                 UUID.randomUUID(),
                 tenantId,

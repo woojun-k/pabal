@@ -10,12 +10,14 @@ export const apiPaths = {
   health: () => appPaths.health,
 
   me: () => `${api}/users/me`,
+  user: (userId: UUID) => `${api}/users/${userId}`,
 
   chatRooms: () => `${api}/chat-rooms`,
   directRooms: () => `${api}/chat-rooms/direct`,
   groupRooms: () => `${api}/chat-rooms/groups`,
   channelRooms: () => `${api}/chat-rooms/channels`,
   chatRoom: (chatRoomId: UUID) => `${api}/chat-rooms/${chatRoomId}`,
+  roomMembers: (chatRoomId: UUID) => `${api}/chat-rooms/${chatRoomId}/members`,
   myRoomMembership: (chatRoomId: UUID) => `${api}/chat-rooms/${chatRoomId}/members/me`,
   roomDeletionSchedule: (chatRoomId: UUID) =>
     `${api}/chat-rooms/${chatRoomId}/deletion-schedule`,
@@ -25,6 +27,8 @@ export const apiPaths = {
     `${api}/chat-rooms/${chatRoomId}/messages/${messageId}`,
   replies: (chatRoomId: UUID, replyToMessageId: UUID) =>
     `${api}/chat-rooms/${chatRoomId}/messages/${replyToMessageId}/replies`,
+  reaction: (chatRoomId: UUID, messageId: UUID, emoji: string) =>
+    `${api}/chat-rooms/${chatRoomId}/messages/${messageId}/reactions/${emoji}`,
   readState: (chatRoomId: UUID) => `${api}/chat-rooms/${chatRoomId}/read-state`,
   unreadCount: (chatRoomId: UUID) => `${api}/chat-rooms/${chatRoomId}/unread-count`,
 } as const

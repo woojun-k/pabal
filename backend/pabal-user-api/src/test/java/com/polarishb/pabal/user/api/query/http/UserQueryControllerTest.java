@@ -48,7 +48,7 @@ class UserQueryControllerTest {
         Instant createdAt = Instant.parse("2026-06-19T00:00:00Z");
         Instant updatedAt = Instant.parse("2026-06-19T00:05:00Z");
         when(getUserQueryHandler.handle(any(GetUserQuery.class)))
-                .thenReturn(new UserDto(userId, tenantId, "Alice", "ACTIVE", createdAt, updatedAt));
+                .thenReturn(new UserDto(userId, tenantId, "Alice", null, "ACTIVE", createdAt, updatedAt));
 
         mockMvc.perform(get("/api/v1/users/me").principal(authentication(tenantId, userId)))
                 .andExpect(status().isOk())
@@ -72,7 +72,7 @@ class UserQueryControllerTest {
         Instant createdAt = Instant.parse("2026-06-19T00:00:00Z");
         Instant updatedAt = Instant.parse("2026-06-19T00:05:00Z");
         when(getUserQueryHandler.handle(any(GetUserQuery.class)))
-                .thenReturn(new UserDto(requestedUserId, tenantId, "Bob", "ACTIVE", createdAt, updatedAt));
+                .thenReturn(new UserDto(requestedUserId, tenantId, "Bob", null, "ACTIVE", createdAt, updatedAt));
 
         mockMvc.perform(
                         get("/api/v1/users/{userId}", requestedUserId)
