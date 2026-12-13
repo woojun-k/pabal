@@ -225,7 +225,11 @@ class PabalStompClient {
       destination,
       (message) => {
         try {
-          handler(parseRoomEvent(message.body), message)
+          const event = parseRoomEvent(message.body)
+
+          if (event) {
+            handler(event, message)
+          }
         } catch (cause) {
           this.emitError({
             message: `Failed to parse room event from ${destination}`,

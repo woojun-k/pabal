@@ -7,6 +7,7 @@ import type {
   MessageEditedRealtimePayload,
   MessageReadRealtimePayload,
   MessageSentRealtimePayload,
+  RoomDeletedRealtimePayload,
   RoomEventEnvelope,
   RoomEventType,
   RoomSubscriptionRevokedRealtimePayload,
@@ -30,6 +31,10 @@ export type MemberJoinedEvent = RoomEventEnvelope<MemberJoinedRealtimePayload> &
 }
 export type MemberLeftEvent = RoomEventEnvelope<MemberLeftRealtimePayload> & {
   type: 'MEMBER_LEFT'
+}
+
+export type RoomDeletedEvent = RoomEventEnvelope<RoomDeletedRealtimePayload> & {
+  type: 'ROOM_DELETED'
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -79,6 +84,9 @@ export const isMemberJoinedEvent = (event: RoomEventEnvelope): event is MemberJo
 export const isMemberLeftEvent = (event: RoomEventEnvelope): event is MemberLeftEvent =>
   event.type === 'MEMBER_LEFT'
 
+export const isRoomDeletedEvent = (event: RoomEventEnvelope): event is RoomDeletedEvent =>
+  event.type === 'ROOM_DELETED'
+
 export const isTypingEventPayload = (value: unknown): value is TypingEventPayload => {
   if (!isRecord(value)) {
     return false
@@ -102,8 +110,14 @@ export const isRoomSubscriptionRevokedPayload = (
   return isUuidLike(value.tenantId) && isUuidLike(value.chatRoomId) && isString(value.revokedAt)
 }
 
-export const parseRoomEvent = (body: string) => {
+/* 서버가 나중에 추가한 type은 오류가 아니므로 null을 돌려주고 무시한다 */
+export const parseRoomEvent = (body: string): RoomEventEnvelope | null => {
   const parsed = JSON.parse(body) as unknown
+
+  if (isRecord(parsed) && isString(parsed.type) && !isRoomEventType(parsed.type)) {
+    return null
+  }
+
   if (!isRoomEventEnvelope(parsed)) {
     throw new Error('Invalid room event envelope')
   }

@@ -20,6 +20,7 @@ export type RoomEventType =
   | 'MESSAGE_READ'
   | 'MEMBER_JOINED'
   | 'MEMBER_LEFT'
+  | 'ROOM_DELETED'
 
 export type MessageSentRealtimePayload = {
   messageId: UUID
@@ -68,6 +69,12 @@ export type MemberLeftRealtimePayload = {
   leftAt: Instant
 }
 
+export type RoomDeletedRealtimePayload = {
+  chatRoomId: UUID
+  sequence: number
+  deletedAt: Instant
+}
+
 export type RoomEventPayload =
   | MessageSentRealtimePayload
   | MessageEditedRealtimePayload
@@ -75,6 +82,7 @@ export type RoomEventPayload =
   | MessageReadRealtimePayload
   | MemberJoinedRealtimePayload
   | MemberLeftRealtimePayload
+  | RoomDeletedRealtimePayload
 
 export type RoomEventEnvelope<TPayload extends RoomEventPayload = RoomEventPayload> = {
   eventId: UUID

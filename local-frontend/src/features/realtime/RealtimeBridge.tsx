@@ -1,10 +1,15 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useAuthStore } from '../auth/authStore'
 import { useMessageStore } from '../messages/messageStore'
-import { notify, notifyRoomMessage } from '../notifications/notifications'
+import { notify, notifyRoomClosed, notifyRoomMessage } from '../notifications/notifications'
+import { roomDisplayName } from '../rooms/roomName'
 import { useRoomStore } from '../rooms/roomStore'
 import { useRealtimeStore } from './realtimeStore'
-import { isMessageSentEvent } from '../../shared/realtime/eventGuards'
+import { isMessageSentEvent, isRoomDeletedEvent } from '../../shared/realtime/eventGuards'
+import type { UUID } from '../../shared/types/api'
+
+const findRoom = (roomId: UUID) =>
+  useRoomStore.getState().rooms.find((room) => room.roomId === roomId)
 
 export function RealtimeBridge() {
   const accessToken = useAuthStore((state) => state.accessToken)
@@ -47,11 +52,12 @@ export function RealtimeBridge() {
     }
 
     const subscription = subscribeUserControl((payload) => {
-      notify({
-        kind: 'warning',
-        title: 'Room subscription revoked',
-        message: payload.chatRoomId,
-      })
+      const room = findRoom(payload.chatRoomId)
+
+      if (room) {
+        notifyRoomClosed(room.roomId, 'Room subscription revoked', roomDisplayName(room))
+      }
+
       void loadRooms()
     })
 
@@ -65,6 +71,11 @@ export function RealtimeBridge() {
 
     const subscriptions = roomIds.map((roomId) =>
       subscribeRoomEvents(tenantId, roomId, (event) => {
+        if (isRoomDeletedEvent(event)) {
+          const room = findRoom(event.chatRoomId)
+          notifyRoomClosed(event.chatRoomId, '채널이 삭제되었습니다', room ? roomDisplayName(room) : event.chatRoomId)
+        }
+
         applyMessageEvent(event)
         applyRoomEvent(event, userId)
 

@@ -26,6 +26,7 @@ export const apiContract = {
     'MESSAGE_READ',
     'MEMBER_JOINED',
     'MEMBER_LEFT',
+    'ROOM_DELETED',
   ],
   typingStatuses: ['STARTED', 'STOPPED'],
   localRoles: ['tenant-admin', 'workspace-admin', 'channel-owner', 'pabal-admin'],

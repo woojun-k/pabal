@@ -11,9 +11,11 @@ import type {
   UUID,
 } from '../../shared/types/api'
 
+/* 삭제를 예약했거나 삭제한 채널도 나가기 전까지 응답에 남는다. 이런 채널은 읽을 수 없고,
+   구독하면 서버가 STOMP 연결을 끊어 다른 방의 event까지 받지 못하므로 여기서 제외한다 */
 export const listRooms = async () => {
   const response = await httpClient.get<RoomResponse[]>(apiPaths.chatRooms())
-  return response.data
+  return response.data.filter((room) => room.status === 'ACTIVE')
 }
 
 export const getOrCreateDirectRoom = async (request: GetOrCreateDirectRoomRequest) => {
