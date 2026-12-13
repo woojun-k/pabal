@@ -4,7 +4,7 @@
 
 ## Context 모듈
 
-tenant, user, workspace, messenger는 같은 다섯 모듈로 나뉜다. 이름은 `pabal-{context}-{layer}` 형식이다.
+tenant, user, workspace, messenger는 각각 같은 구성의 다섯 모듈로 나뉜다. 이름은 `pabal-{context}-{layer}` 형식이다.
 
 | Layer | 하는 일 | 하지 않는 일 |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ tenant, user, workspace, messenger는 같은 다섯 모듈로 나뉜다. 이름�
 
 ## 의존 규칙
 
-아래 표에 없는 production 의존은 빌드가 실패한다. 기준은 `build.gradle.kts`의 `allowedProjectDependencies`다.
+아래 표에 없는 production 의존을 추가하면 빌드가 실패한다. 기준은 `build.gradle.kts`의 `allowedProjectDependencies`다.
 
 | 모듈 | 의존할 수 있는 모듈 |
 | --- | --- |

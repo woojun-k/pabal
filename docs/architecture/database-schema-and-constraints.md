@@ -20,10 +20,10 @@ schema의 기준은 `backend/pabal-app/src/main/resources/db/migration`의 Flywa
 
 ## 관리 원칙
 
-- 동시 요청이 만드는 중복은 application의 사전 조회가 아니라 DB 제약이 최종적으로 막는다.
-- tenant에 속한 table은 unique 제약과 복합 FK에 `tenant_id`를 포함한다. 다른 tenant의 행을 참조할 수 없다. tenant보다 먼저 생기는 `tenant_registration`과 hash로 찾는 `security_refresh_token`은 예외다.
+- 동시 요청으로 생기는 중복은 application의 사전 조회가 아니라 DB 제약이 최종적으로 막는다.
+- tenant에 속한 table은 unique 제약과 복합 FK에 `tenant_id`를 포함하므로 다른 tenant의 행을 참조할 수 없다. tenant보다 먼저 생기는 `tenant_registration`과 hash로 찾는 `security_refresh_token`은 예외다.
 - context 경계를 넘는 FK는 두지 않는다. 예를 들어 `message.sender_id`는 `tenant_user.id`와 같은 값이지만 FK가 없다. 존재와 상태는 `UserContract`, `WorkspaceContract`, `TenantContract`로 확인한다.
-- JPA Entity의 ID는 `UuidV7IdGenerator`가 UUID v7으로 만든다. DB의 `uuidv7()`는 직접 실행하는 SQL에서 쓴다. `tenant_user.id`는 access token의 사용자 ID를 그대로 쓰고, `security_refresh_token.id`는 UUID v4다.
+- JPA Entity의 ID는 `UuidV7IdGenerator`가 UUID v7으로 만든다. 메시지 ID는 저장하기 전에 `MessageSendSupport`가 만든다([이유](runtime-flow.md#같은-방에-전송이-몰릴-때)). DB의 `uuidv7()`는 직접 실행하는 SQL에서 쓴다. `tenant_user.id`는 access token의 사용자 ID를 그대로 쓰고, `security_refresh_token.id`는 UUID v4다.
 
 ## 테이블 관계
 
@@ -56,7 +56,7 @@ flowchart LR
 
 ### tenant_registration
 
-상태마다 채워져야 하는 시각을 `chk_tenant_registration_status_timestamps`가 강제한다.
+상태마다 어떤 값이 있어야 하는지를 `chk_tenant_registration_status_timestamps`가 강제한다.
 
 | 상태 | `verified_at`, `activation_expires_at` | `activated_at`, `tenant_id` |
 | --- | --- | --- |
@@ -107,7 +107,7 @@ flowchart LR
 
 ### realtime_outbox
 
-보내기 전까지만 행이 남는다. 행이 계속 쌓이면 broker에 전달하지 못하고 있다는 뜻이다. `id` 순서가 전달 순서다.
+보내기 전까지만 행이 남는다. 행이 계속 쌓이면 broker에 전달하지 못하는 상태다. `id` 순서가 전달 순서다.
 
 ## 권한과 인증
 

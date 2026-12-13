@@ -4,7 +4,9 @@
 
 ## Tenant 격리
 
-- HTTP 요청은 body나 path로 받은 tenant와 user를 신뢰하지 않는다. API mapper가 `PabalPrincipal`에서 꺼낸다.
+tenant 격리는 application의 검증과 query 조건으로 지킨다. DB의 Row Level Security는 쓰지 않으므로 조건을 빠뜨리면 DB가 막아 주지 않는다. messenger table의 복합 FK는 다른 tenant의 행을 참조하는 것만 막는다.
+
+- HTTP 요청의 body나 path로 받은 tenant와 user는 신뢰하지 않는다. API mapper가 `PabalPrincipal`에서 값을 꺼낸다.
 - STOMP payload의 `tenantId`는 principal의 tenant와 비교하고, 다르면 거부한다.
 - tenant 데이터를 조회하는 repository method는 `findByTenantId...`처럼 tenant 조건을 이름과 query에 모두 넣는다.
 - 다른 context의 데이터는 `TenantContract`, `UserContract`, `WorkspaceContract`로만 확인한다.
@@ -19,8 +21,8 @@
 
 | 작업 | 검증 method | 조건 |
 | --- | --- | --- |
-| 전송, 입력 중, 수정, 삭제 | `ChatRoomAccessSupport.loadSendableActiveMember` | 활성 방, 활성 멤버, 참여 자격 |
-| 조회, 읽음 처리 | `loadReadableActiveMember` | 활성 방, 활성 멤버, 참여 자격 |
+| 전송, 입력 중, 수정, 삭제, 반응 | `ChatRoomAccessSupport.loadSendableActiveMember` | 활성 방, 활성 멤버, 참여 자격 |
+| 메시지와 멤버 조회, 읽음 처리 | `loadReadableActiveMember` | 활성 방, 활성 멤버, 참여 자격 |
 | 참여 | `ChatRoomAccessSupport.loadJoinableRoom` | 활성 공개 채널, 참여 자격 |
 | 나가기 | `ChatRoomAccessSupport.loadLeavableMember` | 활성 멤버, 활성 tenant 사용자 |
 | 구독 | `RoomSubscriptionAuthorizationManager` | 같은 tenant, 활성 방, 활성 멤버, 참여 자격 |
@@ -41,7 +43,7 @@ flowchart LR
     adapter --> member["workspace_member.role"]
 ```
 
-application은 필요한 permission과 대상(tenant, workspace, room)을 `PermissionCheck`에 담아 묻는다. 역할 이름은 해석하지 않는다. `RbacPermissionAdapter`는 principal의 tenant와 user가 요청자와 같은지 확인한 뒤 다음 순서로 찾는다. 하나라도 맞으면 허용한다.
+application은 필요한 permission과 대상(tenant, workspace, room)을 `PermissionCheck`에 담아 판정을 요청한다. 역할 이름은 해석하지 않는다. `RbacPermissionAdapter`는 principal의 tenant와 user가 요청자와 같은지 확인한 뒤 다음 순서로 찾는다. 하나라도 맞으면 허용한다.
 
 1. JWT에 직접 들어 있는 permission
 2. JWT 역할
@@ -89,12 +91,12 @@ room:{chatRoomId}:{permission}
 
 역할이나 할당을 바꾸는 use case는 아직 없다. 구현할 때 다음 두 가지를 함께 호출한다.
 
-1. `RbacPermissionStore.evictPermissionValues(tenantId, userId)`로 권한 cache를 지운다.
+1. `RbacPermissionStore.evictPermissionValues(tenantId, userId)`로 권한 cache를 지운다. Redis 오류는 무시하므로, 지우지 못하면 cache가 만료될 때까지 최대 5분 동안 이전 권한이 남는다.
 2. `UserRefreshTokenRevoker.revokeUserTokens(tenantId, userId)`로 refresh token을 폐기한다.
 
 external IdP를 쓰면 2번은 아무 일도 하지 않고 `false`를 반환한다. refresh token 폐기는 IdP에서 해야 한다.
 
-저장된 권한은 cache를 지운 뒤 다음 요청부터 바뀐다. JWT에 담긴 역할은 이미 발급한 access token이 만료될 때까지 유효하다.
+저장된 권한의 변경은 cache를 지우면 다음 요청부터 반영된다. JWT에 담긴 역할은 이미 발급한 access token이 만료될 때까지 유효하다.
 
 ## Permission을 추가할 때
 

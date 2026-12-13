@@ -7,7 +7,7 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 | 항목 | 값 |
 | --- | --- |
 | Endpoint | `/websocket`(`test` profile은 `/ws`) |
-| SockJS | `local`, `test`에서 사용 가능. `prod`는 기본으로 끈다 |
+| SockJS | `local`, `test`에서 사용 가능. `prod`에서는 기본으로 꺼져 있다 |
 | 인증 | `CONNECT` frame의 `Authorization: Bearer {accessToken}` header |
 
 `Authorization` header를 쓸 수 없으면 `access_token: {accessToken}` header를 쓴다.
@@ -44,6 +44,7 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 ```
 
 - `tenantId`는 access token의 tenant와 같아야 한다.
+- 위 표에 없는 `/app` destination으로 보낸 명령은 오류 응답 없이 무시된다.
 - 메시지 명령은 HTTP API와 같은 검증을 거치고 결과를 room event로 보낸다.
 - 명령이 실패하면 `/user/queue/chat.errors`로 [오류](#명령-오류)를 보낸다. 어떤 명령의 오류인지 구분하려면 `SEND` frame에 `X-Request-ID` header를 넣는다.
 - 전송자는 `MESSAGE_SENT`의 `clientMessageId`로 자신이 보낸 메시지를 찾는다.
@@ -135,9 +136,9 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 
 ## Client가 처리해야 할 것
 
-- 명령을 보내기 전에 `/user/queue/chat.errors`를 구독한다. 구독하기 전에 난 오류는 다시 보내지 않는다.
+- 명령을 보내기 전에 `/user/queue/chat.errors`를 구독한다. 구독하기 전에 발생한 오류는 다시 보내지 않는다.
 - 같은 `eventId`를 두 번 받으면 한 번만 처리한다. 서버는 전달을 확인하지 못하면 같은 event를 다시 보낸다.
 - `ROOM_DELETED`나 구독 해제 알림을 받으면 그 방의 구독을 해제하고 목록에서 제거한다.
-- `MESSAGE_SENT`의 `sequence`가 건너뛰면 메시지 목록 API로 빠진 메시지를 조회한다.
+- `MESSAGE_SENT`의 `sequence`에 빠진 번호가 있으면 메시지 목록 API로 빠진 메시지를 조회한다.
 - 다시 연결한 뒤에는 메시지 목록을 조회한다. 연결이 끊긴 동안의 event는 다시 보내지 않는다.
 - 모르는 `type`은 무시한다.
