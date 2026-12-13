@@ -18,7 +18,7 @@ JDK 25와 실행 중인 Docker가 필요하다. 이 문서의 백엔드 명령�
 
    로그에 `Started PabalApplication`이 나오는지 확인한다. 시작에 실패해도 Gradle은 `BUILD SUCCESSFUL`로 끝날 수 있다.
 
-   `ports are not available` 오류가 나면 `.env.local`의 `PABAL_POSTGRES_PORT`, `PABAL_REDIS_PORT`를 비어 있는 port로 바꾼다. Windows는 일부 port를 예약해 두므로 그 port를 쓰는 프로그램이 없어도 이 오류가 날 수 있다. 예약된 범위는 `netsh interface ipv4 show excludedportrange protocol=tcp`로 확인한다. 이전에 실행한 컨테이너가 남아 있으면 바꾼 port가 적용되지 않는다. 아래 명령으로 정리한 뒤 다시 실행한다.
+   port가 겹치면 `.env.local`의 `PABAL_POSTGRES_PORT`, `PABAL_REDIS_PORT`, `PABAL_OTEL_HTTP_PORT`, `PABAL_OTEL_GRPC_PORT`를 바꾼다. 컨테이너를 이미 만들었으면 지우고 다시 실행한다.
 
    ```bash
    docker compose --env-file .env.local -f compose.local.yaml down
@@ -62,7 +62,7 @@ JDK 25와 실행 중인 Docker가 필요하다. 이 문서의 백엔드 명령�
 3. `http://localhost:5173`을 열고 설정 화면에서 **새 tenant**, **Issue local token**을 차례로 누른다. 그 ID의 user가 없으면 **이름**과 **프로필 이미지 URL**에 적은 값으로 user도 함께 만든다. 이미 있는 user의 값은 바뀌지 않는다.
 4. 두 사용자의 대화를 확인하려면 새 탭을 열고, 같은 Tenant ID와 다른 User ID로 token을 발급받는다. 로그인은 탭마다 따로 유지된다. 한쪽에서 상대의 User ID로 새 대화를 만든다.
 
-다른 프로그램이 5173 포트를 쓰고 있으면 그 프로그램을 먼저 종료한다. `local` profile은 WebSocket 연결을 `localhost`의 5173과 3000 포트에서만 허용한다.
+`local` profile은 WebSocket 연결을 `localhost`의 5173과 3000 포트에서만 허용한다.
 
 ## 테스트 실행
 
@@ -120,6 +120,6 @@ GET /dev/token?userId={uuid}&tenantId={uuid}&permission=messenger:channel:create
 서명 key는 profile마다 다르게 준비한다.
 
 - `local`: `PABAL_JWT_LOCAL_SECRET`이 비어 있으면 실행할 때마다 임의의 key를 만든다. 재시작한 뒤에도 같은 token을 쓰려면 `openssl rand -hex 32`로 만든 값을 `.env.local`에 저장한다.
-- `test`: 운영과 같은 규칙으로 key를 검증한다. `run-test.sh`는 `PABAL_TEST_JWT_INTERNAL_ISSUER_SIGNING_MATERIAL`이 비어 있으면 임의의 key를 넣는다. script 없이 실행할 때 이 변수를 빈 값으로 두면 시작에 실패하고, 아예 지정하지 않으면 테스트 전용 기본값을 쓴다.
+- `test`: 운영과 같은 규칙으로 key를 검증한다. `run-test.sh`는 `PABAL_TEST_JWT_INTERNAL_ISSUER_SIGNING_MATERIAL`이 비어 있으면 임의의 key를 넣는다.
 
 token의 claim과 발급 방식은 [인증과 JWT](../security/jwt-claim-design.md)에 있다.

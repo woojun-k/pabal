@@ -39,8 +39,6 @@ Pabal Messenger는 여러 조직(tenant)이 함께 사용하는 메신저입니�
 | [`frontend`](frontend/README.md) | 채팅 화면. React, TypeScript, shadcn/ui |
 | [`docs`](docs/README.md) | 설계와 API 문서 |
 
-백엔드와 프론트엔드는 각 폴더에서 별도로 실행하고 빌드합니다. [CI](.github/workflows/ci.yml)는 백엔드 빌드·테스트와 프론트엔드 lint·빌드를 검사합니다.
-
 ## 문서
 
 실행 방법과 설계, API 설명은 [docs](docs/README.md)에 있습니다.

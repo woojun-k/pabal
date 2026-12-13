@@ -1,11 +1,24 @@
-name: CI
+name: Backend
 
 on:
-  push:
   pull_request:
+    paths:
+      - backend/**
+      - .github/workflows/backend.yml
+      - '!**/*.md'
+  push:
+    branches: [dev]
+    paths:
+      - backend/**
+      - .github/workflows/backend.yml
+      - '!**/*.md'
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -33,32 +46,3 @@ jobs:
 
       - name: Build, test, and validate Flyway migrations
         run: ./gradlew build --no-daemon --stacktrace
-
-  frontend:
-    name: Frontend Lint and Build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-
-    defaults:
-      run:
-        working-directory: frontend
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version-file: frontend/.nvmrc
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Type check and build
-        run: npm run build

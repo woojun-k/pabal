@@ -28,7 +28,7 @@ const restrictImports = (...patterns) => ({
 })
 
 export default defineConfig([
-  globalIgnores(['dist', 'public/mockServiceWorker.js']),
+  globalIgnores(['dist', 'playwright-report', 'test-results', 'public/mockServiceWorker.js']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [
