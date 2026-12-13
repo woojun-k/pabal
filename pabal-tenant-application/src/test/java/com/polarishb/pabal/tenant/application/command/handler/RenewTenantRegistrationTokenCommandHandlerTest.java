@@ -9,9 +9,12 @@ import com.polarishb.pabal.tenant.contract.persistence.PersistedTenantRegistrati
 import com.polarishb.pabal.tenant.contract.persistence.TenantRegistrationPersistenceMapper;
 import com.polarishb.pabal.tenant.contract.persistence.TenantRegistrationState;
 import com.polarishb.pabal.tenant.domain.exception.TenantRegistrationExpiredException;
+import com.polarishb.pabal.tenant.domain.exception.TenantRegistrationNotPendingException;
 import com.polarishb.pabal.tenant.domain.model.type.TenantRegistrationStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 
 import java.time.Duration;
@@ -132,6 +135,37 @@ class RenewTenantRegistrationTokenCommandHandlerTest {
         assertThat(registrationCaptor.getValue().state().version()).isEqualTo(3L);
         assertThat(registrationCaptor.getValue().registration().getStatus()).isEqualTo(TenantRegistrationStatus.EXPIRED);
         assertThat(registrationCaptor.getValue().registration().getVerificationToken().value()).isEqualTo(TOKEN_ONE);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TenantRegistrationStatus.class, names = {"DOMAIN_VERIFIED", "REVERIFICATION_REQUIRED"})
+    void handle_rejects_verified_registration_without_expiring_it_after_verification_window(
+            TenantRegistrationStatus status
+    ) {
+        UUID registrationId = UUID.randomUUID();
+        when(clockPort.now()).thenReturn(RENEWED_AT);
+        when(tenantRegistrationRepository.findByIdForUpdate(registrationId))
+                .thenReturn(Optional.of(TenantRegistrationPersistenceMapper.toPersisted(new TenantRegistrationState(
+                        registrationId,
+                        "Acme",
+                        "example.com",
+                        TOKEN_ONE,
+                        status,
+                        RENEWED_AT.minusSeconds(1),
+                        RENEWED_AT.plus(Duration.ofDays(4)),
+                        REQUESTED_AT,
+                        null,
+                        null,
+                        REQUESTED_AT,
+                        REQUESTED_AT,
+                        3L
+                ))));
+        when(tokenGeneratorPort.generate()).thenReturn(TOKEN_TWO);
+
+        assertThatThrownBy(() -> handler.handle(new RenewTenantRegistrationTokenCommand(registrationId)))
+                .isInstanceOf(TenantRegistrationNotPendingException.class);
+
+        verify(tenantRegistrationRepository, never()).update(any(PersistedTenantRegistration.class));
     }
 
     private PersistedTenantRegistration pendingRegistration(

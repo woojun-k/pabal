@@ -10,6 +10,7 @@ import com.polarishb.pabal.tenant.contract.persistence.PersistedTenantRegistrati
 import com.polarishb.pabal.tenant.domain.exception.TenantRegistrationExpiredException;
 import com.polarishb.pabal.tenant.domain.exception.TenantRegistrationNotFoundException;
 import com.polarishb.pabal.tenant.domain.model.TenantRegistration;
+import com.polarishb.pabal.tenant.domain.model.type.TenantRegistrationStatus;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,7 +46,8 @@ public class RenewTenantRegistrationTokenCommandHandler implements CommandHandle
                 .orElseThrow(() -> new TenantRegistrationNotFoundException(command.registrationId()));
 
         TenantRegistration registration = persistedRegistration.registration();
-        if (!now.isBefore(registration.getVerificationExpiresAt())) {
+        if (registration.getStatus() == TenantRegistrationStatus.PENDING_VERIFICATION
+                && !now.isBefore(registration.getVerificationExpiresAt())) {
             Instant expiredAt = registration.getVerificationExpiresAt();
             TenantRegistration expiredRegistration = registration.expire(now);
             tenantRegistrationRepository.update(
