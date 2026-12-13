@@ -57,7 +57,7 @@ JDK 25와 실행 중인 Docker가 필요하다. 이 문서의 백엔드 명령�
    cd frontend && npm ci && VITE_BACKEND_MODE=real npm run dev
    ```
 
-3. `http://localhost:5173`을 열고 설정 화면에서 **새 tenant**, **Issue local token**을 차례로 누른다. 그 ID의 user가 없으면 함께 만든다.
+3. `http://localhost:5173`을 열고 설정 화면에서 **새 tenant**, **Issue local token**을 차례로 누른다. 그 ID의 user가 없으면 **이름**과 **프로필 이미지 URL**에 적은 값으로 함께 만든다. 이미 있는 user의 값은 바뀌지 않는다.
 4. 두 사용자의 대화를 확인하려면 새 탭을 열고, 같은 Tenant ID와 다른 User ID로 token을 발급받는다. 로그인은 탭마다 따로 유지된다. 한쪽에서 상대의 User ID로 새 대화를 만든다.
 
 5173 포트를 다른 프로그램이 쓰고 있으면 먼저 종료한다. `local` profile은 WebSocket 연결을 `localhost`의 5173과 3000 포트에서만 허용한다.

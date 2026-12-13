@@ -19,8 +19,8 @@
 
 | 작업 | 검증 method | 조건 |
 | --- | --- | --- |
-| 전송, 입력 중, 수정, 삭제 | `ChatRoomAccessSupport.loadSendableActiveMember` | 활성 방, 활성 멤버, 참여 자격 |
-| 조회, 읽음 처리 | `loadReadableActiveMember` | 활성 방, 활성 멤버, 참여 자격 |
+| 전송, 입력 중, 수정, 삭제, 반응 | `ChatRoomAccessSupport.loadSendableActiveMember` | 활성 방, 활성 멤버, 참여 자격 |
+| 메시지와 멤버 조회, 읽음 처리 | `loadReadableActiveMember` | 활성 방, 활성 멤버, 참여 자격 |
 | 참여 | `ChatRoomAccessSupport.loadJoinableRoom` | 활성 공개 채널, 참여 자격 |
 | 나가기 | `ChatRoomAccessSupport.loadLeavableMember` | 활성 멤버, 활성 tenant 사용자 |
 | 구독 | `RoomSubscriptionAuthorizationManager` | 같은 tenant, 활성 방, 활성 멤버, 참여 자격 |

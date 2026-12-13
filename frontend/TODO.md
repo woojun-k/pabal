@@ -1,11 +1,10 @@
 # Frontend TODO
 
-Working plan for the Pabal chat frontend on the `front` branch.
+Open work for the Pabal chat frontend. Update this file when a listed item is done.
 
 ## Phase 1: Auth, Security, Common
 
 - [x] Create React + TypeScript + Vite frontend workspace.
-- [x] Keep frontend work isolated on the `front` branch until push/PR is explicitly approved.
 - [x] Add local env config for REST and WebSocket base URLs.
 - [x] Add shared API contract constants.
 - [x] Add shared API path builders.
@@ -17,7 +16,7 @@ Working plan for the Pabal chat frontend on the `front` branch.
 - [x] Add role normalization and role option helpers.
 - [x] Add local token storage wrapper.
 - [x] Add local session/header helpers.
-- [x] Add common API and realtime DTO types from `local-docs/api-chat.md`.
+- [x] Add common API and realtime DTO types from the [HTTP API](../docs/use-cases/http-api-and-error-mapping.md) and the [STOMP guide](../docs/realtime/stomp-guide.md).
 - [x] Add UUID and date-time utilities.
 - [x] Add realtime event guards and parsers.
 - [x] Add message reconciliation helpers.
@@ -42,6 +41,8 @@ Working plan for the Pabal chat frontend on the `front` branch.
 - [x] Send message with generated `clientMessageId`.
 - [x] Add optimistic message state.
 - [x] Support edit, delete, and mark-read.
+- [x] Show sender names and profile images.
+- [x] Add mentions, emoji picker, and reactions.
 - [ ] Add reply UI.
 - [ ] Add paged "load older" UI.
 
@@ -74,40 +75,33 @@ Working plan for the Pabal chat frontend on the `front` branch.
 
 ## Known Backend Gaps
 
-- User directory/search is not available yet.
-- Profile/avatar API is not available yet.
+- User directory/search is not available yet. Users are read one at a time with `GET /api/v1/users/{userId}`.
+- Names and profile images can be set only when a user is created. There is no update or upload API.
 - Workspace/channel discovery is not available yet.
 - Production login flow is not part of the current local API.
-
-## Branch / Commit Policy
-
-- Current frontend work lives on the local `front` branch.
-- `frontend/` is tracked normally so frontend changes can be committed.
-- `.env.local`, `dist/`, and `node_modules/` remain ignored by `frontend/.gitignore`.
-- Push and PR creation require explicit approval.
 
 ## Backend Contract TODO
 
 ### Auth / Current User
 
 - [ ] Add a production login/session contract.
-- [ ] Add `GET /api/v1/me` or equivalent current-user endpoint.
-- [ ] Response should include `userId`, `tenantId`, display name, avatar URL, roles, and effective permissions.
+- [x] Add a current-user endpoint. `GET /api/v1/users/me` returns `userId`, `tenantId`, name, and profile image URL.
+- [ ] Include roles and effective permissions in the current-user response.
 - [ ] Define token refresh behavior for web and future Tauri clients.
 - [ ] Define 401/403 error response shape for expired token vs insufficient permission.
 
 ### Users / Profiles
 
 - [ ] Add user directory/search API for starting direct rooms.
-- [ ] Add profile summary response for message sender display.
+- [x] Return the name and profile image needed for message sender display.
 - [ ] Add batch user lookup API by IDs so message lists can render names/avatars efficiently.
-- [ ] Define avatar fallback behavior if no image exists.
-- [ ] Define whether cross-tenant user lookup is forbidden or impossible by query scope.
+- [x] Define avatar fallback behavior: the first letter of the name.
+- [x] Limit user lookup to the tenant in the access token.
 
 ### Workspace / Channel Discovery
 
 - [ ] Add workspace list API.
-- [ ] Add workspace detail API.
+- [x] Add workspace detail API.
 - [ ] Add channel list/search API by workspace.
 - [ ] Add channel joinability metadata, such as public/private, alreadyJoined, memberCount.
 - [ ] Add channel creation response fields enough for UI insertion without full refetch.
@@ -117,7 +111,8 @@ Working plan for the Pabal chat frontend on the `front` branch.
 - [ ] Decide whether room authority should be modeled as room member roles or computed permission flags.
 - [ ] If using room member roles, add backend role values such as `OWNER`, `ADMIN`, and `MEMBER`.
 - [ ] If using computed flags, add fields to room/member responses such as `canInvite`, `canManageMembers`, `canDelete`, `canPost`, `canEditOwnMessage`, and `canDeleteAnyMessage`.
-- [ ] Add an API for room member listing with role/permission information.
+- [x] Add an API for room member listing.
+- [ ] Add role/permission information to the room member listing.
 - [ ] Add APIs for inviting/removing members.
 - [ ] Add APIs for promoting/demoting room members if room-level roles are chosen.
 - [ ] Define owner transfer behavior before owner leaves or deletes a room.
@@ -130,19 +125,19 @@ Working plan for the Pabal chat frontend on the `front` branch.
 - [ ] Add `createdBy` to room responses if creator-specific permissions remain relevant.
 - [ ] Add `memberCount` to room list responses.
 - [ ] Add `myMemberState` or equivalent, including `joinedAt`, `lastReadMessageId`, and role/permission flags.
-- [ ] Add `lastMessagePreview` if room list should avoid fetching messages for preview.
-- [ ] Define stable enum values for room `type` and `status`.
-- [ ] Define room name rules for direct/group/channel rooms.
+- [x] Add `lastMessagePreview` to room list responses.
+- [x] Define stable enum values for room `type` and `status`.
+- [x] Define room name rules for direct/group/channel rooms.
 
 ### Messages
 
-- [ ] Add sender profile summary or sender display-name lookup strategy.
+- [x] Add a sender display-name lookup strategy.
 - [ ] Add message type contract beyond plain text if files/images/system messages are planned.
 - [ ] Add attachment upload/download contract.
 - [ ] Add reply UI support in API response by including enough parent message preview data.
 - [ ] Define edit/delete permission response behavior.
-- [ ] Define whether deleted messages return tombstone content or no content.
-- [ ] Add reaction API if emoji reactions are planned.
+- [x] Return `[deleted]` as the content of deleted messages.
+- [x] Add reaction API.
 - [ ] Add pinned message API if needed.
 
 ### Realtime / Notifications
@@ -157,16 +152,16 @@ Working plan for the Pabal chat frontend on the `front` branch.
 
 ### Pagination / Sync
 
-- [ ] Define message pagination direction and cursor semantics precisely.
+- [x] Define message pagination direction and cursor semantics precisely.
 - [ ] Add "load newer since sequence" or sync endpoint for reconnect recovery.
 - [ ] Define consistency rules between REST message send response and STOMP room event.
 - [ ] Define idempotency behavior for `clientMessageId` across retries and app restarts.
 
 ### Errors
 
-- [ ] Document common error envelope shape.
-- [ ] Document validation error shape per field.
-- [ ] Document domain error codes that frontend should branch on.
+- [x] Document common error envelope shape.
+- [x] Document validation error shape per field.
+- [x] Document domain error codes.
 - [ ] Document retryable vs non-retryable error categories.
 
 ### Local Dev Support

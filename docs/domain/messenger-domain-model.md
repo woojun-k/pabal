@@ -106,5 +106,7 @@ Workspace의 상태는 `ACTIVE`, `ARCHIVED`다. 보관하는 use case는 아직 
 
 User의 상태는 `ACTIVE`, `DISABLED`다.
 
+- 프로필 이미지(`ProfileImageUrl`)는 선택 항목이고 `http`, `https` URL만 허용한다. 만든 뒤 바꾸는 use case는 아직 없다.
+- `DISABLED` 사용자의 이름도 대화방 이름과 마지막 메시지 미리보기에는 계속 나온다. 사용자 조회 API는 `404`를 반환한다.
 - `DISABLED` 사용자는 이름을 바꾸거나 다시 비활성화할 수 없다.
 - 이름 변경과 비활성화를 호출하는 use case는 아직 없다.

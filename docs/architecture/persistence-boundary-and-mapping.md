@@ -19,6 +19,8 @@ domain    domain            contract                          infrastructure
 
 모든 aggregate가 이 이름 규칙을 따른다. `User`의 Entity만 table 이름에 맞춰 `TenantUserEntity`다.
 
+메시지 반응은 aggregate가 아니라 있거나 없는 행이다. Entity와 version 없이 `MessageReactionRepositoryImpl`이 SQL로 추가하고 지운다. 조회 결과만 contract의 `MessageReactionState`로 읽는다.
+
 ## 수정과 version 검증
 
 aggregate는 변경할 때마다 새 객체를 만든다. 그래서 수정할 때는 새 객체를 처음 읽은 `State`에 다시 묶어 저장한다.

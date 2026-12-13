@@ -9,7 +9,7 @@ Pabal은 하나의 애플리케이션(`pabal-app`)으로 배포하는 멀티모�
 | tenant | 조직 등록과 상태(`pabal_tenant`, `tenant_registration`) | `TenantContract` |
 | user | tenant에 속한 사용자(`tenant_user`) | `UserContract` |
 | workspace | workspace와 멤버 역할(`workspace`, `workspace_member`) | `WorkspaceContract` |
-| messenger | 대화방, 멤버, 메시지(`chat_room`, `chat_room_member`, `direct_chat_mapping`, `message`) | 없음 |
+| messenger | 대화방, 멤버, 메시지, 반응(`chat_room`, `chat_room_member`, `direct_chat_mapping`, `message`, `message_reaction`) | 없음 |
 
 context는 서로의 repository나 JPA Entity를 참조하지 않는다. `pabal-integration-contract`의 interface로만 조회한다. 데이터 소유권을 나눈 이유는 [ADR-0010](../adr/0010-own-tenant-workspace-membership-in-separate-contexts.md)에 있다.
 
