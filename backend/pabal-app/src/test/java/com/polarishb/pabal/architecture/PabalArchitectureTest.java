@@ -1,5 +1,7 @@
 package com.polarishb.pabal.architecture;
 
+import com.polarishb.pabal.messenger.application.service.MessageSendSupport;
+import com.polarishb.pabal.messenger.application.service.MessageSender;
 import com.polarishb.pabal.messenger.application.service.RoomMembership;
 import com.polarishb.pabal.messenger.domain.model.ChatRoomMember;
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -147,6 +149,16 @@ class PabalArchitectureTest {
                             access -> access.getTargetOwner().isEquivalentTo(ChatRoomMember.class)
                                     && Set.of("join", "rejoin", "leave").contains(access.getName())))
                     .because("참여와 나가기는 잠금과 event를 함께 처리하는 RoomMembership만 저장한다");
+
+    @ArchTest
+    static final ArchRule messages_are_written_only_by_message_sender =
+            noClasses()
+                    .that().resideInAnyPackage(contextLayerPackages("application", "api", "infrastructure"))
+                    .and().doNotHaveFullyQualifiedName(MessageSender.class.getName())
+                    .should().accessTargetWhere(describe("MessageSendSupport.send",
+                            access -> access.getTargetOwner().isEquivalentTo(MessageSendSupport.class)
+                                    && access.getName().equals("send")))
+                    .because("전송은 권한 확인, 중복 처리, 지표 기록을 함께 하는 MessageSender를 거친다");
 
     @ArchTest
     static final ArchRule thread_local_is_forbidden =
