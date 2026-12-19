@@ -5,6 +5,7 @@ import { RoomTypeIcon } from '@/features/rooms/components/RoomTypeIcon'
 import { roomDisplayName } from '@/features/rooms/roomName'
 import { listRoomMembers } from '@/features/rooms/roomsApi'
 import { useRoomStore } from '@/features/rooms/roomStore'
+import { useSearchStore } from '@/features/search/searchStore'
 import { TypingIndicator } from '@/features/typing/components/TypingIndicator'
 import { useTypingSender } from '@/features/typing/useTypingSender'
 import { useUserStore } from '@/features/users/userStore'
@@ -16,17 +17,19 @@ import { unknownUserName } from '@/shared/utils/mentions'
 import { contentFromDraft, draftFromContent, emptyDraft, type MessageDraft } from '../messageDraft'
 import { useMessageStore, type MessageView } from '../messageStore'
 import { MessageComposer } from './MessageComposer'
-import { MessageList } from './MessageList'
+import { MessageList, type MessageTarget } from './MessageList'
 
 type MessagePanelProps = {
   room: RoomResponse
   currentUserId: UUID | null
+  /* 방을 연 뒤 이동할 메시지 */
+  target: MessageTarget | null
 }
 
 const noMessages: MessageView[] = []
 
 /* 작성 중인 내용과 스크롤 위치는 방마다 따로 가져야 하므로 room.roomId를 key로 렌더링한다 */
-export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
+export function MessagePanel({ room, currentUserId, target }: MessagePanelProps) {
   const { roomId } = room
   const messages = useMessageStore((state) => state.rooms[roomId]?.messages ?? noMessages)
   const {
@@ -35,6 +38,7 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
     error,
     loadMessages,
     loadMessagesBefore,
+    loadMessagesAround,
     sendTextMessage,
     editTextMessage,
     deleteTextMessage,
@@ -45,6 +49,7 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
   const lastReceivedId = useMessageStore((state) =>
     state.rooms[roomId]?.isLatestLoaded ? messages.findLast(({ sequence }) => sequence > 0)?.messageId : undefined,
   )
+  const openSearch = useSearchStore((state) => state.openSearch)
   const [draft, setDraft] = useState(emptyDraft)
   const [editingMessage, setEditingMessage] = useState<MessageView | null>(null)
   const { keepTyping, stopTyping } = useTypingSender(roomId)
@@ -54,6 +59,12 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
   useEffect(() => {
     void loadMessages(roomId)
   }, [loadMessages, roomId])
+
+  useEffect(() => {
+    if (target) {
+      void loadMessagesAround(roomId, target.sequence)
+    }
+  }, [loadMessagesAround, roomId, target])
 
   const loadMembers = useCallback(() => listRoomMembers(roomId), [roomId])
 
@@ -133,7 +144,7 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
         icon={<RoomTypeIcon type={room.type} />}
         actions={
           <>
-            <IconButton label="메시지 검색 (준비 중)" disabled>
+            <IconButton label="메시지 검색" onClick={() => openSearch(roomId)}>
               <SearchIcon />
             </IconButton>
             <IconButton label="읽음 처리" disabled={!lastReceivedId} onClick={() => void handleMarkRead()}>
@@ -159,6 +170,7 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
           messages={messages}
           currentUserId={currentUserId}
           isLoading={isLoading}
+          target={target}
           onLoadBefore={handleLoadBefore}
           onReact={handleReact}
           onEdit={startEdit}

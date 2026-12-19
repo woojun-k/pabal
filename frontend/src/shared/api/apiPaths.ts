@@ -29,6 +29,7 @@ export const apiPaths = {
     `${api}/chat-rooms/${chatRoomId}/messages/${replyToMessageId}/replies`,
   reaction: (chatRoomId: UUID, messageId: UUID, emoji: string) =>
     `${api}/chat-rooms/${chatRoomId}/messages/${messageId}/reactions/${emoji}`,
+  messageSearch: () => `${api}/messages/search`,
   readState: (chatRoomId: UUID) => `${api}/chat-rooms/${chatRoomId}/read-state`,
   unreadCount: (chatRoomId: UUID) => `${api}/chat-rooms/${chatRoomId}/unread-count`,
 } as const

@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
 import { SearchIcon, SettingsIcon, SquarePenIcon } from 'lucide-react'
+import { useSearchStore } from '@/features/search/searchStore'
 import { IconButton } from '@/shared/components/IconButton'
 import { Avatar, AvatarBadge, AvatarFallback } from '@/shared/ui/avatar'
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@/shared/ui/input-group'
+import { Button } from '@/shared/ui/button'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@/shared/ui/item'
 import { Kbd } from '@/shared/ui/kbd'
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, useSidebar } from '@/shared/ui/sidebar'
@@ -13,8 +14,11 @@ type WorkspaceSidebarProps = {
   children: ReactNode
 }
 
+const searchShortcut = /mac|iphone|ipad/i.test(navigator.userAgent) ? '⌘K' : 'Ctrl K'
+
 export function WorkspaceSidebar({ hasSession, onOpenSettings, children }: WorkspaceSidebarProps) {
   const { setOpenMobile } = useSidebar()
+  const openSearch = useSearchStore((state) => state.openSearch)
 
   return (
     <Sidebar
@@ -30,15 +34,21 @@ export function WorkspaceSidebar({ hasSession, onOpenSettings, children }: Works
             <SquarePenIcon />
           </IconButton>
         </div>
-        <InputGroup>
-          <InputGroupAddon>
-            <SearchIcon />
-          </InputGroupAddon>
-          <InputGroupInput placeholder="검색 또는 점프" aria-label="검색 또는 점프 (준비 중)" disabled />
-          <InputGroupAddon align="inline-end">
-            <Kbd>⌘K</Kbd>
-          </InputGroupAddon>
-        </InputGroup>
+        <Button
+          variant="outline"
+          className="justify-start font-normal text-muted-foreground"
+          aria-label="검색 또는 점프"
+          aria-keyshortcuts="Meta+K Control+K"
+          disabled={!hasSession}
+          onClick={() => {
+            setOpenMobile(false)
+            openSearch()
+          }}
+        >
+          <SearchIcon />
+          검색 또는 점프
+          <Kbd className="ml-auto">{searchShortcut}</Kbd>
+        </Button>
       </SidebarHeader>
       <SidebarContent>{children}</SidebarContent>
       <SidebarFooter className="border-t">

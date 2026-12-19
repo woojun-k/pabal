@@ -50,6 +50,8 @@ type MessageState = {
   loadMessages: (chatRoomId: UUID) => Promise<void>
   /* beforeSequence보다 앞의 메시지를 읽는다. 실패하면 부른 쪽이 다시 시도하도록 error에 남기지 않고 던진다 */
   loadMessagesBefore: (chatRoomId: UUID, beforeSequence: number) => Promise<void>
+  /* sequence의 메시지를 앞뒤 메시지와 함께 읽는다. 이미 읽었으면 요청하지 않는다 */
+  loadMessagesAround: (chatRoomId: UUID, sequence: number) => Promise<void>
   /* 연결이 끊긴 동안 놓친 메시지와 변경을 반영한다. 열어 둔 방은 이미 읽은 범위를 다시 읽고, 다른 방은 열 때 읽도록 비운다 */
   syncMessages: (activeRoomId: UUID | null) => Promise<void>
   sendTextMessage: (chatRoomId: UUID, senderId: UUID, content: string) => Promise<void>
@@ -184,6 +186,20 @@ export const useMessageStore = create<MessageState>((setState, get) => ({
 
   loadMessagesBefore: async (chatRoomId, beforeSequence) => {
     await loadPage(chatRoomId, beforeSequence)
+  },
+
+  loadMessagesAround: async (chatRoomId, sequence) => {
+    const set = currentSessionSet()
+
+    if (get().rooms[chatRoomId]?.messages.some((message) => message.sequence === sequence)) {
+      return
+    }
+
+    try {
+      await loadPage(chatRoomId, sequence + Math.floor(apiContract.message.pageSizeDefault / 2) + 1)
+    } catch (error) {
+      set({ error: toApiError(error) })
+    }
   },
 
   syncMessages: async (activeRoomId) => {

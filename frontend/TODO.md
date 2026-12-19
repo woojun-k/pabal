@@ -72,7 +72,8 @@ Open work for the Pabal chat frontend. Update this file when a listed item is do
 - [x] Add Android-width layout behavior.
 - [x] Add loading, empty, and error states.
 - [ ] Replace placeholder values: workspace names, profile name, and the fixed "오늘" day marker.
-- [ ] Implement the controls marked "준비 중": search, attachments, room menu.
+- [x] Add message search and jump to a room or message.
+- [ ] Implement the controls marked "준비 중": attachments, room menu.
 - [ ] Add Tauri packaging only after web MVP is usable.
 
 ## Known Backend Gaps

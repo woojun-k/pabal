@@ -241,6 +241,25 @@ export const handlers = [
     )
   }),
 
+  http.get(apiPaths.messageSearch(), ({ request }) => {
+    const principal = principalOrError(request)
+
+    if (principal instanceof Response) {
+      return principal
+    }
+
+    const { pathname, searchParams } = new URL(request.url)
+    const page = mockDb.searchMessages(
+      principal,
+      searchParams.get('keyword')?.trim() ?? '',
+      searchParams.get('chatRoomId'),
+      searchParams.get('cursor'),
+      Number(searchParams.get('size') ?? apiContract.search.pageSizeDefault),
+    )
+
+    return page ? HttpResponse.json(page) : errorResponse(404, 'MOCK404', 'Room not found', pathname)
+  }),
+
   http.get(apiPaths.message(':chatRoomId', ':messageId'), ({ request, params }) => {
     const principal = principalOrError(request)
 

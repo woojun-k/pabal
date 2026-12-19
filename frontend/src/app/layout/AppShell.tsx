@@ -1,5 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 import type { AppSection } from '@/app/sections'
+import { SearchDialog } from '@/features/search/components/SearchDialog'
+import type { UUID } from '@/shared/types/api'
 import { Sidebar, SidebarInset, SidebarProvider } from '@/shared/ui/sidebar'
 import { WorkspaceRail } from './WorkspaceRail'
 import { WorkspaceSidebar } from './WorkspaceSidebar'
@@ -11,6 +13,8 @@ type AppShellProps = {
   sidebar: ReactNode
   children: ReactNode
   onSelectSection: (section: AppSection) => void
+  onOpenRoom: (roomId: UUID) => void
+  onOpenMessage: (roomId: UUID, sequence: number) => void
 }
 
 export function AppShell({
@@ -20,6 +24,8 @@ export function AppShell({
   sidebar,
   children,
   onSelectSection,
+  onOpenRoom,
+  onOpenMessage,
 }: AppShellProps) {
   return (
     <SidebarProvider className="h-svh" style={{ '--sidebar-width': '20rem' } as CSSProperties}>
@@ -38,6 +44,7 @@ export function AppShell({
         </div>
       </Sidebar>
       <SidebarInset className="min-h-0 min-w-0">{children}</SidebarInset>
+      <SearchDialog enabled={hasSession} onOpenRoom={onOpenRoom} onOpenMessage={onOpenMessage} />
     </SidebarProvider>
   )
 }

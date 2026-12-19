@@ -6,6 +6,7 @@ import type {
   Instant,
   MessagePageResponse,
   MessageResponse,
+  MessageSearchPageResponse,
   RoomMemberResponse,
   RoomResponse,
   SendMessageResponse,
@@ -24,7 +25,7 @@ import type {
   RoomEventType,
 } from '../shared/types/realtime'
 import { setReaction } from '../shared/utils/messageReconciliation'
-import { mentionsUser } from '../shared/utils/mentions'
+import { mentionsUser, parseContent } from '../shared/utils/mentions'
 import type { MockPrincipal } from './mockAuth'
 
 type MockRoom = Omit<RoomResponse, 'joinedAt' | 'unreadCount' | 'lastMessagePreview' | 'directPartnerId' | 'hasUnreadMention'> & {
@@ -541,6 +542,56 @@ export const mockDb = {
     }
 
     return response
+  },
+
+  /* 읽을 수 없는 방을 고르면 null */
+  searchMessages(
+    principal: MockPrincipal,
+    keyword: string,
+    chatRoomId: UUID | null,
+    cursor: UUID | null,
+    size: number,
+  ): MessageSearchPageResponse | null {
+    ensureSeeded(principal)
+    const readableRooms = [...rooms.values()].filter(
+      (room) =>
+        room.tenantId === principal.tenantId &&
+        room.memberIds.includes(principal.userId) &&
+        room.status === 'ACTIVE' &&
+        (chatRoomId === null || room.roomId === chatRoomId),
+    )
+
+    if (chatRoomId && readableRooms.length === 0) {
+      return null
+    }
+
+    const found = readableRooms
+      .flatMap((room) => roomMessages(room.roomId))
+      .filter((message) => message.status !== 'DELETED')
+      .filter((message) =>
+        parseContent(message.content).some(
+          (part) => part.type === 'text' && part.text.toLowerCase().includes(keyword.toLowerCase()),
+        ),
+      )
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.messageId.localeCompare(a.messageId))
+    const start = cursor ? found.findIndex((message) => message.messageId === cursor) + 1 : 0
+    const page = found.slice(start, start + size)
+    const hasNext = found.length > start + size
+
+    return {
+      messages: page.map(({ messageId, chatRoomId: roomId, senderId, sequence, content, createdAt }) => ({
+        messageId,
+        chatRoomId: roomId,
+        senderId,
+        sequence,
+        preview: parseContent(content)
+          .map((part) => (part.type === 'text' ? part.text : `@${getUser(part.userId).name}`))
+          .join(''),
+        createdAt,
+      })),
+      nextCursor: hasNext ? (page.at(-1)?.messageId ?? null) : null,
+      hasNext,
+    }
   },
 
   listRooms(principal: MockPrincipal) {
