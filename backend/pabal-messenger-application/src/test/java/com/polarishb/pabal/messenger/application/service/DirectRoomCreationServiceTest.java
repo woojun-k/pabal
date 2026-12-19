@@ -1,11 +1,9 @@
 package com.polarishb.pabal.messenger.application.service;
 
-import com.polarishb.pabal.common.event.DomainEventPublisher;
 import com.polarishb.pabal.messenger.application.command.input.GetOrCreateDirectRoomCommand;
 import com.polarishb.pabal.messenger.application.port.out.time.ClockPort;
 import com.polarishb.pabal.messenger.domain.exception.InvalidDirectChatParticipantsException;
 import com.polarishb.pabal.messenger.domain.exception.RoomParticipantNotInvitableException;
-import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMemberRepository;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomRepository;
 import com.polarishb.pabal.messenger.application.port.out.persistence.DirectChatMappingRepository;
 import org.junit.jupiter.api.Test;
@@ -32,7 +30,7 @@ class DirectRoomCreationServiceTest {
     private ChatRoomRepository chatRoomRepository;
 
     @Mock
-    private ChatRoomMemberRepository chatRoomMemberRepository;
+    private ChatRoomCreationSupport creationSupport;
 
     @Mock
     private ClockPort clockPort;
@@ -41,7 +39,7 @@ class DirectRoomCreationServiceTest {
     private RoomParticipantPolicy participantPolicy;
 
     @Mock
-    private DomainEventPublisher eventPublisher;
+    private RoomMembership roomMembership;
 
     @InjectMocks
     private DirectRoomCreationService service;
@@ -61,10 +59,10 @@ class DirectRoomCreationServiceTest {
         verifyNoInteractions(
                 clockPort,
                 chatRoomRepository,
-                chatRoomMemberRepository,
+                creationSupport,
                 directChatMappingRepository,
                 participantPolicy,
-                eventPublisher
+                roomMembership
         );
     }
 
@@ -90,9 +88,9 @@ class DirectRoomCreationServiceTest {
         verifyNoInteractions(
                 clockPort,
                 chatRoomRepository,
-                chatRoomMemberRepository,
+                creationSupport,
                 directChatMappingRepository,
-                eventPublisher
+                roomMembership
         );
     }
 }

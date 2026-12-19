@@ -50,11 +50,10 @@ public class ChatRoomAccessSupport {
         return room;
     }
 
-    public ChatRoomAccess loadLeavableMember(UUID tenantId, UUID chatRoomId, UUID userId) {
+    public PersistedChatRoom loadLeavableRoom(UUID tenantId, UUID chatRoomId, UUID userId) {
         PersistedChatRoom room = loadRoom(tenantId, chatRoomId);
-        PersistedChatRoomMember member = loadActiveMember(tenantId, chatRoomId, userId);
         validateActiveTenantMember(tenantId, userId);
-        return new ChatRoomAccess(room, member);
+        return room;
     }
 
     private PersistedChatRoom loadSendableRoom(UUID tenantId, UUID chatRoomId) {

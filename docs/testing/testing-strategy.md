@@ -28,7 +28,7 @@
 
 계약 경로는 백엔드의 API, realtime, 인증 모듈과 프론트엔드의 `shared/api`, `shared/config`, `shared/realtime`, `shared/types`다. 새 경로가 생기면 `integration.yml`의 목록에 추가한다.
 
-`dev`에 합친 뒤에는 바뀐 폴더의 workflow와 함께 통합 테스트를 항상 실행한다. 문서만 바꾸면 아무것도 실행하지 않는다. 필요하면 GitHub에서 통합 테스트를 직접 실행할 수 있다.
+`dev`에 합친 뒤에는 `backend`나 `frontend`에서 Markdown 이외의 파일이 바뀌면 통합 테스트도 실행한다. 각 workflow 파일 자체를 바꿔도 해당 workflow가 실행된다. 문서만 바꾸면 자동 실행하지 않는다. 필요하면 GitHub에서 통합 테스트를 직접 실행할 수 있다.
 
 ## 작성 기준
 
@@ -50,7 +50,7 @@ repository만 검증할 때는 각 infrastructure 모듈의 `Abstract*PostgresDa
 
 | 테스트 | 지키는 규칙 |
 | --- | --- |
-| `PabalArchitectureTest` | layer 방향, JPA 누출, `ThreadLocal` 금지 |
+| `PabalArchitectureTest` | layer 방향, JPA 누출, `ThreadLocal` 금지, 대화방 참여와 메시지 전송의 우회 금지 |
 | `MessageSendConnectionUsageIntegrationTest` | 메시지 전송은 DB connection을 하나만 쓴다 |
 | `RefreshTokenReuseConnectionUsageIntegrationTest` | refresh token 폐기는 connection을 중첩해 쓰지 않는다 |
 | `RealtimeOutboxDispatcherTest` | 전달에 실패한 event를 잃거나 순서를 바꾸지 않는다 |
@@ -58,5 +58,5 @@ repository만 검증할 때는 각 infrastructure 모듈의 `Abstract*PostgresDa
 | `JwtIssuerModeContractTest` | `test`와 `prod`가 같은 JWT 발급 규칙을 쓴다 |
 | `RequiredPropertiesValidatorTest` | `prod`의 필수 환경 변수가 빠지면 시작하지 않는다. 필수 변수를 바꾸면 목록도 고친다 |
 | `ProdProfileStompConnectIntegrationTest` | `prod` profile에서 bearer token만으로 STOMP에 연결된다 |
-| `ChatWebSocketMvpIntegrationTest` | 새 메시지가 `sequence` 순서로 도착한다. 한 방의 event를 막아도 같은 연결의 다른 방은 계속 받는다 |
+| `ChatWebSocketMvpIntegrationTest` | 새 메시지가 `sequence` 순서로 도착한다. 한 방의 event를 막아도 같은 연결의 다른 방은 계속 받는다. 구독과 해제를 연달아 보내도 해제한 구독으로 event가 오지 않는다 |
 | `ChatWebSocketRabbitMqRelayIntegrationTest` | 실제 RabbitMQ에서도 `ChatWebSocketMvpIntegrationTest`가 통과한다 |

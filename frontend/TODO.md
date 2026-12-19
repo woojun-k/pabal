@@ -61,7 +61,7 @@ Open work for the Pabal chat frontend. Update this file when a listed item is do
 - [x] Add mock realtime client for backend-independent UI development.
 - [x] Handle `ROOM_DELETED` and ignore unknown event types.
 - [x] Reload rooms and messages after a reconnect. Events sent while offline are not resent.
-- [ ] Drop events with an `eventId` that was already handled.
+- [x] Drop events with an `eventId` that was already handled.
 - [x] Load missing messages when `sequence` skips a value.
 - [x] Send typing start and stop, and show who is typing in the open room.
 - [ ] Subscribe to `/user/queue/chat.errors` before sending STOMP commands.
@@ -145,19 +145,19 @@ Open work for the Pabal chat frontend. Update this file when a listed item is do
 ### Realtime / Notifications
 
 - [ ] Add user-level notification stream if all-room notifications should work without subscribing to every room.
-- [ ] Define whether clients should subscribe to all rooms or only active rooms.
-- [ ] Add realtime event for room list changes, such as room created, invited, removed, deleted.
+- [x] Subscribe to events for all active rooms and typing for the open room.
+- [x] Handle subscription grants/revocations on `chat.control` and room deletion through `ROOM_DELETED`. Member invitation APIs remain open work.
 - [ ] Add realtime event for member role changes.
-- [ ] Add event payload discriminators that allow TypeScript narrowing without client-side casts.
-- [ ] Define missed-event recovery strategy after reconnect, such as cursor-based sync.
+- [ ] Model the existing envelope `type` and payload as a TypeScript discriminated union, replacing client-side casts.
+- [x] Reload rooms and use message pagination to recover the open room after reconnect. A dedicated sync endpoint remains open work.
 - [ ] Define heartbeat/reconnect expectations for web and Tauri clients.
 
 ### Pagination / Sync
 
 - [x] Define message pagination direction and cursor semantics precisely.
 - [ ] Add "load newer since sequence" or sync endpoint for reconnect recovery.
-- [ ] Define consistency rules between REST message send response and STOMP room event.
-- [ ] Define idempotency behavior for `clientMessageId` across retries and app restarts.
+- [x] Reconcile REST send responses and STOMP events by message ID or sender plus `clientMessageId`, preserving later edits and deletions.
+- [x] Define `clientMessageId` retry behavior in the [HTTP API](../docs/use-cases/http-api-and-error-mapping.md#전송과-답장). The client must keep the same ID when retrying, including after a restart.
 
 ### Errors
 

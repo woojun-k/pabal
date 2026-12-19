@@ -147,6 +147,7 @@ const addMessage = (
       sequence: message.sequence,
       senderId: message.senderId,
       clientMessageId: message.clientMessageId,
+      replyToMessageId: message.replyToMessageId,
       content: message.content,
       createdAt: message.createdAt,
     }),

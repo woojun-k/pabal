@@ -22,7 +22,7 @@ export function useRoomRouteSync() {
 
   useEffect(() => {
     if (!roomId) {
-      void selectRoom(null)
+      selectRoom(null)
       return
     }
 
@@ -35,6 +35,6 @@ export function useRoomRouteSync() {
       return
     }
 
-    void selectRoom(roomId)
+    selectRoom(roomId)
   }, [loadStatus, navigate, roomId, rooms, selectRoom])
 }

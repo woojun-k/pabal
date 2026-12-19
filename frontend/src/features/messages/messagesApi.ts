@@ -5,7 +5,6 @@ import type {
   DeleteMessageResponse,
   EditMessageRequest,
   EditMessageResponse,
-  MarkReadRequest,
   MessagePageResponse,
   MessageResponse,
   SendMessageRequest,
@@ -79,10 +78,6 @@ export const setReaction = async (
 ) => {
   const path = apiPaths.reaction(chatRoomId, messageId, encodeURIComponent(emoji))
   await (reacted ? httpClient.put(path) : httpClient.delete(path))
-}
-
-export const markRead = async (chatRoomId: UUID, request: MarkReadRequest) => {
-  await httpClient.put(apiPaths.readState(chatRoomId), request)
 }
 
 export const getUnreadCount = async (chatRoomId: UUID) => {

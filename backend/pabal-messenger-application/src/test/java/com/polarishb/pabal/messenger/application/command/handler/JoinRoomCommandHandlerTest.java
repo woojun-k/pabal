@@ -4,9 +4,11 @@ import com.polarishb.pabal.common.event.DomainEventPublisher;
 import com.polarishb.pabal.messenger.application.command.input.JoinRoomCommand;
 import com.polarishb.pabal.messenger.application.port.out.identity.RoomParticipantDirectoryPort;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMemberRepository;
+import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMemberWriteRepository;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomRepository;
 import com.polarishb.pabal.messenger.application.port.out.time.ClockPort;
 import com.polarishb.pabal.messenger.application.service.ChatRoomAccessSupport;
+import com.polarishb.pabal.messenger.application.service.RoomMembership;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.ChatRoomState;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.PersistedChatRoom;
 import com.polarishb.pabal.messenger.contract.persistence.chatroommember.PersistedChatRoomMember;
@@ -26,6 +28,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -43,6 +46,9 @@ class JoinRoomCommandHandlerTest {
 
     @Mock
     private ChatRoomMemberRepository chatRoomMemberRepository;
+
+    @Mock
+    private ChatRoomMemberWriteRepository chatRoomMemberWriteRepository;
 
     @Mock
     private DomainEventPublisher eventPublisher;
@@ -63,10 +69,14 @@ class JoinRoomCommandHandlerTest {
                 participantDirectoryPort
         );
         handler = new JoinRoomCommandHandler(
-                chatRoomMemberRepository,
                 chatRoomAccessSupport,
-                eventPublisher,
-                clockPort
+                new RoomMembership(
+                        chatRoomMemberRepository,
+                        chatRoomMemberWriteRepository,
+                        participantDirectoryPort,
+                        eventPublisher,
+                        clockPort
+                )
         );
     }
 
@@ -82,6 +92,8 @@ class JoinRoomCommandHandlerTest {
                 .thenReturn(Optional.of(room));
         when(participantDirectoryPort.isEligibleParticipant(tenantId, room.state().workspaceIdOrNull(), userId))
                 .thenReturn(true);
+        when(participantDirectoryPort.lockWorkspaceMembers(tenantId, room.state().workspaceIdOrNull(), Set.of(userId)))
+                .thenReturn(Set.of(userId));
         when(clockPort.now()).thenReturn(now);
         when(chatRoomMemberRepository.findByTenantIdAndChatRoomIdAndUserId(tenantId, chatRoomId, userId))
                 .thenReturn(Optional.empty());

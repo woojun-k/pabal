@@ -21,27 +21,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class RbacPermissionAdapter implements PermissionPort {
 
-    private static final Set<String> TENANT_ADMIN_ROLES = Set.of(
-            "pabal_admin",
-            "tenant_owner",
-            "tenant_admin"
-    );
-
-    private static final Set<String> TENANT_SCOPED_ADMIN_ROLES = Set.of(
-            "owner",
-            "admin"
-    );
-
-    private static final Set<String> WORKSPACE_ADMIN_ROLES = Set.of(
-            "workspace_owner",
-            "workspace_admin"
-    );
-
-    private static final Set<String> WORKSPACE_SCOPED_ADMIN_ROLES = Set.of(
-            "owner",
-            "admin"
-    );
-
     private static final Set<String> CHANNEL_OWNER_ROLES = Set.of(
             "channel_owner"
     );
@@ -98,7 +77,7 @@ public class RbacPermissionAdapter implements PermissionPort {
     }
 
     private boolean hasJwtRolePermission(Set<String> authorities, PermissionCheck check) {
-        if (hasTenantAdminRole(authorities, check.tenantId())) {
+        if (permissionAuthorityMatcher.hasTenantAdminRole(authorities, check.tenantId())) {
             return TENANT_ADMIN_PERMISSION_VALUES.contains(check.permission().value());
         }
         if (WORKSPACE_ADMIN_PERMISSION_VALUES.contains(check.permission().value())
@@ -125,16 +104,6 @@ public class RbacPermissionAdapter implements PermissionPort {
         );
     }
 
-    private boolean hasTenantAdminRole(Set<String> authorities, UUID tenantId) {
-        return permissionAuthorityMatcher.hasAnyRole(authorities, TENANT_ADMIN_ROLES)
-                || permissionAuthorityMatcher.hasScopedRole(
-                        authorities,
-                        "tenant",
-                        tenantId,
-                        TENANT_SCOPED_ADMIN_ROLES
-                );
-    }
-
     private boolean hasWorkspaceAdminMembershipPermission(PermissionCheck check) {
         if (!WORKSPACE_ADMIN_PERMISSION_VALUES.contains(check.permission().value())) {
             return false;
@@ -151,13 +120,8 @@ public class RbacPermissionAdapter implements PermissionPort {
         if (workspaceId == null) {
             return false;
         }
-        return permissionAuthorityMatcher.hasAnyRole(authorities, WORKSPACE_ADMIN_ROLES)
-                || permissionAuthorityMatcher.hasScopedRole(
-                        authorities,
-                        "workspace",
-                        workspaceId,
-                        WORKSPACE_SCOPED_ADMIN_ROLES
-                );
+        return permissionAuthorityMatcher.hasWorkspaceRole(authorities, workspaceId, "owner")
+                || permissionAuthorityMatcher.hasWorkspaceRole(authorities, workspaceId, "admin");
     }
 
     private static Set<String> permissionValues(Set<MessengerPermission> permissions) {

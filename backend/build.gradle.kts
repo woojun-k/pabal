@@ -68,6 +68,11 @@ val allowedProjectDependencies = buildMap {
         )
     )
 
+    put(
+        ":pabal-workspace-infrastructure",
+        getValue(":pabal-workspace-infrastructure") + setOf(":pabal-security", ":pabal-authorization")
+    )
+
     setOf("tenant", "user", "workspace").forEach { context ->
         val applicationModule = pabalModule(context, "application")
         put(applicationModule, getValue(applicationModule) + setOf(":pabal-integration-contract"))

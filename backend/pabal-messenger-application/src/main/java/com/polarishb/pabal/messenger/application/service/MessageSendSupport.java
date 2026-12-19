@@ -88,6 +88,7 @@ public class MessageSendSupport {
                         saved.chatRoomId(),
                         saved.senderId(),
                         saved.clientMessageId(),
+                        saved.replyToMessageId(),
                         saved.sequence(),
                         saved.content(),
                         saved.createdAt(),

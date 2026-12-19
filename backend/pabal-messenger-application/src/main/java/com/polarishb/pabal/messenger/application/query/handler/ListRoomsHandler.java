@@ -13,6 +13,7 @@ import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomRe
 import com.polarishb.pabal.messenger.application.port.out.persistence.MessageReadRepository;
 import com.polarishb.pabal.messenger.domain.exception.MemberNotActiveException;
 import com.polarishb.pabal.messenger.domain.model.type.MessageStatus;
+import com.polarishb.pabal.messenger.domain.model.type.RoomStatus;
 import com.polarishb.pabal.messenger.domain.model.type.RoomType;
 import com.polarishb.pabal.messenger.domain.policy.MentionToken;
 import com.polarishb.pabal.messenger.domain.policy.RoomNameFormatter;
@@ -72,7 +73,7 @@ public class ListRoomsHandler implements QueryHandler<ListRoomsQuery, List<RoomD
                 )
         );
 
-        List<ChatRoomMemberState> visibleMemberships = excludeInaccessibleChannels(memberships, roomsById);
+        List<ChatRoomMemberState> visibleMemberships = excludeInaccessibleRooms(memberships, roomsById);
 
         Map<UUID, Long> lastReadSequenceByRoomId = visibleMemberships.stream()
                 .collect(Collectors.toMap(
@@ -188,7 +189,8 @@ public class ListRoomsHandler implements QueryHandler<ListRoomsQuery, List<RoomD
         return content.substring(0, content.offsetByCodePoints(0, MAX_PREVIEW_LENGTH));
     }
 
-    private List<ChatRoomMemberState> excludeInaccessibleChannels(
+    /** 삭제된 채널에도 멤버 행은 남으므로 상태로 걸러 낸다. */
+    private List<ChatRoomMemberState> excludeInaccessibleRooms(
             List<ChatRoomMemberState> memberships,
             Map<UUID, ChatRoomState> roomsById
     ) {
@@ -196,6 +198,9 @@ public class ListRoomsHandler implements QueryHandler<ListRoomsQuery, List<RoomD
         return memberships.stream()
                 .filter(member -> {
                     ChatRoomState room = roomsById.get(member.chatRoomId());
+                    if (room != null && room.status() == RoomStatus.DELETED) {
+                        return false;
+                    }
                     return room == null
                             || room.workspaceIdOrNull() == null
                             || workspaceMembership.computeIfAbsent(

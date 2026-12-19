@@ -24,4 +24,21 @@ public interface ChatRoomMemberReadJpaRepository extends JpaRepository<ChatRoomM
                and member.leftAt is null
             """)
     List<UUID> findActiveUserIds(@Param("tenantId") UUID tenantId, @Param("chatRoomId") UUID chatRoomId);
+
+    @Query("""
+            select member.chatRoomId
+              from ChatRoomMemberEntity member
+              join ChatRoomEntity room on room.id = member.chatRoomId and room.tenantId = member.tenantId
+             where member.tenantId = :tenantId
+               and member.userId = :userId
+               and member.leftAt is null
+               and room.workspaceId = :workspaceId
+               and room.deletedAt is null
+             order by member.chatRoomId
+            """)
+    List<UUID> findActiveChannelIds(
+            @Param("tenantId") UUID tenantId,
+            @Param("workspaceId") UUID workspaceId,
+            @Param("userId") UUID userId
+    );
 }

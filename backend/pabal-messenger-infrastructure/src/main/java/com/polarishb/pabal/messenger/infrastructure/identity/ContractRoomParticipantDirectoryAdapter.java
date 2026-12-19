@@ -53,6 +53,11 @@ public class ContractRoomParticipantDirectoryAdapter implements RoomParticipantD
     }
 
     @Override
+    public Set<UUID> lockWorkspaceMembers(UUID tenantId, UUID workspaceId, Set<UUID> userIds) {
+        return workspaceContract.lockActiveMembers(tenantId, workspaceId, normalize(userIds));
+    }
+
+    @Override
     public Map<UUID, String> findDisplayNames(UUID tenantId, Set<UUID> userIds) {
         Set<UUID> requestedUserIds = normalize(userIds);
         if (requestedUserIds.isEmpty()) {

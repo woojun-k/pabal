@@ -23,6 +23,7 @@ public class MessageSentEventListener {
                 event.sequence(),
                 event.senderId(),
                 event.clientMessageId(),
+                event.replyToMessageId(),
                 event.content(),
                 event.occurredAt()
         );

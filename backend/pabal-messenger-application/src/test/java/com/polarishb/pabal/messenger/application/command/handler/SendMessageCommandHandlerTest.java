@@ -6,6 +6,7 @@ import com.polarishb.pabal.messenger.application.port.out.observability.MessageS
 import com.polarishb.pabal.messenger.application.port.out.time.ClockPort;
 import com.polarishb.pabal.messenger.application.service.ChatRoomAccessSupport;
 import com.polarishb.pabal.messenger.application.service.MessageSendSupport;
+import com.polarishb.pabal.messenger.application.service.MessageSender;
 import com.polarishb.pabal.messenger.application.service.context.ChatRoomAccess;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.ChatRoomState;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.PersistedChatRoom;
@@ -21,10 +22,10 @@ import com.polarishb.pabal.messenger.domain.model.type.MessageType;
 import com.polarishb.pabal.messenger.domain.model.type.RoomStatus;
 import com.polarishb.pabal.messenger.domain.model.type.RoomType;
 import com.polarishb.pabal.messenger.domain.model.vo.OptionalName;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -54,8 +55,15 @@ class SendMessageCommandHandlerTest {
     @Mock
     private MessageSendMetrics messageSendMetrics;
 
-    @InjectMocks
     private SendMessageCommandHandler sendMessageCommandHandler;
+
+    @BeforeEach
+    void setUp() {
+        sendMessageCommandHandler = new SendMessageCommandHandler(
+                new MessageSender(messageSendSupport, chatRoomAccessSupport, messageSendMetrics),
+                clockPort
+        );
+    }
 
     @Test
     void handle_creates_message_with_clock_port_time() {

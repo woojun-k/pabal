@@ -43,6 +43,11 @@ public class ChatRoomMemberReadRepositoryImpl implements ChatRoomMemberReadRepos
     }
 
     @Override
+    public List<UUID> findActiveChannelIds(UUID tenantId, UUID workspaceId, UUID userId) {
+        return jpaRepository.findActiveChannelIds(tenantId, workspaceId, userId);
+    }
+
+    @Override
     public List<UUID> findActiveUserIds(UUID tenantId, UUID chatRoomId) {
         return jpaRepository.findActiveUserIds(tenantId, chatRoomId);
     }

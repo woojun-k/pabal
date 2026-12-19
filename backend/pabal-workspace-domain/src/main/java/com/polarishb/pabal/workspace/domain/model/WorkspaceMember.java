@@ -1,5 +1,6 @@
 package com.polarishb.pabal.workspace.domain.model;
 
+import com.polarishb.pabal.workspace.domain.exception.WorkspaceMemberAlreadyActiveException;
 import com.polarishb.pabal.workspace.domain.exception.WorkspaceMemberLeaveNotAllowedException;
 import com.polarishb.pabal.workspace.domain.exception.WorkspaceMemberRoleChangeNotAllowedException;
 import com.polarishb.pabal.workspace.domain.model.snapshot.WorkspaceMemberSnapshot;
@@ -128,6 +129,29 @@ public class WorkspaceMember {
                 status,
                 joinedAt,
                 leftAt,
+                createdAt,
+                transitionAt
+        );
+    }
+
+    /**
+     * 나간 멤버가 다시 들어온다. 이전 역할은 되살리지 않는다.
+     */
+    public WorkspaceMember rejoin(WorkspaceRole newRole, Instant rejoinedAt) {
+        WorkspaceRole requestedRole = Objects.requireNonNull(newRole, "newRole must not be null");
+        Instant transitionAt = Objects.requireNonNull(rejoinedAt, "rejoinedAt must not be null");
+        if (isActive()) {
+            throw new WorkspaceMemberAlreadyActiveException(workspaceId, userId);
+        }
+        return new WorkspaceMember(
+                id,
+                tenantId,
+                workspaceId,
+                userId,
+                requestedRole,
+                WorkspaceMemberStatus.ACTIVE,
+                transitionAt,
+                null,
                 createdAt,
                 transitionAt
         );

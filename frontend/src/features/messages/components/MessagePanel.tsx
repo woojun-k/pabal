@@ -3,6 +3,7 @@ import { BellIcon, CheckCheckIcon, EllipsisIcon, SearchIcon } from 'lucide-react
 import { notify } from '@/features/notifications/notifications'
 import { RoomTypeIcon } from '@/features/rooms/components/RoomTypeIcon'
 import { roomDisplayName } from '@/features/rooms/roomName'
+import { useRoomStore } from '@/features/rooms/roomStore'
 import { TypingIndicator } from '@/features/typing/components/TypingIndicator'
 import { useTypingSender } from '@/features/typing/useTypingSender'
 import { useUserStore } from '@/features/users/userStore'
@@ -37,8 +38,12 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
     editTextMessage,
     deleteTextMessage,
     toggleReaction,
-    markRoomRead,
   } = useMessageStore()
+  const markReadUpTo = useRoomStore((state) => state.markReadUpTo)
+  /* 최근 메시지를 받지 못했으면 놓친 메시지까지 읽은 것이 되므로 읽음 처리하지 않는다 */
+  const lastReceivedId = useMessageStore((state) =>
+    state.rooms[roomId]?.isLatestLoaded ? messages.findLast(({ sequence }) => sequence > 0)?.messageId : undefined,
+  )
   const [draft, setDraft] = useState(emptyDraft)
   const [editingMessage, setEditingMessage] = useState<MessageView | null>(null)
   const { keepTyping, stopTyping } = useTypingSender(roomId)
@@ -113,8 +118,9 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
   }
 
   const handleMarkRead = async () => {
-    await markRoomRead(roomId)
-    notify({ kind: 'success', title: '읽음 처리했습니다' })
+    if (lastReceivedId && (await markReadUpTo(roomId, lastReceivedId))) {
+      notify({ kind: 'success', title: '읽음 처리했습니다' })
+    }
   }
 
   return (
@@ -127,7 +133,7 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
             <IconButton label="메시지 검색 (준비 중)" disabled>
               <SearchIcon />
             </IconButton>
-            <IconButton label="읽음 처리" onClick={() => void handleMarkRead()}>
+            <IconButton label="읽음 처리" disabled={!lastReceivedId} onClick={() => void handleMarkRead()}>
               <CheckCheckIcon />
             </IconButton>
             <IconButton label="알림 설정 (준비 중)" disabled>

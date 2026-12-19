@@ -18,14 +18,14 @@
 
 ## Workspace 멤버와 채널 찾기
 
-- workspace에 멤버를 추가하거나 내보내는 API가 없다. 멤버는 workspace를 만든 사용자뿐이라서 채널에 다른 사용자가 참여할 수 없다.
+- workspace 멤버 목록을 조회하거나, 스스로 나가거나, 멤버의 역할을 바꾸는 API가 없다. 추가한 멤버는 모두 `MEMBER`다.
 - 자신이 속한 workspace 목록과 참여할 수 있는 공개 채널 목록을 조회하는 API가 없다.
 
 ## 역할 관리와 권한 적용
 
 - tenant를 활성화할 때 첫 tenant owner를 지정하는 절차가 없다.
 - 역할을 만들고 할당하는 API가 없다. 구현할 때 [권한 변경 절차](../security/authorization-governance.md#권한을-변경할-때)를 지켜야 한다.
-- `TenantPermission`, `UserPermission`, `WorkspacePermission`은 정의만 있고 use case에서 검사하지 않는다.
+- `TenantPermission`, `UserPermission`은 정의만 있고 use case에서 검사하지 않는다. `WorkspacePermission`은 멤버 추가와 내보내기만 검사한다.
 - 비공개 채널에 멤버를 추가하는 초대나 승인 절차가 없다.
 - 권한 판정 결과를 남기는 audit log가 없다.
 - PostgreSQL Row Level Security를 쓰지 않는다. 적용하려면 요청의 tenant를 DB session에 전달하는 방법을 정해야 한다.

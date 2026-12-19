@@ -61,16 +61,7 @@ public class CreateChannelRoomCommandHandler implements CommandHandler<CreateCha
                 now
         );
 
-        PersistedChatRoom saved = creationSupport.saveRoom(chatRoom);
-
-        creationSupport.addMembers(
-                command.tenantId(),
-                saved.state().id(),
-                command.requesterId(),
-                participantIds,
-                now,
-                saved.state().lastMessageSequenceOrZero()
-        );
+        PersistedChatRoom saved = creationSupport.create(chatRoom, participantIds);
 
         return new CreateRoomResult(saved.state().id(), saved.state().name());
     }

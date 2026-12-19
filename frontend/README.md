@@ -25,7 +25,7 @@ npm run dev
 | 모드 | 명령 | 동작 |
 | --- | --- | --- |
 | `mock` | `VITE_BACKEND_MODE=mock npm run dev` | MSW로 HTTP 요청을 처리하고 메모리 안에서 실시간 이벤트를 전달 |
-| `real` | `VITE_BACKEND_MODE=real npm run dev` | 실제 백엔드의 HTTP API와 SockJS/STOMP 사용 |
+| `real` | `VITE_BACKEND_MODE=real npm run dev` | 실제 백엔드의 HTTP API와 WebSocket(STOMP) 사용 |
 
 실제 백엔드에 연결하는 방법은 [화면과 함께 실행](../docs/architecture/local-runtime.md#화면과-함께-실행)에 있습니다. 백엔드는 `local` profile로 실행해야 합니다. 설정 화면에서 **새 tenant**와 **Issue local token**을 차례로 누릅니다. 해당 user가 없으면 함께 만듭니다. 새 user의 이름과 프로필 이미지 URL도 같은 화면에서 정합니다. 로그인 정보는 탭마다 따로 저장합니다.
 
@@ -39,7 +39,7 @@ npm run dev
 | --- | --- | --- |
 | `VITE_BACKEND_MODE` | 개발 서버에서 `mock`, 빌드에서 `real` | 백엔드 연결 모드 |
 | `VITE_API_BASE_URL` | 빈 문자열 | HTTP API의 기본 주소. 기본값은 화면과 같은 origin 사용 |
-| `VITE_WS_URL` | `/websocket` | SockJS 연결 주소. 상대 경로는 화면의 origin 기준으로 해석 |
+| `VITE_WS_URL` | `/websocket` | WebSocket 연결 주소. 상대 경로는 화면의 origin 기준으로 해석하고, `http`와 `https`는 `ws`와 `wss`로 바꿈 |
 
 `VITE_*` 값은 빌드할 때 번들에 반영됩니다. 빌드 결과의 모드를 바꾸려면 환경 변수를 지정해 다시 빌드합니다.
 
@@ -53,7 +53,7 @@ npm run dev
 
 - 그룹과 채널 생성, 채널 참여, 대화방 나가기, 채널 삭제
 - 답장, 첨부, 검색
-- access token 갱신. 만료되면 설정 화면에서 다시 발급받습니다.
+- access token 갱신. 만료되면 설정 화면으로 옮기므로 그곳에서 다시 발급받습니다.
 
 왼쪽의 workspace 목록과 사용자 이름, 메시지 목록의 "오늘" 표시는 고정된 값입니다.
 
@@ -72,7 +72,7 @@ npm run dev
 
 ### 통합 테스트
 
-[e2e](e2e)의 테스트는 두 사용자가 대화하는 과정을 Playwright로 실행합니다. 설치된 Chrome을 사용하며, 백엔드를 실행할 수 있게 `backend/.env.local`을 먼저 준비해야 합니다. 백엔드와 개발 서버가 이미 실행 중이면 그 서버를 쓰고, 아니면 직접 띄웠다가 끝나면 종료합니다. 실행 중인 개발 서버가 mock 모드면 테스트가 실패합니다.
+[e2e](e2e)의 테스트는 두 사용자가 대화하는 과정을 Playwright로 실행합니다. 설치된 Chrome을 사용하며, 백엔드를 실행할 수 있게 JDK 25, 실행 중인 Docker와 `backend/.env.local`을 먼저 준비해야 합니다. 로컬에서는 백엔드와 개발 서버가 이미 실행 중이면 그 서버를 쓰고, 아니면 직접 띄웠다가 끝나면 종료합니다. CI에서는 기존 서버를 재사용하지 않습니다. 실행 중인 개발 서버가 mock 모드면 테스트가 실패합니다.
 
 백엔드가 시작하지 못하면 `backend/build/e2e-backend.log`를 확인합니다.
 
@@ -110,8 +110,8 @@ UI는 shadcn/ui의 `base-nova` 스타일과 Base UI를 사용합니다. 설정�
 mock 모드는 다음 API와 이벤트를 흉내 냅니다. 이 중 일부는 [화면에서 쓸 수 없습니다](#화면에서-할-수-없는-것).
 
 - 개발용 tenant 생성과 token 발급, 사용자 등록과 조회
-- 대화방 목록과 멤버 조회, 1:1·그룹·채널 생성, 참여와 나가기, 삭제 예약
-- 메시지 목록, 전송, 답장, 수정, 삭제, 멘션, 반응, 읽음 처리와 읽지 않은 메시지 수
+- 대화방 목록과 멤버 조회, 1:1·그룹·채널 생성, 참여와 나가기, 삭제 예약. 즉시 삭제 요청도 예약으로 처리합니다.
+- 메시지 목록과 단건 조회, 전송, 답장, 수정, 삭제, 멘션, 반응, 읽음 처리와 읽지 않은 메시지 수
 - 대화방 이벤트, 입력 중 이벤트, 사용자 제어 이벤트
 
 mock 데이터는 메모리에 저장하므로 페이지를 새로고침하면 초기화됩니다. 여러 사용자가 실제 서버를 통해 주고받는 동작은 `real` 모드에서 확인합니다.

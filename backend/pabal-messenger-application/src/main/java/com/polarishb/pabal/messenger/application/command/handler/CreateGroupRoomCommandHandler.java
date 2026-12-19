@@ -46,16 +46,7 @@ public class CreateGroupRoomCommandHandler implements CommandHandler<CreateGroup
                 now
         );
 
-        PersistedChatRoom saved = creationSupport.saveRoom(chatRoom);
-
-        creationSupport.addMembers(
-                command.tenantId(),
-                saved.state().id(),
-                command.requesterId(),
-                participantIds,
-                now,
-                saved.state().lastMessageSequenceOrZero()
-        );
+        PersistedChatRoom saved = creationSupport.create(chatRoom, participantIds);
 
         String roomName = saved.state().name() != null
                 ? saved.state().name()

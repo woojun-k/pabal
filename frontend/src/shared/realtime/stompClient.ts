@@ -2,11 +2,9 @@ import {
   Client,
   type IFrame,
   type IMessage,
-  type IStompSocket,
   type StompHeaders,
   type StompSubscription,
 } from '@stomp/stompjs'
-import SockJS from 'sockjs-client'
 import { env } from '../config/env'
 import {
   isUserControlPayload,
@@ -131,7 +129,7 @@ class PabalStompClient {
     this.currentAccessToken = options.accessToken
     this.setStatus('connecting')
     this.client = new Client({
-      webSocketFactory: () => new SockJS(env.wsUrl) as unknown as IStompSocket,
+      brokerURL: env.wsUrl,
       connectHeaders: createStompConnectHeaders(options.accessToken),
       reconnectDelay: options.reconnectDelayMs ?? defaultReconnectDelayMs,
       heartbeatIncoming: heartbeatMs,
@@ -326,6 +324,11 @@ class PabalStompClient {
     this.setStatus('disconnecting')
     this.activeSubscriptions.clear()
     await this.client?.deactivate()
+    /* 끊기를 기다리는 동안 로그인 정보가 지워졌거나 다시 바뀌었으면 이 token으로 연결하지 않는다 */
+    if (this.currentAccessToken !== options.accessToken) {
+      return
+    }
+
     this.client = null
     this.activate(options)
   }

@@ -5,6 +5,7 @@ import com.polarishb.pabal.integration.contract.dto.WorkspaceMemberRole;
 import com.polarishb.pabal.workspace.application.port.out.persistence.WorkspaceMemberRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
@@ -27,6 +28,12 @@ public class WorkspaceContractService implements WorkspaceContract {
     @Transactional(readOnly = true)
     public Set<UUID> findActiveMemberIds(UUID tenantId, UUID workspaceId, Set<UUID> userIds) {
         return workspaceMemberRepository.findActiveUserIds(tenantId, workspaceId, userIds);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Set<UUID> lockActiveMembers(UUID tenantId, UUID workspaceId, Set<UUID> userIds) {
+        return workspaceMemberRepository.lockActiveMembers(tenantId, workspaceId, userIds);
     }
 
     @Override
