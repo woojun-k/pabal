@@ -28,7 +28,6 @@ import {
   deleteMessage,
   editMessage,
   listMessages,
-  markRead,
   sendMessage,
   sendReply,
   setReaction,
@@ -63,7 +62,6 @@ type MessageState = {
   editTextMessage: (chatRoomId: UUID, messageId: UUID, newContent: string) => Promise<void>
   deleteTextMessage: (chatRoomId: UUID, messageId: UUID) => Promise<void>
   toggleReaction: (chatRoomId: UUID, messageId: UUID, userId: UUID, emoji: string) => Promise<void>
-  markRoomRead: (chatRoomId: UUID) => Promise<void>
   applyRoomEvent: (event: RoomEventEnvelope) => void
   resetMessages: () => void
 }
@@ -396,23 +394,6 @@ export const useMessageStore = create<MessageState>((setState, get) => ({
       set({ error: toApiError(error) })
     } finally {
       pendingReactions.delete(pendingKey)
-    }
-  },
-
-  markRoomRead: async (chatRoomId) => {
-    const set = currentSessionSet()
-    const lastMessage = [...(get().rooms[chatRoomId]?.messages ?? [])]
-      .filter((message) => message.sequence > 0)
-      .at(-1)
-
-    if (!lastMessage) {
-      return
-    }
-
-    try {
-      await markRead(chatRoomId, { lastReadMessageId: lastMessage.messageId })
-    } catch (error) {
-      set({ error: toApiError(error) })
     }
   },
 

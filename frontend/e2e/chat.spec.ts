@@ -747,12 +747,17 @@ test('방을 열 때 메시지를 받지 못하면 읽음 처리하지 않는다
   await bob.waitForLoadState('networkidle')
   await expect(roomRow(bob, '가온')).toContainText('1개 안 읽음')
   expect(readRequests()).toBe(0)
+  const markRead = bob.getByRole('button', { name: '읽음 처리', exact: true })
+  await expect(markRead).toBeDisabled()
 
   await messageLists.restore()
   await bob.getByRole('button', { name: '연락처', exact: true }).click()
   await bob.getByRole('button', { name: '메시지', exact: true }).first().click()
   await expect(message(bob, '안녕')).toBeVisible()
   await expect(roomRow(bob, '가온')).not.toContainText('안 읽음')
+
+  await markRead.click()
+  await expect(bob.getByText('읽음 처리했습니다')).toBeVisible()
 })
 
 test('늦게 도착한 대화방 목록이 그동안 받은 메시지를 되돌리지 않는다', async ({ context }) => {
