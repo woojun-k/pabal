@@ -24,20 +24,24 @@ import { mentionsUser } from '../../shared/utils/mentions'
 const findRoom = (roomId: UUID) =>
   useRoomStore.getState().rooms.find((room) => room.roomId === roomId)
 
-/* 열어 둔 방은 다시 열지 않으므로 놓친 메시지를 여기서 읽고 읽음 처리한다 */
-const syncAfterReconnect = async () => {
-  const { activeRoomId, loadRooms, markReadUpTo } = useRoomStore.getState()
+/* 보고 있는 방의 읽지 않은 메시지는 본문을 받은 뒤에 읽음 처리한다.
+   서버의 읽은 위치는 되돌릴 수 없어, 받지 못한 메시지를 지나치면 읽지 않았다는 표시를 잃는다 */
+function useReadActiveRoom() {
+  const room = useRoomStore((state) => state.rooms.find(({ roomId }) => roomId === state.activeRoomId))
+  const markReadUpTo = useRoomStore((state) => state.markReadUpTo)
+  const roomId = room?.roomId
+  const lastMessageId = room?.lastMessageId
+  const hasUnread = room !== undefined && room.unreadCount > 0
+  const hasReceived = useMessageStore((state) => {
+    const loaded = hasUnread ? state.rooms[room.roomId] : undefined
+    return loaded?.isLatestLoaded === true && loaded.messages.some(({ messageId }) => messageId === lastMessageId)
+  })
 
-  await Promise.all([
-    loadRooms(),
-    useMessageStore.getState().syncMessages(activeRoomId),
-  ])
-
-  const room = activeRoomId ? findRoom(activeRoomId) : undefined
-
-  if (room?.lastMessageId && room.unreadCount > 0 && useRoomStore.getState().activeRoomId === activeRoomId) {
-    await markReadUpTo(room.roomId, room.lastMessageId)
-  }
+  useEffect(() => {
+    if (roomId && lastMessageId && hasReceived) {
+      void markReadUpTo(roomId, lastMessageId)
+    }
+  }, [hasReceived, lastMessageId, markReadUpTo, roomId])
 }
 
 /* event만으로 방 목록의 새 값을 알 수 없어 서버에서 다시 읽어야 하는가 */
@@ -85,8 +89,12 @@ function RoomEventSubscription({ tenantId, roomId, userId }: { tenantId: UUID; r
         notifyRoomClosed(event.chatRoomId, '채널이 삭제되었습니다', room ? roomDisplayName(room) : event.chatRoomId)
       }
 
+      const isReading =
+        event.chatRoomId === useRoomStore.getState().activeRoomId &&
+        useMessageStore.getState().rooms[event.chatRoomId]?.isLatestLoaded === true
+
       applyMessageEvent(event)
-      applyRoomEvent(event, userId)
+      applyRoomEvent(event, userId, isReading)
 
       const room = findRoom(event.chatRoomId)
 
@@ -100,7 +108,10 @@ function RoomEventSubscription({ tenantId, roomId, userId }: { tenantId: UUID; r
       }
 
       if (event.chatRoomId === useRoomStore.getState().activeRoomId) {
-        void markReadUpTo(event.chatRoomId, event.payload.messageId)
+        /* 읽지 않은 메시지가 남아 있으면 useReadActiveRoom이 함께 읽음 처리한다 */
+        if (isReading && !room?.unreadCount) {
+          void markReadUpTo(event.chatRoomId, event.payload.messageId)
+        }
       } else if (mentionsUser(event.payload.content, userId)) {
         notifyMention(event.chatRoomId, room ? roomDisplayName(room) : event.chatRoomId)
       } else {
@@ -123,6 +134,7 @@ export function RealtimeBridge() {
   const [grantedRoomIds, setGrantedRoomIds] = useState<UUID[]>([])
   const roomIds = new Set([...rooms.map((room) => room.roomId), ...grantedRoomIds])
   const status = useRealtimeStore((state) => state.status)
+  const rejectedFrame = useRealtimeStore((state) => state.error?.frame)
   const connect = useRealtimeStore((state) => state.connect)
   const disconnect = useRealtimeStore((state) => state.disconnect)
   const clearSubscriptions = useRealtimeStore((state) => state.clearSubscriptions)
@@ -132,6 +144,8 @@ export function RealtimeBridge() {
   const subscribeUserControl = useRealtimeStore((state) => state.subscribeUserControl)
   const loadRooms = useRoomStore((state) => state.loadRooms)
   const connectedTokenRef = useRef<string | null>(null)
+
+  useReadActiveRoom()
 
   useEffect(() => {
     if (!accessToken) {
@@ -153,12 +167,26 @@ export function RealtimeBridge() {
     const isReconnected = connectedTokenRef.current === accessToken
     connectedTokenRef.current = accessToken
 
+    const { activeRoomId } = useRoomStore.getState()
+    const { loadMessages, syncMessages } = useMessageStore.getState()
+
+    /* 연결되기 전에 온 메시지는 event로 오지 않으므로 열어 둔 방을 다시 읽는다 */
     if (isReconnected) {
-      void syncAfterReconnect()
-    } else {
+      void syncMessages(activeRoomId)
+    } else if (activeRoomId) {
+      void loadMessages(activeRoomId)
+    }
+
+    void loadRooms()
+  }, [accessToken, loadRooms, status])
+
+  /* 서버가 연결을 거부한 이유가 만료된 token이면 HTTP 요청도 401을 받아 로그인 정보가 지워진다.
+     확인하지 않으면 같은 token으로 계속 다시 연결한다 */
+  useEffect(() => {
+    if (accessToken && rejectedFrame) {
       void loadRooms()
     }
-  }, [accessToken, loadRooms, status])
+  }, [accessToken, loadRooms, rejectedFrame])
 
   useEffect(() => {
     if (!accessToken) {

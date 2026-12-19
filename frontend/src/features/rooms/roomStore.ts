@@ -37,12 +37,13 @@ type RoomState = {
   isMutating: boolean
   error: ApiError | null
   loadRooms: () => Promise<void>
-  selectRoom: (roomId: UUID | null) => Promise<void>
+  selectRoom: (roomId: UUID | null) => void
   hideActiveRoom: () => void
   markReadUpTo: (roomId: UUID, lastReadMessageId: UUID) => Promise<void>
   resetRooms: () => void
   createDirectRoom: (request: GetOrCreateDirectRoomRequest) => Promise<UUID | null>
-  applyRoomEvent: (event: RoomEventEnvelope, currentUserId: UUID | null) => void
+  /* isReading이면 받은 메시지를 바로 읽음 처리하므로 읽지 않은 수에 넣지 않는다 */
+  applyRoomEvent: (event: RoomEventEnvelope, currentUserId: UUID | null, isReading: boolean) => void
 }
 
 const sortRooms = (rooms: RoomResponse[]) =>
@@ -51,6 +52,72 @@ const sortRooms = (rooms: RoomResponse[]) =>
     const bTime = b.lastMessageAt ?? b.joinedAt
     return bTime.localeCompare(aTime)
   })
+
+const applyEvent = (
+  rooms: RoomResponse[],
+  event: RoomEventEnvelope,
+  currentUserId: UUID | null,
+  isReading: boolean,
+): RoomResponse[] => {
+  if (isRoomDeletedEvent(event)) {
+    return rooms.filter((room) => room.roomId !== event.chatRoomId)
+  }
+
+  return rooms.map((room) => {
+    if (room.roomId !== event.chatRoomId) {
+      return room
+    }
+
+    if (isMessageSentEvent(event)) {
+      const payload = event.payload
+
+      /* 다시 온 event이거나, 목록을 읽을 때 이미 들어 있던 메시지다 */
+      if (payload.sequence <= room.lastMessageSequence) {
+        return room
+      }
+
+      const shouldCountUnread = payload.senderId !== currentUserId && !isReading
+
+      return {
+        ...room,
+        lastMessageId: payload.messageId,
+        lastMessageSequence: payload.sequence,
+        lastMessageAt: payload.createdAt,
+        lastMessagePreview: payload.content,
+        unreadCount: shouldCountUnread ? room.unreadCount + 1 : room.unreadCount,
+        hasUnreadMention:
+          room.hasUnreadMention ||
+          (shouldCountUnread && mentionsUser(payload.content, currentUserId)),
+      }
+    }
+
+    if (isMessageEditedEvent(event) && event.payload.messageId === room.lastMessageId) {
+      return { ...room, lastMessagePreview: event.payload.content }
+    }
+
+    if (isMessageDeletedEvent(event) && event.payload.messageId === room.lastMessageId) {
+      return { ...room, lastMessagePreview: null }
+    }
+
+    if (
+      isMessageReadEvent(event) &&
+      event.payload.userId === currentUserId &&
+      event.payload.sequence >= room.lastMessageSequence
+    ) {
+      return {
+        ...room,
+        unreadCount: 0,
+        hasUnreadMention: false,
+      }
+    }
+
+    return room
+  })
+}
+
+/* 목록 응답을 기다리는 동안 온 event. 응답은 event보다 먼저 만들어졌을 수 있으므로 응답에 다시 적용한다.
+   가장 나중에 시작한 요청의 응답만 쓰므로 하나면 된다 */
+let eventsDuringLoad: Parameters<RoomState['applyRoomEvent']>[] = []
 
 export const useRoomStore = create<RoomState>((set, get) => ({
   rooms: [],
@@ -66,6 +133,7 @@ export const useRoomStore = create<RoomState>((set, get) => ({
       const generation = ++loadGeneration
       const token = sessionToken()
       const keepReady = get().loadStatus === 'ready'
+      eventsDuringLoad = []
       set(
         keepReady
           ? { isFetching: true, error: null }
@@ -85,7 +153,9 @@ export const useRoomStore = create<RoomState>((set, get) => ({
         }
 
         set({
-          rooms: sortRooms(rooms),
+          rooms: sortRooms(
+            eventsDuringLoad.reduce((loaded, received) => applyEvent(loaded, ...received), rooms),
+          ),
           loadStatus: 'ready',
           isFetching: false,
         })
@@ -110,26 +180,7 @@ export const useRoomStore = create<RoomState>((set, get) => ({
     return latestLoad
   },
 
-  selectRoom: async (roomId) => {
-    const isAlreadyActive = get().activeRoomId === roomId
-    set({ activeRoomId: roomId, lastRoomId: roomId })
-
-    if (isAlreadyActive) {
-      return
-    }
-
-    if (!roomId) {
-      return
-    }
-
-    const room = get().rooms.find((candidate) => candidate.roomId === roomId)
-
-    if (!room?.lastMessageId || room.unreadCount === 0) {
-      return
-    }
-
-    await get().markReadUpTo(roomId, room.lastMessageId)
-  },
+  selectRoom: (roomId) => set({ activeRoomId: roomId, lastRoomId: roomId }),
 
   hideActiveRoom: () => set({ activeRoomId: null }),
 
@@ -177,67 +228,12 @@ export const useRoomStore = create<RoomState>((set, get) => ({
     }
   },
 
-  applyRoomEvent: (event, currentUserId) => {
-    if (isRoomDeletedEvent(event)) {
-      set((state) => ({ rooms: state.rooms.filter((room) => room.roomId !== event.chatRoomId) }))
-      return
+  applyRoomEvent: (...received) => {
+    if (get().isFetching) {
+      eventsDuringLoad.push(received)
     }
 
-    set((state) => {
-      const rooms = state.rooms.map((room) => {
-        if (room.roomId !== event.chatRoomId) {
-          return room
-        }
-
-        if (isMessageSentEvent(event)) {
-          const payload = event.payload
-
-          /* 다시 온 event이거나, 목록을 읽을 때 이미 들어 있던 메시지다 */
-          if (payload.sequence <= room.lastMessageSequence) {
-            return room
-          }
-
-          const shouldCountUnread =
-            payload.senderId !== currentUserId && state.activeRoomId !== event.chatRoomId
-
-          return {
-            ...room,
-            lastMessageId: payload.messageId,
-            lastMessageSequence: payload.sequence,
-            lastMessageAt: payload.createdAt,
-            lastMessagePreview: payload.content,
-            unreadCount: shouldCountUnread ? room.unreadCount + 1 : room.unreadCount,
-            hasUnreadMention:
-              room.hasUnreadMention ||
-              (shouldCountUnread && mentionsUser(payload.content, currentUserId)),
-          }
-        }
-
-        if (isMessageEditedEvent(event) && event.payload.messageId === room.lastMessageId) {
-          return { ...room, lastMessagePreview: event.payload.content }
-        }
-
-        if (isMessageDeletedEvent(event) && event.payload.messageId === room.lastMessageId) {
-          return { ...room, lastMessagePreview: null }
-        }
-
-        if (
-          isMessageReadEvent(event) &&
-          event.payload.userId === currentUserId &&
-          event.payload.sequence >= room.lastMessageSequence
-        ) {
-          return {
-            ...room,
-            unreadCount: 0,
-            hasUnreadMention: false,
-          }
-        }
-
-        return room
-      })
-
-      return { rooms: sortRooms(rooms) }
-    })
+    set((state) => ({ rooms: sortRooms(applyEvent(state.rooms, ...received)) }))
   },
 }))
 

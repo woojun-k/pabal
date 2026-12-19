@@ -546,3 +546,247 @@ test('이전 메시지를 읽지 못하면 스크롤하지 않아도 다시 읽�
   await expect(message(bob, '메시지 20번')).toHaveCount(1, { timeout: 10_000 })
   await expect(bob.getByText('메시지를 불러오지 못해 다시 시도합니다')).toHaveCount(0)
 })
+
+const expiredNotice = (page: Page) => page.getByText('로그인이 만료되었습니다')
+
+test('서버가 받지 않는 token이면 설정 화면으로 보낸다', async ({ context }) => {
+  const { page } = await signIn(context, '가온')
+  await page.evaluate(() => {
+    const key = 'pabal.local.accessToken'
+    sessionStorage.setItem(key, `${sessionStorage.getItem(key)}x`)
+  })
+
+  await page.goto('/rooms')
+
+  await expect(page).toHaveURL('/settings')
+  await expect(expiredNotice(page)).toBeVisible()
+})
+
+test('연결이 끊긴 사이 token이 만료되면 다시 연결하기를 멈추고 설정 화면으로 보낸다', async ({ context }) => {
+  const { alice, roomPath } = await openDirectRoom(context)
+  let isExpired = false
+  let rejectedConnections = 0
+  const sockets: WebSocketRoute[] = []
+  await alice.routeWebSocket(/\/websocket\//, (socket) => {
+    const server = socket.connectToServer()
+    sockets.push(socket)
+    socket.onMessage((frame) => {
+      if (isExpired && frame.includes('CONNECT')) {
+        rejectedConnections += 1
+        socket.send(`a${JSON.stringify(['ERROR\nmessage:token expired\n\n\0'])}`)
+      } else {
+        server.send(frame)
+      }
+    })
+  })
+  await alice.goto(roomPath)
+  await expect(composer(alice)).toBeVisible()
+  await sendAndStore(alice, '안녕')
+
+  isExpired = true
+  await alice.route(/\/api\/v1\//, (route) => route.fulfill({ status: 401, json: {} }))
+  await Promise.all(sockets.map((socket) => socket.close()))
+
+  await expect(alice).toHaveURL('/settings', { timeout: 15_000 })
+  await expect(expiredNotice(alice)).toBeVisible()
+  /* 다시 연결하는 간격인 5초보다 오래 기다린다 */
+  await alice.waitForTimeout(6_000)
+  expect(rejectedConnections).toBe(1)
+})
+
+test('다시 연결하는 중에 로그인 정보를 지우면 연결하지 않는다', async ({ context }) => {
+  const { page } = await signIn(context, '가온')
+  const release: (() => void)[] = []
+  await page.routeWebSocket(/\/websocket\//, (socket) => {
+    const server = socket.connectToServer()
+    server.onMessage((frame) => {
+      if (frame.includes('RECEIPT')) {
+        release.push(() => socket.send(frame))
+      } else {
+        socket.send(frame)
+      }
+    })
+  })
+  await page.reload()
+  await expect(connectionStatus(page, 'connected')).toBeVisible()
+  /* 발급 시각이 초 단위라 바로 발급하면 같은 token이 나올 수 있다 */
+  await page.waitForTimeout(1_100)
+
+  await page.getByRole('button', { name: 'Issue local token' }).click()
+  await expect.poll(() => release.length).toBe(1)
+  await page.getByRole('button', { name: 'Clear' }).click()
+  await expect(page.getByText('No token')).toBeVisible()
+  release.forEach((send) => send())
+
+  await page.waitForTimeout(2_000)
+  await expect(connectionStatus(page, 'disconnected')).toBeVisible()
+})
+
+test('수정 응답이 삭제보다 늦게 와도 삭제된 메시지가 되살아나지 않는다', async ({ context }) => {
+  const { alice } = await openDirectRoom(context)
+  await sendAndStore(alice, '지울 메시지')
+  let respond = () => {}
+  const canRespond = new Promise<void>((resolve) => {
+    respond = resolve
+  })
+  let editedPath = ''
+  await alice.route(/\/messages\/[^/]+$/, async (route) => {
+    if (route.request().method() !== 'PATCH') {
+      return route.continue()
+    }
+    const response = await route.fetch()
+    editedPath = new URL(route.request().url()).pathname
+    await canRespond
+    await route.fulfill({ response })
+  })
+
+  await message(alice, '지울 메시지').hover()
+  await message(alice, '지울 메시지').getByRole('button', { name: '수정' }).click()
+  await alice.getByRole('textbox', { name: '메시지 수정' }).fill('고친 메시지')
+  await alice.getByRole('button', { name: '저장' }).click()
+  await expect.poll(() => editedPath).not.toBe('')
+  await alice.evaluate(async (path) => {
+    await fetch(path, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${sessionStorage.getItem('pabal.local.accessToken')}` },
+    })
+  }, editedPath)
+  await expect(message(alice, '삭제된 메시지입니다')).toBeVisible()
+
+  const edited = alice.waitForResponse((response) => response.request().method() === 'PATCH')
+  respond()
+  await edited
+  await alice.waitForTimeout(500)
+  await expect(message(alice, '삭제된 메시지입니다')).toBeVisible()
+})
+
+/* 메시지 목록만 503으로 응답한다. 대화방 목록과 읽음 처리는 그대로 서버로 간다 */
+const failMessageLists = async (page: Page) => {
+  const messageLists = /\/messages(\?|$)/
+  let failures = 0
+  await page.route(messageLists, (route) => {
+    if (route.request().method() !== 'GET') {
+      return route.continue()
+    }
+    failures += 1
+    return route.fulfill({ status: 503, json: {} })
+  })
+
+  return {
+    failures: () => failures,
+    restore: () => page.unroute(messageLists),
+  }
+}
+
+const countReadRequests = (page: Page) => {
+  let count = 0
+  page.on('request', (request) => {
+    if (request.url().endsWith('/read-state')) {
+      count += 1
+    }
+  })
+
+  return () => count
+}
+
+test('다시 연결했을 때 놓친 메시지를 받지 못하면 받을 때까지 읽음 처리하지 않는다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  const connection = await controlConnection(bob)
+  await bob.goto(roomPath)
+  await expect(composer(bob)).toBeVisible()
+  await send(alice, '연결 확인')
+  await expect(message(bob, '연결 확인')).toBeVisible()
+  await bob.waitForLoadState('networkidle')
+  const readRequests = countReadRequests(bob)
+
+  await connection.drop()
+  await sendAndStore(alice, '놓친 메시지')
+  const messageLists = await failMessageLists(bob)
+  await connection.restore()
+  await expect.poll(messageLists.failures, { timeout: 15_000 }).toBeGreaterThan(0)
+  await expect(roomRow(bob, '가온')).toContainText('1개 안 읽음')
+
+  /* 뒤에 온 메시지를 읽음 처리하면 그 앞의 놓친 메시지도 읽은 것이 된다 */
+  await sendAndStore(alice, '연결된 뒤의 메시지')
+  await expect(message(bob, '연결된 뒤의 메시지')).toBeVisible()
+  await expect(roomRow(bob, '가온')).toContainText('2개 안 읽음')
+  expect(readRequests()).toBe(0)
+
+  await connection.drop()
+  await messageLists.restore()
+  await connection.restore()
+  await expect(message(bob, '놓친 메시지')).toBeVisible({ timeout: 15_000 })
+  await expect(roomRow(bob, '가온')).not.toContainText('안 읽음')
+})
+
+test('방을 열 때 메시지를 받지 못하면 읽음 처리하지 않는다', async ({ context }) => {
+  const { alice, bob } = await openDirectRoom(context)
+  await bob.getByRole('button', { name: '메시지', exact: true }).click()
+  await sendAndStore(alice, '안녕')
+  await expect(roomRow(bob, '가온')).toContainText('1개 안 읽음')
+  const readRequests = countReadRequests(bob)
+  const messageLists = await failMessageLists(bob)
+
+  await roomRow(bob, '가온').click()
+  await expect.poll(messageLists.failures).toBeGreaterThan(0)
+  await bob.waitForLoadState('networkidle')
+  await expect(roomRow(bob, '가온')).toContainText('1개 안 읽음')
+  expect(readRequests()).toBe(0)
+
+  await messageLists.restore()
+  await bob.getByRole('button', { name: '연락처', exact: true }).click()
+  await bob.getByRole('button', { name: '메시지', exact: true }).first().click()
+  await expect(message(bob, '안녕')).toBeVisible()
+  await expect(roomRow(bob, '가온')).not.toContainText('안 읽음')
+})
+
+test('늦게 도착한 대화방 목록이 그동안 받은 메시지를 되돌리지 않는다', async ({ context }) => {
+  const { alice, bob } = await openDirectRoom(context)
+  await bob.getByRole('button', { name: '메시지', exact: true }).click()
+  await sendAndStore(alice, '첫 메시지')
+  await expect(roomRow(bob, '가온')).toContainText('1개 안 읽음')
+  await bob.waitForLoadState('networkidle')
+
+  let respond = () => {}
+  const canRespond = new Promise<void>((resolve) => {
+    respond = resolve
+  })
+  let isHeld = false
+  await bob.route(/\/chat-rooms$/, async (route) => {
+    const response = await route.fetch()
+    isHeld = true
+    await canRespond
+    await route.fulfill({ response })
+  })
+  await bob.getByRole('button', { name: '채널 새로고침' }).click()
+  await expect.poll(() => isHeld).toBe(true)
+
+  await sendAndStore(alice, '둘째 메시지')
+  await expect(roomRow(bob, '가온')).toContainText('둘째 메시지')
+  await expect(roomRow(bob, '가온')).toContainText('2개 안 읽음')
+
+  respond()
+  await expect(bob.getByRole('button', { name: '채널 새로고침' })).toBeEnabled()
+  await expect(roomRow(bob, '가온')).toContainText('둘째 메시지')
+  await expect(roomRow(bob, '가온')).toContainText('2개 안 읽음')
+})
+
+test('메시지를 읽은 뒤 실시간 연결이 되기 전에 온 메시지도 보인다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await sendAndStore(alice, '안녕')
+  let connect = () => {}
+  const canConnect = new Promise<void>((resolve) => {
+    connect = resolve
+  })
+  await bob.route(/\/websocket\/info/, async (route) => {
+    await canConnect
+    await route.continue()
+  })
+  await bob.goto(roomPath)
+  await expect(message(bob, '안녕')).toBeVisible()
+
+  await sendAndStore(alice, '연결 전에 온 메시지')
+  connect()
+  await expect(message(bob, '연결 전에 온 메시지')).toBeVisible()
+  await expect(roomRow(bob, '가온')).not.toContainText('안 읽음')
+})

@@ -326,6 +326,11 @@ class PabalStompClient {
     this.setStatus('disconnecting')
     this.activeSubscriptions.clear()
     await this.client?.deactivate()
+    /* 끊기를 기다리는 동안 로그인 정보가 지워졌거나 다시 바뀌었으면 이 token으로 연결하지 않는다 */
+    if (this.currentAccessToken !== options.accessToken) {
+      return
+    }
+
     this.client = null
     this.activate(options)
   }

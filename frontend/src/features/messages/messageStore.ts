@@ -39,6 +39,8 @@ export type MessageView = ReconciledMessage
 
 type RoomMessageState = {
   messages: MessageView[]
+  /* 가장 최근 페이지를 받았는가. 다시 읽기 시작하면 받을 때까지 false다. false면 놓친 메시지가 있을 수 있어 읽음 처리하지 않는다 */
+  isLatestLoaded: boolean
 }
 
 type MessageState = {
@@ -68,6 +70,7 @@ type MessageState = {
 
 const emptyRoomState = (): RoomMessageState => ({
   messages: [],
+  isLatestLoaded: false,
 })
 
 const updateRoomMessages = (
@@ -129,18 +132,34 @@ const loadPage = async (chatRoomId: UUID, beforeSequence?: number, size?: number
   const events: RoomEventEnvelope[] = []
   eventsDuringLoads.add(events)
 
+  if (beforeSequence === undefined) {
+    set((state) => ({
+      rooms: {
+        ...state.rooms,
+        [chatRoomId]: { ...(state.rooms[chatRoomId] ?? emptyRoomState()), isLatestLoaded: false },
+      },
+    }))
+  }
+
   try {
     const { messages } = await listMessages(chatRoomId, beforeSequence, size)
-    set((state) => ({
-      rooms: updateRoomMessages(state.rooms, chatRoomId, (roomState) =>
+    set((state) => {
+      const rooms = updateRoomMessages(state.rooms, chatRoomId, (roomState) =>
         events
           .filter((event) => event.chatRoomId === chatRoomId)
           .reduce(
             applyEvent,
             mergeMessagesByClientMessageId(roomState.messages, mapPageMessagesToSent(messages)),
           ),
-      ),
-    }))
+      )
+
+      return {
+        rooms:
+          beforeSequence === undefined
+            ? { ...rooms, [chatRoomId]: { ...rooms[chatRoomId], isLatestLoaded: true } }
+            : rooms,
+      }
+    })
     return messages
   } finally {
     eventsDuringLoads.delete(events)
@@ -180,7 +199,9 @@ export const useMessageStore = create<MessageState>((setState, get) => ({
       rooms: Object.fromEntries(
         Object.entries(state.rooms).map(([roomId, room]) => [
           roomId,
-          roomId === activeRoomId ? room : { messages: room.messages.filter(isOptimisticMessage) },
+          roomId === activeRoomId
+            ? room
+            : { messages: room.messages.filter(isOptimisticMessage), isLatestLoaded: false },
         ]),
       ),
     }))
@@ -305,17 +326,7 @@ export const useMessageStore = create<MessageState>((setState, get) => ({
       const response = await editMessage(chatRoomId, messageId, { newContent })
       set((state) => ({
         rooms: updateRoomMessages(state.rooms, chatRoomId, (roomState) =>
-          roomState.messages.map((message) =>
-            message.messageId === response.messageId
-              ? {
-                  ...message,
-                  content: response.content,
-                  sequence: response.sequence,
-                  status: 'EDITED' as const,
-                  updatedAt: response.updatedAt,
-                }
-              : message,
-          ),
+          applyMessageEditedPayload(roomState.messages, response),
         ),
       }))
     } catch (error) {
