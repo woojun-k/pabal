@@ -27,6 +27,7 @@ sequenceDiagram
     participant B as Broker
 
     C->>H: SendMessageCommand
+    note over H,DB: transaction 하나
     H->>A: loadSendableActiveMember
     H->>S: findDuplicate(clientMessageId)
     alt 이미 전송한 메시지
@@ -34,7 +35,6 @@ sequenceDiagram
     else 새 메시지
         H->>S: send(room, message)
         rect rgb(235, 235, 235)
-            note over S,DB: REQUIRES_NEW transaction
             S->>DB: 전송자의 멤버 행을 FOR SHARE로 잠금
             S->>DB: 방 행을 잠그고 sequence와 마지막 메시지 기록
             S->>DB: 메시지 저장
@@ -49,11 +49,11 @@ sequenceDiagram
 
 ### 전송 transaction
 
-`SendMessageCommandHandler`와 `SendReplyCommandHandler`는 `MessageSender`로 보내며, 셋 다 transaction을 열지 않는다. 쓰기는 `MessageSendSupport.send`의 `REQUIRES_NEW` transaction 하나에서만 일어난다.
+`SendMessageCommandHandler`와 `SendReplyCommandHandler`는 `MessageSender`로 보낸다. `MessageSender`는 권한 확인부터 저장까지 `RetryingTransaction`에서 transaction 하나로 처리한다.
 
-바깥에서 transaction을 열면 전송 한 건이 DB connection 두 개를 동시에 점유한다. 그러면 connection pool 크기만큼 전송이 한꺼번에 들어왔을 때 서로를 기다리며 멈춘다. `MessageSendConnectionUsageIntegrationTest`가 pool 크기 1에서 이 동작을 검증한다.
+동시에 온 요청이 먼저 저장해 제약을 위반하면 그 transaction은 이어서 쓸 수 없다. `RetryingTransaction`은 새 transaction에서 한 번 더 실행해 먼저 저장된 결과를 찾는다. 이미 열린 transaction 안에서 부르면 참여만 하고, 다시 실행하는 일은 transaction을 연 쪽이 맡는다. `MessageSendConnectionUsageIntegrationTest`는 connection pool 크기 1에서 전송 한 건이 connection을 하나만 쓰는지 검증한다.
 
-사전 검증과 저장 사이에 탈퇴나 방 삭제 예약이 커밋될 수 있다. 그래서 `send`는 transaction 안에서 두 가지를 다시 확인한다.
+사전 검증과 저장 사이에 다른 요청의 탈퇴나 방 삭제 예약이 커밋될 수 있다. 그래서 `send`는 두 가지를 잠그면서 다시 확인한다.
 
 - 전송자의 활성 멤버 행을 `FOR SHARE`로 잠근다. 진행 중인 전송이 있으면 탈퇴가 기다리고, 탈퇴가 먼저 커밋되면 전송이 거부된다.
 - sequence를 할당하는 `UPDATE`가 방 행을 잠그면서 상태가 `ACTIVE`인지 확인한다.
@@ -70,13 +70,15 @@ sequence는 방마다 빈 번호 없이 커밋 순서대로 늘어난다. 그래
 
 ### 중복 전송
 
-같은 tenant, room, sender, `clientMessageId`의 재요청은 기존 메시지를 `duplicated=true`로 반환한다. 동시에 들어온 요청은 `uq_message_client_id` 제약이 막는다. 제약 위반은 `DuplicateMessageException`으로 바뀌고, `MessageSender`가 기존 메시지를 다시 조회해 응답한다.
+같은 tenant, room, sender, `clientMessageId`의 재요청은 기존 메시지를 `duplicated=true`로 반환한다. 동시에 들어온 요청은 `uq_message_client_id` 제약이 막는다. 제약 위반은 `DuplicateMessageException`으로 바뀌고, [한 번 더 실행](#전송-transaction)해 기존 메시지를 찾는다.
 
 ## 1:1 대화방 생성
 
-`GetOrCreateDirectRoomCommandHandler`는 기존 mapping을 먼저 조회한다. 없으면 `DirectRoomCreationService`가 방, 멤버 두 명, mapping을 만든다. 두 요청이 동시에 생성하면 `uq_direct_chat_mapping` 제약이 하나를 거부하고, 거부된 요청은 먼저 생성된 mapping을 다시 조회해 반환한다.
+handler는 한 가지 일만 한다. `GetOrCreateDirectRoomCommandHandler`는 방을 열고, `SendMessageCommandHandler`는 방에 메시지를 보낸다. 상대에게 메시지를 보내는 API는 `DirectMessageFacade`가 두 handler를 transaction 하나로 엮어 처리한다. 메시지를 저장하지 못하면 방도 남지 않으므로 상대에게 빈 방이 생기지 않는다.
 
-기존 방을 반환하기 전에 요청자가 나간 상태인지 확인하고, 나갔으면 다시 참여시킨다. 멤버 행을 먼저 잠그므로 여러 탭에서 동시에 열어도 충돌하지 않는다.
+`GetOrCreateDirectRoomCommandHandler`는 기존 mapping을 먼저 조회한다. 없으면 `DirectRoomCreationService`가 방, 멤버 두 명, mapping을 만든다. 두 사용자가 동시에 첫 메시지를 보내면 `uq_direct_chat_mapping` 제약이 하나를 거부한다. 거부된 요청은 [한 번 더 실행](#전송-transaction)해 먼저 만든 방에 메시지를 저장한다.
+
+기존 방이 있고 전송자가 나간 상태면 다시 참여시킨다. 멤버 행을 먼저 잠그므로 여러 탭에서 동시에 보내도 충돌하지 않는다.
 
 방을 새로 만들면 같은 transaction에서 두 멤버에게 보낼 [구독 시작 알림](../realtime/stomp-guide.md#구독-시작-알림)을 outbox에 저장한다. 이미 연결된 client는 이 알림을 받아야 새 방을 구독할 수 있다.
 

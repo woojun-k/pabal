@@ -29,6 +29,18 @@ public class ChatCommandMapper {
         );
     }
 
+    public GetOrCreateDirectRoomCommand toGetOrCreateDirectRoomCommand(
+            SendDirectMessageRequest request,
+            Authentication authentication
+    ) {
+        PabalPrincipal principal = PabalPrincipal.require(authentication);
+        return new GetOrCreateDirectRoomCommand(
+                principal.tenantId(),
+                principal.userId(),
+                request.participantId()
+        );
+    }
+
     public SendReplyCommand toSendReplyCommand(
             UUID chatRoomId,
             UUID replyToMessageId,
@@ -185,20 +197,9 @@ public class ChatCommandMapper {
         );
     }
 
-    public GetOrCreateDirectRoomCommand toGetOrCreateDirectRoomCommand(
-            GetOrCreateDirectRoomRequest request,
-            Authentication authentication
-    ) {
-        PabalPrincipal principal = PabalPrincipal.require(authentication);
-        return new GetOrCreateDirectRoomCommand(
-                principal.tenantId(),
-                principal.userId(),
-                request.participantId()
-        );
-    }
-
     public SendMessageResponse toSendMessageResponse(SendMessageResult result) {
         return new SendMessageResponse(
+                result.chatRoomId(),
                 result.messageId(),
                 result.sequence(),
                 result.clientMessageId(),
@@ -228,12 +229,6 @@ public class ChatCommandMapper {
         return new CreateRoomResponse(
                 result.chatRoomId(),
                 result.roomName()
-        );
-    }
-
-    public GetOrCreateDirectRoomResponse toGetOrCreateDirectRoomResponse(GetOrCreateDirectRoomResult result) {
-        return new GetOrCreateDirectRoomResponse(
-                result.chatRoomId()
         );
     }
 }

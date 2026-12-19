@@ -6,6 +6,7 @@ import com.polarishb.pabal.messenger.application.port.out.observability.MessageS
 import com.polarishb.pabal.messenger.application.port.out.time.ClockPort;
 import com.polarishb.pabal.messenger.application.service.ChatRoomAccessSupport;
 import com.polarishb.pabal.messenger.application.service.MessageSendSupport;
+import com.polarishb.pabal.messenger.application.service.RetryingTransaction;
 import com.polarishb.pabal.messenger.application.service.MessageSender;
 import com.polarishb.pabal.messenger.application.service.context.ChatRoomAccess;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.ChatRoomState;
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -60,7 +62,12 @@ class SendMessageCommandHandlerTest {
     @BeforeEach
     void setUp() {
         sendMessageCommandHandler = new SendMessageCommandHandler(
-                new MessageSender(messageSendSupport, chatRoomAccessSupport, messageSendMetrics),
+                new MessageSender(
+                        messageSendSupport,
+                        chatRoomAccessSupport,
+                        messageSendMetrics,
+                        new RetryingTransaction(TransactionOperations.withoutTransaction())
+                ),
                 clockPort
         );
     }
@@ -161,7 +168,7 @@ class SendMessageCommandHandlerTest {
                 .thenReturn(new ChatRoomAccess(chatRoom, member));
         when(messageSendSupport.findDuplicate(command)).thenReturn(Optional.empty());
         when(messageSendSupport.send(any(PersistedChatRoom.class), any(Message.class))).thenReturn(savedState);
-        when(messageSendSupport.toSentResult(savedState)).thenReturn(new SendMessageResult(messageId, 1L, clientMessageId, now, false));
+        when(messageSendSupport.toSentResult(savedState)).thenReturn(new SendMessageResult(chatRoomId, messageId, 1L, clientMessageId, now, false));
 
         SendMessageResult result = sendMessageCommandHandler.handle(command);
 
@@ -267,21 +274,20 @@ class SendMessageCommandHandlerTest {
                 null,
                 0L
         );
-        SendMessageResult duplicateResult = new SendMessageResult(messageId, 1L, clientMessageId, now, true);
+        SendMessageResult duplicateResult = new SendMessageResult(chatRoomId, messageId, 1L, clientMessageId, now, true);
 
         when(clockPort.now()).thenReturn(now);
         when(chatRoomAccessSupport.loadSendableActiveMember(tenantId, chatRoomId, senderId))
                 .thenReturn(new ChatRoomAccess(chatRoom, member));
-        when(messageSendSupport.findDuplicate(command)).thenReturn(Optional.empty());
+        when(messageSendSupport.findDuplicate(command))
+                .thenReturn(Optional.empty(), Optional.of(duplicateState));
         when(messageSendSupport.send(any(PersistedChatRoom.class), any(Message.class)))
                 .thenThrow(new DuplicateMessageException());
-        when(messageSendSupport.loadDuplicate(command)).thenReturn(duplicateState);
         when(messageSendSupport.toDuplicateResult(duplicateState)).thenReturn(duplicateResult);
 
         SendMessageResult result = sendMessageCommandHandler.handle(command);
 
         assertThat(result).isEqualTo(duplicateResult);
-        verify(messageSendSupport).loadDuplicate(command);
         verify(messageSendSupport, never()).toSentResult(any());
         verify(messageSendMetrics).recordDuplicate();
         verify(messageSendMetrics, never()).recordSent();

@@ -2,8 +2,8 @@ package com.polarishb.pabal.messenger.application.command.handler;
 
 import com.polarishb.pabal.messenger.application.command.input.GetOrCreateDirectRoomCommand;
 import com.polarishb.pabal.messenger.application.service.DirectRoomCreationService;
+import com.polarishb.pabal.messenger.application.service.RetryingTransaction;
 import com.polarishb.pabal.messenger.domain.exception.InvalidDirectChatParticipantsException;
-import com.polarishb.pabal.messenger.application.port.out.persistence.DirectChatMappingRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -19,10 +19,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 class GetOrCreateDirectRoomCommandHandlerTest {
 
     @Mock
-    private DirectChatMappingRepository directChatMappingRepository;
+    private DirectRoomCreationService directRoomCreationService;
 
     @Mock
-    private DirectRoomCreationService directRoomCreationService;
+    private RetryingTransaction transaction;
 
     @InjectMocks
     private GetOrCreateDirectRoomCommandHandler handler;
@@ -39,6 +39,6 @@ class GetOrCreateDirectRoomCommandHandlerTest {
         ))
                 .isInstanceOf(InvalidDirectChatParticipantsException.class);
 
-        verifyNoInteractions(directChatMappingRepository, directRoomCreationService);
+        verifyNoInteractions(directRoomCreationService);
     }
 }

@@ -4,6 +4,7 @@ import com.polarishb.pabal.messenger.api.command.mapper.ChatCommandMapper;
 import com.polarishb.pabal.messenger.application.command.handler.*;
 import com.polarishb.pabal.messenger.application.command.input.*;
 import com.polarishb.pabal.messenger.application.command.output.*;
+import com.polarishb.pabal.messenger.application.facade.DirectMessageFacade;
 import com.polarishb.pabal.security.authentication.PabalPrincipal;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,6 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ChatCommandControllerTest {
 
     private final SendMessageCommandHandler sendMessageCommandHandler = mock(SendMessageCommandHandler.class);
+    private final DirectMessageFacade directMessageFacade = mock(DirectMessageFacade.class);
     private final SendReplyCommandHandler sendReplyCommandHandler = mock(SendReplyCommandHandler.class);
     private final EditMessageCommandHandler editMessageCommandHandler = mock(EditMessageCommandHandler.class);
     private final DeleteMessageCommandHandler deleteMessageCommandHandler = mock(DeleteMessageCommandHandler.class);
@@ -39,7 +41,6 @@ class ChatCommandControllerTest {
     private final CreateChannelRoomCommandHandler createChannelRoomCommandHandler = mock(CreateChannelRoomCommandHandler.class);
     private final ScheduleRoomDeletionCommandHandler scheduleRoomDeletionCommandHandler = mock(ScheduleRoomDeletionCommandHandler.class);
     private final DeleteRoomImmediatelyCommandHandler deleteRoomImmediatelyCommandHandler = mock(DeleteRoomImmediatelyCommandHandler.class);
-    private final GetOrCreateDirectRoomCommandHandler getOrCreateDirectRoomCommandHandler = mock(GetOrCreateDirectRoomCommandHandler.class);
 
     private MockMvc mockMvc;
 
@@ -48,6 +49,7 @@ class ChatCommandControllerTest {
         ChatCommandController controller = new ChatCommandController(
                 new ChatCommandMapper(),
                 sendMessageCommandHandler,
+                directMessageFacade,
                 sendReplyCommandHandler,
                 editMessageCommandHandler,
                 deleteMessageCommandHandler,
@@ -58,8 +60,7 @@ class ChatCommandControllerTest {
                 createGroupRoomCommandHandler,
                 createChannelRoomCommandHandler,
                 scheduleRoomDeletionCommandHandler,
-                deleteRoomImmediatelyCommandHandler,
-                getOrCreateDirectRoomCommandHandler
+                deleteRoomImmediatelyCommandHandler
         );
 
         LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
@@ -81,7 +82,7 @@ class ChatCommandControllerTest {
         Instant createdAt = Instant.parse("2026-04-02T12:00:00Z");
 
         when(sendMessageCommandHandler.handle(org.mockito.ArgumentMatchers.any(SendMessageCommand.class)))
-                .thenReturn(new SendMessageResult(messageId, sequence, clientMessageId, createdAt, false));
+                .thenReturn(new SendMessageResult(chatRoomId, messageId, sequence, clientMessageId, createdAt, false));
 
         Authentication authentication = new UsernamePasswordAuthenticationToken(
                 new PabalPrincipal(userId, tenantId, "subject"),
@@ -129,7 +130,7 @@ class ChatCommandControllerTest {
         Instant createdAt = Instant.parse("2026-04-03T10:15:30Z");
 
         when(sendReplyCommandHandler.handle(any(SendReplyCommand.class)))
-                .thenReturn(new SendMessageResult(messageId, sequence, clientMessageId, createdAt, false));
+                .thenReturn(new SendMessageResult(chatRoomId, messageId, sequence, clientMessageId, createdAt, false));
 
         Authentication authentication = authentication(tenantId, userId);
 
@@ -476,38 +477,28 @@ class ChatCommandControllerTest {
     }
 
     @Test
-    void getOrCreateDirectRoom_maps_authenticated_principal_and_returns_response() throws Exception {
+    void sendDirectMessage_targets_the_participant_and_returns_the_room() throws Exception {
         UUID tenantId = UUID.randomUUID();
-        UUID userId = UUID.randomUUID();
+        UUID senderId = UUID.randomUUID();
         UUID participantId = UUID.randomUUID();
         UUID chatRoomId = UUID.randomUUID();
-
-        when(getOrCreateDirectRoomCommandHandler.handle(any(GetOrCreateDirectRoomCommand.class)))
-                .thenReturn(new GetOrCreateDirectRoomResult(chatRoomId));
-
-        Authentication authentication = authentication(tenantId, userId);
+        UUID messageId = UUID.randomUUID();
+        UUID clientMessageId = UUID.randomUUID();
+        GetOrCreateDirectRoomCommand room = new GetOrCreateDirectRoomCommand(tenantId, senderId, participantId);
+        when(directMessageFacade.send(room, clientMessageId, "hello"))
+                .thenReturn(new SendMessageResult(chatRoomId, messageId, 1L, clientMessageId, Instant.EPOCH, false));
 
         mockMvc.perform(
                         post("/api/v1/chat-rooms/direct")
-                                .principal(authentication)
+                                .principal(authentication(tenantId, senderId))
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
-                                        {
-                                          "participantId": "%s",
-                                          "roomName": "direct room"
-                                        }
-                                        """.formatted(participantId))
+                                        {"participantId": "%s", "clientMessageId": "%s", "content": "hello"}
+                                        """.formatted(participantId, clientMessageId))
                 )
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.chatRoomId").value(chatRoomId.toString()));
-
-        ArgumentCaptor<GetOrCreateDirectRoomCommand> commandCaptor = ArgumentCaptor.forClass(GetOrCreateDirectRoomCommand.class);
-        verify(getOrCreateDirectRoomCommandHandler).handle(commandCaptor.capture());
-
-        GetOrCreateDirectRoomCommand command = commandCaptor.getValue();
-        assertThat(command.tenantId()).isEqualTo(tenantId);
-        assertThat(command.requesterId()).isEqualTo(userId);
-        assertThat(command.participantId()).isEqualTo(participantId);
+                .andExpect(jsonPath("$.chatRoomId").value(chatRoomId.toString()))
+                .andExpect(jsonPath("$.messageId").value(messageId.toString()));
     }
 
     @Test
@@ -726,7 +717,7 @@ class ChatCommandControllerTest {
     }
 
     @Test
-    void getOrCreateDirectRoom_returns_bad_request_when_participant_id_is_missing() throws Exception {
+    void sendDirectMessage_returns_bad_request_when_participant_id_is_missing() throws Exception {
         UUID tenantId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
 
@@ -738,13 +729,14 @@ class ChatCommandControllerTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
                                     {
-                                      "roomName": "direct room"
+                                      "clientMessageId": "7d0c4f5e-3b0a-4c57-9a53-0f6f5d6f9a11",
+                                      "content": "hello"
                                     }
                                     """)
                 )
                 .andExpect(status().isBadRequest());
 
-        verifyNoInteractions(getOrCreateDirectRoomCommandHandler);
+        verifyNoInteractions(directMessageFacade);
     }
 
     @Test

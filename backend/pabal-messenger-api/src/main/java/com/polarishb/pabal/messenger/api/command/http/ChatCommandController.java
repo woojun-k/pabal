@@ -4,6 +4,7 @@ import com.polarishb.pabal.messenger.api.command.http.request.*;
 import com.polarishb.pabal.messenger.api.command.http.response.*;
 import com.polarishb.pabal.messenger.api.command.mapper.ChatCommandMapper;
 import com.polarishb.pabal.messenger.application.command.handler.*;
+import com.polarishb.pabal.messenger.application.facade.DirectMessageFacade;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -19,6 +20,7 @@ public class ChatCommandController {
 
     private final ChatCommandMapper chatCommandMapper;
     private final SendMessageCommandHandler sendMessageCommandHandler;
+    private final DirectMessageFacade directMessageFacade;
     private final SendReplyCommandHandler sendReplyCommandHandler;
     private final EditMessageCommandHandler editMessageCommandHandler;
     private final DeleteMessageCommandHandler deleteMessageCommandHandler;
@@ -30,7 +32,6 @@ public class ChatCommandController {
     private final CreateChannelRoomCommandHandler createChannelRoomCommandHandler;
     private final ScheduleRoomDeletionCommandHandler scheduleRoomDeletionCommandHandler;
     private final DeleteRoomImmediatelyCommandHandler deleteRoomImmediatelyCommandHandler;
-    private final GetOrCreateDirectRoomCommandHandler getOrCreateDirectRoomCommandHandler;
 
 
     @PostMapping("/chat-rooms/{chatRoomId}/messages")
@@ -42,6 +43,21 @@ public class ChatCommandController {
         return chatCommandMapper.toSendMessageResponse(
                 sendMessageCommandHandler.handle(
                         chatCommandMapper.toSendMessageCommand(chatRoomId, request, authentication)
+                )
+        );
+    }
+
+    /** 상대에게 메시지를 보낸다. 1:1 대화방이 없으면 함께 만든다. */
+    @PostMapping("/chat-rooms/direct")
+    public SendMessageResponse sendDirectMessage(
+            @Valid @RequestBody SendDirectMessageRequest request,
+            Authentication authentication
+    ) {
+        return chatCommandMapper.toSendMessageResponse(
+                directMessageFacade.send(
+                        chatCommandMapper.toGetOrCreateDirectRoomCommand(request, authentication),
+                        request.clientMessageId(),
+                        request.content()
                 )
         );
     }
@@ -191,17 +207,5 @@ public class ChatCommandController {
                 chatCommandMapper.toDeleteRoomImmediatelyCommand(chatRoomId, authentication)
         );
         return ResponseEntity.noContent().build();
-    }
-
-    @PostMapping("/chat-rooms/direct")
-    public GetOrCreateDirectRoomResponse getOrCreateDirectRoom(
-            @Valid @RequestBody GetOrCreateDirectRoomRequest request,
-            Authentication authentication
-    ) {
-        return chatCommandMapper.toGetOrCreateDirectRoomResponse(
-                getOrCreateDirectRoomCommandHandler.handle(
-                        chatCommandMapper.toGetOrCreateDirectRoomCommand(request, authentication)
-                )
-        );
     }
 }

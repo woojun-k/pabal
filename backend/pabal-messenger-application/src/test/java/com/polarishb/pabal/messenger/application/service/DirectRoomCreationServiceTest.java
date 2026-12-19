@@ -81,7 +81,7 @@ class DirectRoomCreationServiceTest {
                 .when(participantPolicy)
                 .validateDirectParticipant(tenantId, requesterId, participantId);
 
-        assertThatThrownBy(() -> service.create(command))
+        assertThatThrownBy(() -> service.open(command))
                 .isInstanceOf(RoomParticipantNotInvitableException.class);
 
         verify(participantPolicy).validateDirectParticipant(tenantId, requesterId, participantId);
@@ -89,7 +89,6 @@ class DirectRoomCreationServiceTest {
                 clockPort,
                 chatRoomRepository,
                 creationSupport,
-                directChatMappingRepository,
                 roomMembership
         );
     }
