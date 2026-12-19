@@ -1,5 +1,6 @@
 import { MessageSquareIcon, TriangleAlertIcon } from 'lucide-react'
 import { useAuthStore } from '@/features/auth/authStore'
+import type { MessageTarget } from '@/features/messages/components/MessageList'
 import { MessagePanel } from '@/features/messages/components/MessagePanel'
 import { RoomPlaceholder } from '@/features/rooms/components/RoomPlaceholder'
 import { useRoomStore } from '@/features/rooms/roomStore'
@@ -7,14 +8,18 @@ import { Button } from '@/shared/ui/button'
 import { useSidebar } from '@/shared/ui/sidebar'
 import { Spinner } from '@/shared/ui/spinner'
 
-export function MessagesPage() {
+type MessagesPageProps = {
+  target: MessageTarget | null
+}
+
+export function MessagesPage({ target }: MessagesPageProps) {
   const { isMobile, setOpenMobile } = useSidebar()
   const currentUserId = useAuthStore((state) => state.userId)
   const { rooms, activeRoomId, loadStatus, error, loadRooms } = useRoomStore()
   const activeRoom = rooms.find((room) => room.roomId === activeRoomId)
 
   if (activeRoom) {
-    return <MessagePanel key={activeRoom.roomId} room={activeRoom} currentUserId={currentUserId} />
+    return <MessagePanel key={activeRoom.roomId} room={activeRoom} currentUserId={currentUserId} target={target} />
   }
 
   switch (loadStatus) {

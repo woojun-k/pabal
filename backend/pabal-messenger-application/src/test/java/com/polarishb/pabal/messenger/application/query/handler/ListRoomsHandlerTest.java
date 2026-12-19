@@ -13,9 +13,11 @@ import com.polarishb.pabal.messenger.domain.model.type.RoomType;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMemberReadRepository;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomReadRepository;
 import com.polarishb.pabal.messenger.application.port.out.persistence.MessageReadRepository;
+import com.polarishb.pabal.messenger.application.service.ChatRoomReadAccessSupport;
+import com.polarishb.pabal.messenger.application.service.MentionNameSupport;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -45,8 +47,22 @@ class ListRoomsHandlerTest {
     @Mock
     private RoomParticipantDirectoryPort participantDirectoryPort;
 
-    @InjectMocks
     private ListRoomsHandler listRoomsHandler;
+
+    @BeforeEach
+    void setUp() {
+        listRoomsHandler = new ListRoomsHandler(
+                new ChatRoomReadAccessSupport(
+                        chatRoomReadRepository,
+                        chatRoomMemberReadRepository,
+                        participantDirectoryPort
+                ),
+                chatRoomMemberReadRepository,
+                messageReadRepository,
+                participantDirectoryPort,
+                new MentionNameSupport(participantDirectoryPort)
+        );
+    }
 
     @Test
     void handle_returns_rooms_sorted_by_last_message_time() {

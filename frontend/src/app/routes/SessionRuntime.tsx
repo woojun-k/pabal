@@ -4,20 +4,23 @@ import { useAuthStore } from '@/features/auth/authStore'
 import { useMessageStore } from '@/features/messages/messageStore'
 import { RealtimeBridge } from '@/features/realtime/RealtimeBridge'
 import { useRoomStore } from '@/features/rooms/roomStore'
+import { useSearchStore } from '@/features/search/searchStore'
 import { useUserStore } from '@/features/users/userStore'
 
 /* 화면을 옮겨도 실시간 연결이 끊기지 않도록 모든 section의 바깥에 둔다 */
 export function SessionRuntime() {
   const accessToken = useAuthStore((state) => state.accessToken)
   const resetRooms = useRoomStore((state) => state.resetRooms)
+  const closeSearch = useSearchStore((state) => state.closeSearch)
   const resetMessages = useMessageStore((state) => state.resetMessages)
   const resetUsers = useUserStore((state) => state.resetUsers)
 
   useEffect(() => {
     resetRooms()
     resetMessages()
+    closeSearch()
     resetUsers()
-  }, [accessToken, resetMessages, resetRooms, resetUsers])
+  }, [accessToken, closeSearch, resetMessages, resetRooms, resetUsers])
 
   return (
     <>

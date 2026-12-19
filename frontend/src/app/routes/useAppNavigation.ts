@@ -4,7 +4,7 @@ import type { AppSection } from '@/app/sections'
 import { useAuthStore } from '@/features/auth/authStore'
 import { useRoomStore } from '@/features/rooms/roomStore'
 import type { UUID } from '@/shared/types/api'
-import { contactsPath, newDirectPath, roomPath, roomsPath, settingsPath } from './paths'
+import { contactsPath, messagePath, newDirectPath, roomPath, roomsPath, settingsPath } from './paths'
 
 export function useAppNavigation() {
   const navigate = useNavigate()
@@ -37,7 +37,13 @@ export function useAppNavigation() {
 
   const goToRoom = useCallback((roomId: UUID) => goTo(roomPath(roomId)), [goTo])
 
+  const goToMessage = useCallback(
+    (roomId: UUID, sequence: number) =>
+      navigate(messagePath(roomId, sequence), { replace: roomPath(roomId) === pathname }),
+    [navigate, pathname],
+  )
+
   const goToNewDirect = useCallback((participantId: UUID) => goTo(newDirectPath(participantId)), [goTo])
 
-  return { goToSection, goToRoom, goToNewDirect }
+  return { goToSection, goToRoom, goToMessage, goToNewDirect }
 }

@@ -93,6 +93,7 @@ export function NewDirectPanel({ participantId, currentUserId, onOpenRoom }: New
           messages={noMessages}
           currentUserId={currentUserId}
           isLoading={false}
+          target={null}
           onLoadBefore={loadNothing}
           onReact={doNothing}
           onEdit={doNothing}

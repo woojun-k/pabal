@@ -1,6 +1,7 @@
 package com.polarishb.pabal.messenger.application.port.out.persistence;
 
 import com.polarishb.pabal.messenger.contract.persistence.message.MessageState;
+import com.polarishb.pabal.messenger.domain.model.vo.SearchKeyword;
 
 import java.util.Collection;
 import java.util.List;
@@ -22,6 +23,18 @@ public interface MessageReadRepository {
             UUID tenantId,
             UUID chatRoomId,
             Long cursor,
+            int limit
+    );
+    /**
+     * 본문에 검색어가 있는 메시지를 최신순으로 찾는다. 대소문자는 구분하지 않고, 삭제된 메시지와 멘션 표기 안의 글자는 뺀다.
+     *
+     * @param before 이 메시지보다 오래된 것만 찾는다. {@code null}이면 최신 메시지부터 찾는다.
+     */
+    List<MessageState> searchLatest(
+            UUID tenantId,
+            Collection<UUID> chatRoomIds,
+            SearchKeyword keyword,
+            MessageState before,
             int limit
     );
     List<MessageState> findAllByTenantIdAndIds(UUID tenantId, Collection<UUID> ids);

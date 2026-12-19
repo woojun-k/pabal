@@ -63,6 +63,23 @@ export type MessagePageResponse = {
   hasNext: boolean
 }
 
+export type FoundMessageResponse = {
+  messageId: UUID
+  chatRoomId: UUID
+  senderId: UUID
+  sequence: number
+  /* 검색어 앞뒤의 본문. 멘션은 서버가 이름으로 바꾼다 */
+  preview: string
+  createdAt: Instant
+}
+
+export type MessageSearchPageResponse = {
+  /* 최신 메시지가 먼저 온다 */
+  messages: FoundMessageResponse[]
+  nextCursor: UUID | null
+  hasNext: boolean
+}
+
 export type SendMessageRequest = {
   clientMessageId: UUID
   content: string

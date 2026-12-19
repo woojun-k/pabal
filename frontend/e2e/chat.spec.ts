@@ -934,3 +934,128 @@ test('메시지를 읽은 뒤 실시간 연결이 되기 전에 온 메시지도
   await expect(message(bob, '연결 전에 온 메시지')).toBeVisible()
   await expect(roomRow(bob, '가온')).not.toContainText('안 읽음')
 })
+
+const searchInput = (page: Page) => page.getByRole('dialog').getByRole('combobox')
+
+const searchResult = (page: Page, text: string) => page.getByRole('option').filter({ hasText: text })
+
+test('방 안에서 찾은 오래된 메시지를 누르면 그 자리로 이동하고 앞뒤 대화가 이어진다', async ({ context }) => {
+  /* 한 페이지보다 많은 메시지를 만드느라 오래 걸린다 */
+  test.slow()
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await sendMany(alice, roomPath, 1, 160)
+  await bob.bringToFront()
+  await bob.goto(roomPath)
+  await expect(message(bob, '메시지 160번')).toBeInViewport()
+  await expect(message(bob, '메시지 40번')).toHaveCount(0)
+
+  await bob.getByRole('button', { name: '메시지 검색' }).click()
+  await searchInput(bob).fill('시지 40번')
+  await expect(bob.getByRole('option')).toHaveCount(1)
+  await searchResult(bob, '메시지 40번').click()
+
+  await expect(bob.getByRole('dialog')).toHaveCount(0)
+  await expect(message(bob, '메시지 40번')).toBeInViewport()
+  /* 가까운 빈 구간을 마저 읽은 뒤에도 자리를 지킨다 */
+  await bob.waitForLoadState('networkidle')
+  await expect(message(bob, '메시지 40번')).toBeInViewport()
+
+  /* 다른 곳을 보다가 같은 메시지를 다시 골라도 이동한다 */
+  await bob.getByRole('button', { name: 'Scroll to end' }).click()
+  await expect(message(bob, '메시지 160번')).toBeInViewport()
+  await bob.getByRole('button', { name: '메시지 검색' }).click()
+  await searchInput(bob).fill('시지 40번')
+  await expect(searchResult(bob, '메시지 40번')).toBeVisible()
+  await searchInput(bob).press('Enter')
+  await expect(message(bob, '메시지 40번')).toBeInViewport()
+
+  await expect(async () => {
+    await scrollMessages(bob, 600)
+    await expect(message(bob, '메시지 160번')).toBeInViewport({ timeout: 100 })
+  }).toPass({ timeout: 30_000 })
+  const numbers = await messageNumbers(bob)
+  expect(numbers).toEqual(range(numbers[0], 160))
+})
+
+test('단축키로 대화방 이름이나 모든 방의 메시지를 찾아 이동한다', async ({ context }) => {
+  test.slow()
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  const tenantId = await alice.evaluate(() => sessionStorage.getItem('pabal.local.tenantId') ?? '')
+  const bobId = await bob.evaluate(() => sessionStorage.getItem('pabal.local.userId') ?? '')
+  const carol = await signIn(context, '다온', tenantId)
+  await startDirect(carol.page, bobId, '나래')
+  await sendAndStore(carol.page, '주간회의록을 올렸어요')
+  await callApi(alice, 'POST', `/chat-rooms/${roomPath.split('/').at(-1)}/messages`, {
+    clientMessageId: crypto.randomUUID(),
+    content: `<@${bobId}> 회의를 미뤄요`,
+  })
+  await sendAndStore(alice, '회의 비밀번호')
+  await message(alice, '회의 비밀번호').hover()
+  await message(alice, '회의 비밀번호').getByRole('button', { name: '삭제' }).click()
+  await expect(message(alice, '삭제된 메시지입니다')).toBeVisible()
+
+  await bob.bringToFront()
+  await bob.goto('/contacts')
+  await expect(bob.getByRole('main').getByText('가온')).toBeVisible()
+  await bob.keyboard.press('Control+K')
+  await searchInput(bob).fill('회의')
+  await expect(searchResult(bob, '회의')).toHaveCount(2)
+  await expect(searchResult(bob, '@나래 회의를 미뤄요')).toContainText('가온')
+  await searchResult(bob, '주간회의록을 올렸어요').click()
+  await expect(message(bob, '주간회의록을 올렸어요')).toBeInViewport()
+
+  await bob.keyboard.press('Control+K')
+  await searchInput(bob).fill('가온')
+  await expect(searchResult(bob, '가온')).toHaveCount(1)
+  await searchInput(bob).press('Enter')
+  await expect(bob).toHaveURL(roomPath)
+  await expect(bob.getByRole('dialog')).toHaveCount(0)
+})
+
+test('검색 결과가 많으면 나눠서 불러온다', async ({ context }) => {
+  const { alice, roomPath } = await openDirectRoom(context)
+  await sendMany(alice, roomPath, 1, 45)
+
+  await alice.getByRole('button', { name: '검색 또는 점프' }).click()
+  await searchInput(alice).fill('메시지')
+  const results = searchResult(alice, '메시지')
+  const more = alice.getByRole('button', { name: '이전 메시지 더 보기' })
+  await expect(results).toHaveCount(20)
+  await more.click()
+  await expect(results).toHaveCount(40)
+  await more.click()
+  await expect(results).toHaveCount(45)
+  await expect(more).toHaveCount(0)
+  expect((await results.allTextContents()).map((text) => Number(text.match(/메시지 (\d+)번/)?.[1]))).toEqual(
+    range(1, 45).reverse(),
+  )
+
+  await searchInput(alice).fill('없는 내용')
+  await expect(alice.getByText('맞는 결과가 없습니다.')).toBeVisible()
+})
+
+test('초성이나 입력 중인 글자로도 찾는다', async ({ context }) => {
+  const { alice, bob } = await openDirectRoom(context)
+  await sendAndStore(alice, '주간회의록을 올렸어요')
+  await sendAndStore(alice, '회식은 다음에 해요')
+
+  await bob.bringToFront()
+  await bob.goto('/contacts')
+  await expect(bob.getByRole('main').getByText('가온')).toBeVisible()
+  await bob.keyboard.press('Control+K')
+  const rooms = bob.getByRole('group', { name: '대화방', exact: true }).getByRole('option')
+  /* 초성, 입력 중인 글자, 영문 자판으로 친 가온 */
+  for (const keyword of ['ㄱㅇ', '가오', 'rkdhs']) {
+    await searchInput(bob).fill(keyword)
+    await expect(rooms).toHaveText(['가온'])
+  }
+  await searchInput(bob).fill('ㄴㄹ')
+  await expect(rooms).toHaveCount(0)
+
+  const messages = bob.getByRole('group', { name: '메시지', exact: true }).getByRole('option')
+  await searchInput(bob).fill('회으')
+  await expect(messages).toHaveCount(1)
+  await expect(messages).toContainText('주간회의록을 올렸어요')
+  await searchInput(bob).fill('회가')
+  await expect(bob.getByText('맞는 결과가 없습니다.')).toBeVisible()
+})

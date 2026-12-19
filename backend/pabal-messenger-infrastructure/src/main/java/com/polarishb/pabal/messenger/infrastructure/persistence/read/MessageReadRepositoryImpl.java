@@ -2,6 +2,7 @@ package com.polarishb.pabal.messenger.infrastructure.persistence.read;
 
 import com.polarishb.pabal.messenger.contract.persistence.message.MessageState;
 import com.polarishb.pabal.messenger.domain.model.type.MessageStatus;
+import com.polarishb.pabal.messenger.domain.model.vo.SearchKeyword;
 import com.polarishb.pabal.messenger.domain.policy.MentionToken;
 import com.polarishb.pabal.messenger.application.port.out.persistence.MessageReadRepository;
 import com.polarishb.pabal.messenger.infrastructure.persistence.jpa.entity.MessageEntity;
@@ -82,6 +83,65 @@ public class MessageReadRepositoryImpl implements MessageReadRepository {
         return messages.stream()
                 .map(MessageEntity::toState)
                 .toList();
+    }
+
+    /**
+     * 방마다 {@code idx_message_room_created}로 최신 메시지부터 읽다가 필요한 만큼 찾으면 멈춘다.
+     * 두 글자 검색어에서는 {@code pg_trgm} index가 이 방식보다 느려서 쓰지 않는다.
+     */
+    @Override
+    public List<MessageState> searchLatest(
+            UUID tenantId,
+            Collection<UUID> chatRoomIds,
+            SearchKeyword keyword,
+            MessageState before,
+            int limit
+    ) {
+        if (chatRoomIds.isEmpty()) {
+            return List.of();
+        }
+
+        Query query = entityManager.createNativeQuery("""
+                SELECT found.*
+                FROM unnest(CAST(:chatRoomIds AS uuid[])) AS room(id)
+                CROSS JOIN LATERAL (
+                    SELECT m.*
+                    FROM message m
+                    WHERE m.tenant_id = :tenantId
+                      AND m.chat_room_id = room.id
+                      AND m.status <> :deletedStatus
+                      AND m.content ILIKE :pattern
+                      AND regexp_replace(m.content, :mentionRegex, :mentionMask, 'g') ILIKE :pattern
+                      %s
+                    ORDER BY m.created_at DESC, m.id DESC
+                    LIMIT :limit
+                ) found
+                ORDER BY found.created_at DESC, found.id DESC
+                LIMIT :limit
+                """.formatted(before == null ? "" : "AND (m.created_at, m.id) < (:beforeCreatedAt, :beforeId)"),
+                MessageEntity.class
+        );
+        query.setParameter("chatRoomIds", chatRoomIds.toArray(UUID[]::new));
+        query.setParameter("tenantId", tenantId);
+        query.setParameter("deletedStatus", MessageStatus.DELETED.name());
+        query.setParameter("pattern", "%" + escapeLikePattern(keyword.value()) + "%");
+        query.setParameter("mentionRegex", MentionToken.REGEX);
+        query.setParameter("mentionMask", String.valueOf(MentionToken.MASK));
+        query.setParameter("limit", limit);
+        if (before != null) {
+            query.setParameter("beforeCreatedAt", before.createdAt());
+            query.setParameter("beforeId", before.id());
+        }
+
+        @SuppressWarnings("unchecked")
+        List<MessageEntity> messages = query.getResultList();
+        return messages.stream()
+                .map(MessageEntity::toState)
+                .toList();
+    }
+
+    private static String escapeLikePattern(String value) {
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     @Override

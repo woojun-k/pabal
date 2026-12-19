@@ -10,6 +10,11 @@ export const apiContract = {
     pageSizeDefault: 50,
     optimisticSequence: 0,
   },
+  search: {
+    keywordMaxLength: 100,
+    pageSizeMax: 50,
+    pageSizeDefault: 20,
+  },
   room: {
     nameMaxLength: 50,
     channelNameMaxLength: 50,

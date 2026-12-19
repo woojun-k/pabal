@@ -17,7 +17,7 @@ export function SectionLayout({ section, sidebar }: SectionLayoutProps) {
     state.rooms.reduce((total, room) => total + room.unreadCount, 0),
   )
   const hideActiveRoom = useRoomStore((state) => state.hideActiveRoom)
-  const { goToSection } = useAppNavigation()
+  const { goToSection, goToRoom, goToMessage } = useAppNavigation()
 
   /* 메시지 화면이 아니면 방이 보이지 않으므로 새 메시지를 알려야 한다 */
   useEffect(() => {
@@ -33,6 +33,8 @@ export function SectionLayout({ section, sidebar }: SectionLayoutProps) {
       hasSession={hasSession}
       sidebar={sidebar}
       onSelectSection={goToSection}
+      onOpenRoom={goToRoom}
+      onOpenMessage={goToMessage}
     >
       <Outlet />
     </AppShell>

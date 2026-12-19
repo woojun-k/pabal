@@ -1,19 +1,23 @@
-import { useCallback } from 'react'
-import { Navigate, useNavigate, useParams } from 'react-router'
+import { useCallback, useMemo } from 'react'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { MessagesPage } from '@/app/pages/MessagesPage'
 import { useAuthStore } from '@/features/auth/authStore'
 import { NewDirectPanel } from '@/features/messages/components/NewDirectPanel'
 import { RoomSidebar } from '@/features/rooms/components/RoomSidebar'
 import type { UUID } from '@/shared/types/api'
 import { isUuid } from '@/shared/utils/uuid'
-import { roomPath, roomsPath } from './paths'
+import { messageSequenceFrom, roomPath, roomsPath } from './paths'
 import { useAppNavigation } from './useAppNavigation'
 import { useRoomRouteSync } from './useRoomRouteSync'
 
 export function MessagesRoute() {
   useRoomRouteSync()
+  const { search, key } = useLocation()
+  const sequence = messageSequenceFrom(search)
+  /* 같은 메시지를 다시 골라도 이동하도록 location마다 새로 만든다 */
+  const target = useMemo(() => (sequence === null ? null : { sequence, key }), [key, sequence])
 
-  return <MessagesPage />
+  return <MessagesPage target={target} />
 }
 
 export function NewDirectRoute() {

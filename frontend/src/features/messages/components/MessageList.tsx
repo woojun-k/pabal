@@ -1,4 +1,4 @@
-import { memo, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect } from 'react'
+import { memo, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
 import { cn } from 'cn'
 import type { UUID } from '@/shared/types/api'
 import { Marker, MarkerContent } from '@/shared/ui/marker'
@@ -17,11 +17,18 @@ import type { MessageView } from '../messageStore'
 import { MessageGap } from './MessageGap'
 import { MessageItem } from './MessageItem'
 
+export type MessageTarget = {
+  sequence: number
+  /* 이동할 때마다 바뀐다. 같은 메시지로 다시 이동하는 것을 구분한다 */
+  key: string
+}
+
 type MessageListProps = {
   title: string
   messages: MessageView[]
   currentUserId: UUID | null
   isLoading: boolean
+  target: MessageTarget | null
   onLoadBefore: (sequence: number) => Promise<void>
   onReact: (message: MessageView, emoji: string) => void
   onEdit: (message: MessageView) => void
@@ -68,12 +75,49 @@ function KeepAtEnd({ messages }: { messages: MessageView[] }) {
   return null
 }
 
+/* 검색 결과처럼 고른 메시지를 가운데에 보여 주고 잠시 배경색으로 표시한다.
+   목록을 다 그리기 전에 옮기면 뒤이어 그린 메시지 때문에 자리가 밀리므로 isSettled까지 기다린다 */
+function ScrollToTarget({
+  messages,
+  target,
+  isSettled,
+}: {
+  messages: MessageView[]
+  target: MessageTarget | null
+  isSettled: boolean
+}) {
+  const { scrollToMessage } = useMessageScroller()
+  const handledKey = useRef<string | null>(null)
+  const messageId = target && messages.find(({ sequence }) => sequence === target.sequence)?.clientMessageId
+
+  useEffect(() => {
+    if (!target || !messageId || !isSettled || handledKey.current === target.key) {
+      return
+    }
+
+    handledKey.current = target.key
+    scrollToMessage(messageId, { align: 'center' })
+    document
+      .querySelector(`[data-message-id="${messageId}"]`)
+      ?.animate(
+        [
+          { backgroundColor: 'color-mix(in oklab, var(--primary) 20%, transparent)' },
+          { backgroundColor: 'transparent' },
+        ],
+        { duration: 2_500, easing: 'ease-in' },
+      )
+  }, [isSettled, messageId, scrollToMessage, target])
+
+  return null
+}
+
 /* 글자를 입력할 때마다 목록까지 다시 그리지 않는다 */
 export const MessageList = memo(function MessageList({
   title,
   messages: latestMessages,
   currentUserId,
   isLoading,
+  target,
   onLoadBefore,
   onReact,
   onEdit,
@@ -89,6 +133,11 @@ export const MessageList = memo(function MessageList({
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
       <ScrollToSending messages={latestMessages} />
       <KeepAtEnd messages={messages} />
+      <ScrollToTarget
+        messages={messages}
+        target={target}
+        isSettled={!isLoading && messages === latestMessages}
+      />
       <MessageScroller>
         <MessageScrollerViewport aria-label="메시지 목록" aria-busy={isLoading}>
           <MessageScrollerContent className="mx-auto w-full max-w-4xl gap-3 px-4 py-6">

@@ -2,6 +2,7 @@ package com.polarishb.pabal.messenger.api.query.http;
 
 import com.polarishb.pabal.messenger.api.query.http.response.MessagePageResponse;
 import com.polarishb.pabal.messenger.api.query.http.response.MessageResponse;
+import com.polarishb.pabal.messenger.api.query.http.response.MessageSearchPageResponse;
 import com.polarishb.pabal.messenger.api.query.http.response.RoomMemberResponse;
 import com.polarishb.pabal.messenger.api.query.http.response.RoomResponse;
 import com.polarishb.pabal.messenger.api.query.http.response.UnreadCountResponse;
@@ -11,6 +12,7 @@ import com.polarishb.pabal.messenger.application.query.handler.ListMessagesHandl
 import com.polarishb.pabal.messenger.application.query.handler.ListRoomMembersHandler;
 import com.polarishb.pabal.messenger.application.query.handler.ListRoomsHandler;
 import com.polarishb.pabal.messenger.application.query.handler.ReadMessageHandler;
+import com.polarishb.pabal.messenger.application.query.handler.SearchMessagesHandler;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +32,7 @@ public class ChatQueryController {
     private final ListRoomMembersHandler listRoomMembersHandler;
     private final ListMessagesHandler listMessagesHandler;
     private final ReadMessageHandler readMessageHandler;
+    private final SearchMessagesHandler searchMessagesHandler;
     private final GetUnreadCountHandler getUnreadCountHandler;
 
     @GetMapping("/chat-rooms")
@@ -72,6 +75,21 @@ public class ChatQueryController {
         return chatQueryMapper.toMessageResponse(
                 readMessageHandler.handle(
                         chatQueryMapper.toReadMessageQuery(chatRoomId, messageId, authentication)
+                )
+        );
+    }
+
+    @GetMapping("/messages/search")
+    public MessageSearchPageResponse searchMessages(
+            @RequestParam String keyword,
+            @RequestParam(required = false) UUID chatRoomId,
+            @RequestParam(required = false) UUID cursor,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(50) Integer size,
+            Authentication authentication
+    ) {
+        return chatQueryMapper.toMessageSearchPageResponse(
+                searchMessagesHandler.handle(
+                        chatQueryMapper.toSearchMessagesQuery(keyword, chatRoomId, cursor, size, authentication)
                 )
         );
     }
