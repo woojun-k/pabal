@@ -20,7 +20,7 @@ tenant, user, workspace, messenger는 각각 같은 구성의 다섯 모듈로 �
 | --- | --- |
 | `pabal-app` | 실행 애플리케이션. 모듈 조립, `application*.yaml`, Flyway migration을 소유한다 |
 | `pabal-common` | 예외 base와 공통 error code, CQRS marker, event 발행 interface, `FineGrainedPermission`, `AuthorizationScope`, `UuidV7`, `Sha256` |
-| `pabal-integration-contract` | context 간 조회 계약 `TenantContract`, `UserContract`, `WorkspaceContract`와 최소 DTO |
+| `pabal-integration-contract` | context 간 계약 `TenantContract`, `UserContract`, `WorkspaceContract`, `MessengerContract`와 최소 DTO |
 | `pabal-web` | `ApiError`, `GlobalExceptionHandler`, `SpringDomainEventPublisher` |
 | `pabal-security` | JWT 검증과 발급, `PabalPrincipal`, refresh token의 저장과 재요청 cache, HTTP 보안 설정 |
 | `pabal-authorization` | authority 정규화와 비교, DB 기반 RBAC 권한 조회와 cache |
@@ -52,10 +52,11 @@ tenant, user, workspace, messenger는 각각 같은 구성의 다섯 모듈로 �
 | `{context}-api` | 자기 `application`, 그리고 `security`, `common` |
 | `{context}-infrastructure` | 자기 `application`, `domain`, `contract`, 그리고 `persistence-support`, `common` |
 
-추가로 허용하는 의존은 두 가지다.
+추가로 허용하는 의존은 세 가지다.
 
 - tenant, user, workspace의 `application`은 `integration-contract`를 쓴다.
 - `messenger-infrastructure`는 `security`, `authorization`, `integration-contract`를 쓴다.
+- `workspace-infrastructure`는 `security`, `authorization`을 쓴다.
 
 ## 자동 검증
 
@@ -86,7 +87,7 @@ Java toolchain, Spring Boot BOM, Lombok, 테스트 설정은 `buildSrc`의 conve
 | 메시지 전송 | `ChatCommandController`, `SendMessageCommandHandler`, `MessageSendSupport` |
 | 대화방 접근 검증 | `ChatRoomAccessSupport`, `ChatRoomReadAccessSupport` |
 | 초대 대상 검증 | `RoomParticipantPolicy`, `ContractRoomParticipantDirectoryAdapter` |
-| 권한 판정 | `ChatRoomAuthorizationService`, `RbacPermissionAdapter` |
+| 권한 판정 | `ChatRoomAuthorizationService`, `RbacPermissionAdapter`, `WorkspaceAuthorizationService`, `WorkspacePermissionAdapter` |
 | STOMP 인증과 구독 인가 | `StompConnectAuthenticationInterceptor`, `RoomSubscriptionAuthorizationManager` |
 | realtime 전송 | `MessageSentEventListener`, `StompChatRealtimeAdapter`, `RealtimeOutboxDispatcher` |
 | tenant 등록 | `TenantRegistrationCommandController`, `TenantDomainVerificationPollScheduler` |

@@ -35,8 +35,12 @@ DNS 조회는 transaction 밖에서 한다. 조회가 끝나면 등록 행을 �
 | 자신 또는 다른 user 조회 | `GET /api/v1/users/me`, `GET /api/v1/users/{userId}` | `GetUserQueryHandler` |
 | workspace 생성 | `POST /api/v1/workspaces` | `CreateWorkspaceCommandHandler` |
 | workspace 조회 | `GET /api/v1/workspaces/{workspaceId}` | `GetWorkspaceQueryHandler` |
+| workspace 멤버 추가 | `POST /api/v1/workspaces/{workspaceId}/members` | `AddWorkspaceMemberCommandHandler` |
+| workspace 멤버 내보내기 | `DELETE /api/v1/workspaces/{workspaceId}/members/{userId}` | `RemoveWorkspaceMemberCommandHandler` |
 
 workspace를 만들면 생성자를 `OWNER` 멤버로 함께 저장한다.
+
+멤버를 내보내면 같은 transaction에서 `LeaveWorkspaceChannelsCommandHandler`가 그 workspace의 채널에서도 내보내고 채널마다 `MemberLeftEvent`를 발행한다.
 
 ## Messenger
 

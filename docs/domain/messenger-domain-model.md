@@ -100,7 +100,9 @@ Workspace의 상태는 `ACTIVE`, `ARCHIVED`다. 보관하는 use case는 아직 
 - 활성 `OWNER`가 한 명뿐이면 나가거나 역할을 낮출 수 없다. 다른 활성 `OWNER`가 있는지는 application이 조회해 `hasAnotherActiveOwner`로 넘긴다.
 - 이미 나간 멤버는 다시 나가거나 역할을 바꿀 수 없다.
 - 같은 역할로 바꾸면 기존 객체를 그대로 반환한다.
-- workspace를 만들 때 생성자를 `OWNER`로 추가하는 것 말고는 멤버를 추가하거나, 내보내거나, 역할을 바꾸는 use case가 아직 없다.
+- workspace를 만든 사용자는 `OWNER`, 나중에 추가한 사용자는 `MEMBER`가 된다. 역할을 바꾸는 use case는 아직 없다.
+- 나간 멤버를 다시 추가하면 기존 membership을 다시 활성화하되 역할은 `MEMBER`로 정한다.
+- 내보낸 멤버는 그 workspace의 채널에서도 나간다.
 
 ## User
 

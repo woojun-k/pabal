@@ -44,9 +44,9 @@ topic 경로의 각 부분에는 `.`을 넣지 않는다. destination을 되돌�
 
 | 변경 | 전달이 멈추는 시점 |
 | --- | --- |
-| event를 처리한 instance에서 방 나가기 | 즉시 |
-| 다른 instance에서 방 나가기 | `recheck-interval` 이내 |
-| 사용자 비활성화, workspace 탈퇴 | `recheck-interval` 이내 |
+| event를 처리한 instance에서 방 나가기, workspace에서 내보내기 | 즉시 |
+| 다른 instance에서 방 나가기, workspace에서 내보내기 | `recheck-interval` 이내 |
+| 사용자 비활성화 | `recheck-interval` 이내 |
 
 ## 전달 순서
 

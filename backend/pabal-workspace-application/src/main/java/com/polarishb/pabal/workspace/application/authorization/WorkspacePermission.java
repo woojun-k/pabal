@@ -10,7 +10,8 @@ public enum WorkspacePermission implements FineGrainedPermission {
     WORKSPACE_MEMBER_READ("workspace:member:read"),
     WORKSPACE_MEMBER_INVITE("workspace:member:invite"),
     WORKSPACE_MEMBER_ROLE_UPDATE("workspace:member:role:update"),
-    WORKSPACE_MEMBER_REMOVE("workspace:member:remove");
+    WORKSPACE_MEMBER_REMOVE("workspace:member:remove"),
+    WORKSPACE_MEMBER_ADMIN_REMOVE("workspace:member:admin:remove");
 
     private final String value;
 
