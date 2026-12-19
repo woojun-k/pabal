@@ -17,6 +17,7 @@ Accepted
 
 - `pabal-integration-contract`에 `MessengerContract.leaveWorkspaceChannels`를 둔다. messenger infrastructure가 구현하고 workspace application이 호출한다.
 - 멤버를 내보내는 transaction 안에서 호출한다. 채널마다 기존 `MemberLeftEvent`를 발행하므로 구독 해제 알림, `MEMBER_LEFT`, 전달 권한 cache 제거가 채널 나가기와 똑같이 동작한다.
+- 채널 생성과 참여는 `WorkspaceContract.lockActiveMembers`로 참여할 사용자의 멤버 행을 공유 잠금으로 고정한다. 잠그지 않으면 동시에 만든 참여를 내보내기가 보지 못해, 다시 추가했을 때 그 채널이 열린다. workspace 행을 잠그지 않으므로 같은 workspace에서 채널을 만들고 참여하는 요청끼리는 기다리지 않는다.
 
 ## Consequences
 

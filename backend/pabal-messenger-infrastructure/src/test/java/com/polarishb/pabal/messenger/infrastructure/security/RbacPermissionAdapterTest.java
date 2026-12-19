@@ -301,6 +301,11 @@ class RbacPermissionAdapterTest {
             }
 
             @Override
+            public Set<UUID> lockActiveMembers(UUID tenantId, UUID workspaceId, Set<UUID> userIds) {
+                throw new AssertionError("workspace membership should not be locked");
+            }
+
+            @Override
             public Set<UUID> findActiveMemberIds(UUID tenantId, UUID workspaceId, Set<UUID> userIds) {
                 throw new AssertionError("workspace membership should not be queried");
             }
@@ -338,6 +343,11 @@ class RbacPermissionAdapterTest {
             @Override
             public boolean existsActiveMember(UUID tenantId, UUID workspaceId, UUID userId) {
                 throw new AssertionError("workspace membership should not be queried");
+            }
+
+            @Override
+            public Set<UUID> lockActiveMembers(UUID tenantId, UUID workspaceId, Set<UUID> userIds) {
+                throw new AssertionError("workspace membership should not be locked");
             }
 
             @Override
@@ -431,6 +441,11 @@ class RbacPermissionAdapterTest {
             @Override
             public boolean existsActiveMember(UUID tenantId, UUID workspaceId, UUID userId) {
                 return findActiveMemberRole(tenantId, workspaceId, userId).isPresent();
+            }
+
+            @Override
+            public Set<UUID> lockActiveMembers(UUID tenantId, UUID workspaceId, Set<UUID> userIds) {
+                throw new AssertionError("workspace membership should not be locked");
             }
 
             @Override

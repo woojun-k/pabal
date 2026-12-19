@@ -63,7 +63,7 @@ tenant, user, workspace, messenger는 각각 같은 구성의 다섯 모듈로 �
 `./gradlew check`와 CI의 `./gradlew build`가 다음을 검사한다.
 
 - `checkProjectDependencyBoundaries`: 위 표의 Gradle 모듈 의존.
-- `PabalArchitectureTest`(ArchUnit): layer 방향, domain의 프레임워크 사용, JPA 누출, repository port 위치, 공통 모듈의 context 참조, `pabal-security`의 Spring Messaging 참조, `ThreadLocal` 사용.
+- `PabalArchitectureTest`(ArchUnit): layer 방향, domain의 프레임워크 사용, JPA 누출, repository port 위치, 공통 모듈의 context 참조, `pabal-security`의 Spring Messaging 참조, `ThreadLocal` 사용, [한 곳에서만 하는 저장](runtime-flow.md#한-곳에서만-하는-저장).
 - `DependencyCycleTest`(ArchUnit): 운영 패키지와 최상위 클래스 사이의 순환. 중첩 클래스는 바깥 클래스와 함께 검사한다. Hibernate의 `UuidV7Generated`에서 `UuidV7IdGenerator`로 향하는 등록 참조만 예외로 둔다.
 
 순환 검사만 실행하려면 `./gradlew :pabal-app:test --tests '*DependencyCycleTest'`를 사용한다. `RoomEventPayload`의 `sealed permits` 선언은 유지하며, ArchUnit의 의존 그래프에는 이 선언이 포함되지 않는다.

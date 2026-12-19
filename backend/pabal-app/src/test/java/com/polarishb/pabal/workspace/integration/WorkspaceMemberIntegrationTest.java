@@ -19,12 +19,16 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.sql.Connection;
+import java.sql.Statement;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -183,6 +187,47 @@ class WorkspaceMemberIntegrationTest {
     }
 
     @Test
+    void removal_also_leaves_a_channel_being_created_at_the_same_time() throws Exception {
+        addMember(ownerId, userId);
+
+        List<HttpResponse<String>> responses = runWhileBlocking("chat_room_member",
+                () -> createChannelWith(userId),
+                () -> removeMember(ownerId, userId));
+
+        assertThat(responses.get(0).statusCode()).as(responses.get(0).body()).isBetween(200, 201);
+        assertThat(responses.get(1).statusCode()).isEqualTo(204);
+        addMember(ownerId, userId);
+        String channelId = field(responses.get(0), "chatRoomId");
+        assertThat(get(userId, "/chat-rooms/" + channelId + "/messages").statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void removal_also_leaves_a_channel_being_joined_at_the_same_time() throws Exception {
+        addMember(ownerId, userId);
+        String channelId = createChannel("general", false);
+
+        List<HttpResponse<String>> responses = runWhileBlocking("chat_room_member",
+                () -> put(userId, "/chat-rooms/" + channelId + "/members/me"),
+                () -> removeMember(ownerId, userId));
+
+        assertThat(responses).extracting(HttpResponse::statusCode).containsExactly(204, 204);
+        addMember(ownerId, userId);
+        assertThat(get(userId, "/chat-rooms/" + channelId + "/messages").statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void member_being_removed_cannot_be_added_to_a_new_channel() throws Exception {
+        addMember(ownerId, userId);
+
+        List<HttpResponse<String>> responses = runWhileBlocking("security_refresh_token",
+                () -> removeMember(ownerId, userId),
+                () -> createChannelWith(userId));
+
+        assertThat(responses.get(0).statusCode()).isEqualTo(204);
+        assertError(responses.get(1), 403, "MSG403010");
+    }
+
+    @Test
     void removal_clears_permission_cache_and_revokes_refresh_tokens() throws Exception {
         addMember(ownerId, userId);
         permissionStore.findPermissionValues(tenantId, userId);
@@ -195,6 +240,54 @@ class WorkspaceMemberIntegrationTest {
         assertThat(redisTemplate.hasKey(cacheKey)).isFalse();
         assertThat(jdbc().sql("SELECT revoked_at IS NOT NULL FROM security_refresh_token WHERE id = ?")
                 .param(refreshTokenId).query(Boolean.class).single()).isTrue();
+    }
+
+    /**
+     * {@code table}에 쓰지 못하게 막아 첫 요청을 transaction 중간에 세운 뒤 둘째 요청을 보낸다.
+     * 둘째 요청이 끝나거나 첫 요청을 기다리기 시작하면 막은 것을 푼다.
+     */
+    private List<HttpResponse<String>> runWhileBlocking(
+            String table,
+            Callable<HttpResponse<String>> first,
+            Callable<HttpResponse<String>> second
+    ) throws Exception {
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+             Connection blocker = dataSource.getConnection()) {
+            blocker.setAutoCommit(false);
+            try (Statement statement = blocker.createStatement()) {
+                statement.execute("LOCK TABLE " + table + " IN SHARE MODE");
+                Future<HttpResponse<String>> firstResponse = executor.submit(first);
+                awaitUntil(() -> lockWaitCount() == 1);
+                Future<HttpResponse<String>> secondResponse = executor.submit(second);
+                awaitUntil(() -> secondResponse.isDone() || lockWaitCount() == 2);
+                blocker.rollback();
+                return List.of(firstResponse.get(10, TimeUnit.SECONDS), secondResponse.get(10, TimeUnit.SECONDS));
+            } finally {
+                blocker.rollback();
+                blocker.setAutoCommit(true);
+            }
+        }
+    }
+
+    private int lockWaitCount() {
+        return jdbc().sql("""
+                SELECT count(*) FROM pg_stat_activity
+                 WHERE datname = current_database() AND wait_event_type = 'Lock'
+                """).query(Integer.class).single();
+    }
+
+    private static void awaitUntil(BooleanSupplier condition) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!condition.getAsBoolean()) {
+            assertThat(System.nanoTime()).as("condition met in time").isLessThan(deadline);
+            Thread.sleep(20);
+        }
+    }
+
+    private HttpResponse<String> createChannelWith(UUID participantId) throws Exception {
+        return post(ownerId, "/chat-rooms/channels", """
+                {"workspaceId":"%s","channelName":"secret","isPrivate":true,"participantIds":["%s"]}
+                """.formatted(workspaceId, participantId));
     }
 
     private UUID insertRefreshToken() {

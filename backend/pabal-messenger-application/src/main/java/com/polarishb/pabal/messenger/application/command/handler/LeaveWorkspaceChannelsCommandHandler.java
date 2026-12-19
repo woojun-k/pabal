@@ -1,22 +1,16 @@
 package com.polarishb.pabal.messenger.application.command.handler;
 
 import com.polarishb.pabal.common.cqrs.CommandHandler;
-import com.polarishb.pabal.common.event.DomainEventPublisher;
 import com.polarishb.pabal.messenger.application.command.input.LeaveWorkspaceChannelsCommand;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMemberReadRepository;
-import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMemberRepository;
-import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMemberWriteRepository;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomReadRepository;
-import com.polarishb.pabal.messenger.application.port.out.time.ClockPort;
+import com.polarishb.pabal.messenger.application.service.RoomMembership;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.ChatRoomState;
-import com.polarishb.pabal.messenger.contract.persistence.chatroommember.PersistedChatRoomMember;
-import com.polarishb.pabal.messenger.domain.event.MemberLeftEvent;
 import com.polarishb.pabal.messenger.domain.exception.ChatRoomNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -28,42 +22,21 @@ import java.util.UUID;
 public class LeaveWorkspaceChannelsCommandHandler implements CommandHandler<LeaveWorkspaceChannelsCommand, Void> {
 
     private final ChatRoomMemberReadRepository chatRoomMemberReadRepository;
-    private final ChatRoomMemberWriteRepository chatRoomMemberWriteRepository;
-    private final ChatRoomMemberRepository chatRoomMemberRepository;
     private final ChatRoomReadRepository chatRoomReadRepository;
-    private final DomainEventPublisher eventPublisher;
-    private final ClockPort clockPort;
+    private final RoomMembership roomMembership;
 
     @Override
     @Transactional
     public Void handle(LeaveWorkspaceChannelsCommand command) {
-        Instant now = clockPort.now();
         chatRoomMemberReadRepository
                 .findActiveChannelIds(command.tenantId(), command.workspaceId(), command.userId())
-                .forEach(chatRoomId -> leave(command, chatRoomId, now));
+                .forEach(chatRoomId -> leave(command, chatRoomId));
         return null;
     }
 
-    private void leave(LeaveWorkspaceChannelsCommand command, UUID chatRoomId, Instant now) {
-        // 같은 시각의 읽음 처리와 충돌하지 않도록 멤버를 읽기 전에 잠근다.
-        chatRoomMemberWriteRepository.lockForUpdate(command.tenantId(), chatRoomId, command.userId());
-        chatRoomMemberRepository
-                .findByTenantIdAndChatRoomIdAndUserId(command.tenantId(), chatRoomId, command.userId())
-                .filter(persisted -> persisted.member().isActive())
-                .ifPresent(persisted -> {
-                    ChatRoomState room = chatRoomReadRepository.findByTenantIdAndId(command.tenantId(), chatRoomId)
-                            .orElseThrow(() -> new ChatRoomNotFoundException(chatRoomId));
-                    PersistedChatRoomMember left = chatRoomMemberRepository.update(
-                            persisted.withMember(persisted.member().leave(now))
-                    );
-                    eventPublisher.publish(new MemberLeftEvent(
-                            command.tenantId(),
-                            chatRoomId,
-                            command.userId(),
-                            room.lastMessageSequenceOrZero(),
-                            left.state().leftAt(),
-                            left.state().version()
-                    ));
-                });
+    private void leave(LeaveWorkspaceChannelsCommand command, UUID chatRoomId) {
+        ChatRoomState room = chatRoomReadRepository.findByTenantIdAndId(command.tenantId(), chatRoomId)
+                .orElseThrow(() -> new ChatRoomNotFoundException(chatRoomId));
+        roomMembership.leaveIfActive(room, command.userId());
     }
 }

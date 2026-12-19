@@ -50,7 +50,7 @@ repository만 검증할 때는 각 infrastructure 모듈의 `Abstract*PostgresDa
 
 | 테스트 | 지키는 규칙 |
 | --- | --- |
-| `PabalArchitectureTest` | layer 방향, JPA 누출, `ThreadLocal` 금지 |
+| `PabalArchitectureTest` | layer 방향, JPA 누출, `ThreadLocal` 금지, 대화방 참여의 우회 금지 |
 | `MessageSendConnectionUsageIntegrationTest` | 메시지 전송은 DB connection을 하나만 쓴다 |
 | `RefreshTokenReuseConnectionUsageIntegrationTest` | refresh token 폐기는 connection을 중첩해 쓰지 않는다 |
 | `RealtimeOutboxDispatcherTest` | 전달에 실패한 event를 잃거나 순서를 바꾸지 않는다 |

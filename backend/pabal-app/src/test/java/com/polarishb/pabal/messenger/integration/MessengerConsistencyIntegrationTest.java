@@ -174,6 +174,24 @@ class MessengerConsistencyIntegrationTest {
     }
 
     @Test
+    void leaving_waits_for_a_read_in_progress_and_succeeds() throws Exception {
+        send(memberId);
+
+        CompletableFuture<Void> leave = new TransactionTemplate(transactionManager).execute(status -> {
+            read(1L);
+            CompletableFuture<Void> started = CompletableFuture.runAsync(
+                    () -> leaveRoom.handle(new LeaveRoomCommand(tenantId, channelId, otherMemberId)));
+            assertThatThrownBy(() -> started.get(1, TimeUnit.SECONDS))
+                    .isInstanceOf(java.util.concurrent.TimeoutException.class);
+            return started;
+        });
+        leave.get(10, TimeUnit.SECONDS);
+
+        assertThatThrownBy(() -> send(otherMemberId)).isInstanceOf(MemberNotActiveException.class);
+        assertThat(lastReadSequence(otherMemberId)).isEqualTo(1L);
+    }
+
+    @Test
     void channel_is_deleted_only_after_its_scheduled_deletion_time() {
         scheduleDeletionAt(Instant.now().plusSeconds(3600));
         deleteDueRooms.handle(new DeleteDueRoomsCommand(100));

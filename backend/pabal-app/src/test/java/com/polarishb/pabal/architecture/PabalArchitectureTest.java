@@ -1,5 +1,7 @@
 package com.polarishb.pabal.architecture;
 
+import com.polarishb.pabal.messenger.application.service.RoomMembership;
+import com.polarishb.pabal.messenger.domain.model.ChatRoomMember;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
@@ -7,8 +9,10 @@ import com.tngtech.archunit.lang.ArchRule;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 
+import static com.tngtech.archunit.base.DescribedPredicate.describe;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 @AnalyzeClasses(
@@ -133,6 +137,16 @@ class PabalArchitectureTest {
             noClasses()
                     .should().resideInAPackage("..domain.repository..")
                     .because("repository port는 application.port.out.persistence에 둔다");
+
+    @ArchTest
+    static final ArchRule room_membership_is_changed_only_by_room_membership =
+            noClasses()
+                    .that().resideInAnyPackage(contextLayerPackages("application", "api", "infrastructure"))
+                    .and().doNotHaveFullyQualifiedName(RoomMembership.class.getName())
+                    .should().accessTargetWhere(describe("ChatRoomMember의 join, rejoin, leave",
+                            access -> access.getTargetOwner().isEquivalentTo(ChatRoomMember.class)
+                                    && Set.of("join", "rejoin", "leave").contains(access.getName())))
+                    .because("참여와 나가기는 잠금과 event를 함께 처리하는 RoomMembership만 저장한다");
 
     @ArchTest
     static final ArchRule thread_local_is_forbidden =

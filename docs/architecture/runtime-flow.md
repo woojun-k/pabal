@@ -98,6 +98,16 @@ sequence는 방마다 빈 번호 없이 커밋 순서대로 늘어난다. 그래
 
 내보내기는 한 transaction에서 멤버를 `LEFT`로 바꾸고, `MessengerContract`로 그 workspace의 채널에서 내보내고, refresh token을 폐기한다. 하나라도 실패하면 모두 취소된다.
 
+채널을 만들거나 채널에 참여하는 요청은 참여할 사용자의 `workspace_member` 행을 공유 잠금으로 고정한 뒤 참여를 저장한다. 내보내기는 같은 행을 바꾸므로 둘 중 하나가 먼저 끝난다. 참여가 먼저면 내보내기가 그 채널에서도 내보내고, 내보내기가 먼저면 참여를 거부한다.
+
+## 한 곳에서만 하는 저장
+
+여러 handler가 같은 규칙을 지켜야 하는 저장은 한 class만 한다. handler가 직접 저장하면 잠금이나 event를 빠뜨리기 쉽다. 다른 곳에서 호출하면 `PabalArchitectureTest`가 실패한다.
+
+| 저장 | 하는 곳 | 함께 지키는 규칙 |
+| --- | --- | --- |
+| 대화방 참여, 재참여, 나가기 | `RoomMembership` | workspace 멤버 잠금, 멤버 행 잠금, event 발행 |
+
 ## event 발행
 
 event는 업무 데이터와 같은 transaction에서 `realtime_outbox`에 저장한다. 둘은 함께 커밋되거나 함께 취소된다. 이 방식을 선택한 이유는 [ADR-0017](../adr/0017-deliver-realtime-events-through-outbox.md)에 있다.

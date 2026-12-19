@@ -103,6 +103,13 @@ public class WorkspaceMemberRepositoryImpl implements WorkspaceMemberRepository 
     }
 
     @Override
+    public Set<UUID> lockActiveMembers(UUID tenantId, UUID workspaceId, Set<UUID> userIds) {
+        return userIds.isEmpty()
+                ? Set.of()
+                : Set.copyOf(jpaRepository.lockActiveMembers(tenantId, workspaceId, userIds));
+    }
+
+    @Override
     public Optional<WorkspaceRole> findActiveRole(UUID tenantId, UUID workspaceId, UUID userId) {
         return jpaRepository.findRoleByTenantIdAndWorkspaceIdAndUserIdAndStatus(
                 tenantId,
