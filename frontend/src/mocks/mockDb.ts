@@ -3,13 +3,13 @@ import type {
   CreateGroupRoomRequest,
   DeleteMessageResponse,
   EditMessageResponse,
-  GetOrCreateDirectRoomResponse,
   Instant,
   MessagePageResponse,
   MessageResponse,
   RoomMemberResponse,
   RoomResponse,
   SendMessageResponse,
+  SendDirectMessageRequest,
   SendMessageRequest,
   UserResponse,
   UUID,
@@ -95,6 +95,7 @@ const addMessage = (
   if (existing) {
     return {
       response: {
+        chatRoomId,
         messageId: existing.messageId,
         sequence: existing.sequence,
         clientMessageId: existing.clientMessageId,
@@ -135,6 +136,7 @@ const addMessage = (
 
   return {
     response: {
+      chatRoomId,
       messageId: message.messageId,
       sequence: message.sequence,
       clientMessageId: message.clientMessageId,
@@ -476,31 +478,25 @@ export const mockDb = {
     return roomMessages(chatRoomId).find((message) => message.messageId === messageId) ?? null
   },
 
-  getOrCreateDirectRoom(
-    principal: MockPrincipal,
-    participantId: UUID,
-  ): GetOrCreateDirectRoomResponse {
+  sendDirectMessage(principal: MockPrincipal, request: SendDirectMessageRequest) {
     ensureSeeded(principal)
-    const existing = [...rooms.values()].find(
-      (room) =>
-        room.tenantId === principal.tenantId &&
-        room.type === 'DIRECT' &&
-        room.memberIds.includes(principal.userId) &&
-        room.memberIds.includes(participantId),
-    )
+    const { participantId, ...message } = request
+    const room =
+      [...rooms.values()].find(
+        (candidate) =>
+          candidate.tenantId === principal.tenantId &&
+          candidate.type === 'DIRECT' &&
+          candidate.memberIds.includes(principal.userId) &&
+          candidate.memberIds.includes(participantId),
+      ) ??
+      createRoom({
+        tenantId: principal.tenantId,
+        memberIds: [principal.userId, participantId],
+        name: '',
+        type: 'DIRECT',
+      })
 
-    if (existing) {
-      return { chatRoomId: existing.roomId }
-    }
-
-    const room = createRoom({
-      tenantId: principal.tenantId,
-      memberIds: [principal.userId, participantId],
-      name: '',
-      type: 'DIRECT',
-    })
-
-    return { chatRoomId: room.roomId }
+    return addMessage(principal, room.roomId, message)
   },
 
   joinRoom(principal: MockPrincipal, chatRoomId: UUID) {

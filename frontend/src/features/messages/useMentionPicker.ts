@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { listRoomMembers } from '@/features/rooms/roomsApi'
 import { notify } from '@/features/notifications/notifications'
 import type { RoomMemberResponse, UUID } from '@/shared/types/api'
 import { findMentionQuery, type MentionQuery, type MessageDraft } from './messageDraft'
@@ -10,14 +9,14 @@ const maxCandidates = 6
 export const mentionOptionId = (listId: string, index: number) => `${listId}-${index}`
 
 type MentionPickerParams = {
-  roomId: UUID
+  loadMembers: () => Promise<RoomMemberResponse[]>
   currentUserId: UUID | null
   draft: MessageDraft
   caret: number
   onPick: (query: MentionQuery, member: RoomMemberResponse) => void
 }
 
-export function useMentionPicker({ roomId, currentUserId, draft, caret, onPick }: MentionPickerParams) {
+export function useMentionPicker({ loadMembers, currentUserId, draft, caret, onPick }: MentionPickerParams) {
   const [members, setMembers] = useState<RoomMemberResponse[]>([])
   const [active, setActive] = useState({ keyword: '', index: 0 })
   const [dismissedText, setDismissedText] = useState<string | null>(null)
@@ -31,7 +30,7 @@ export function useMentionPicker({ roomId, currentUserId, draft, caret, onPick }
     }
 
     let isCurrent = true
-    listRoomMembers(roomId)
+    loadMembers()
       .then((loaded) => isCurrent && setMembers(loaded))
       .catch(
         () => isCurrent && notify({ kind: 'error', title: '멤버 목록을 불러오지 못했습니다', key: 'room-members' }),
@@ -43,7 +42,7 @@ export function useMentionPicker({ roomId, currentUserId, draft, caret, onPick }
       setActive({ keyword: '', index: 0 })
       setDismissedText(null)
     }
-  }, [isQuerying, roomId])
+  }, [isQuerying, loadMembers])
 
   const candidates =
     query && dismissedText !== draft.text

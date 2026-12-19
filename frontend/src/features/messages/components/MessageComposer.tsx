@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom'
 import { AtSignIcon, PlusIcon, SmileIcon } from 'lucide-react'
 import { IconButton } from '@/shared/components/IconButton'
 import { apiContract } from '@/shared/constants/apiContract'
-import type { UUID } from '@/shared/types/api'
+import type { RoomMemberResponse, UUID } from '@/shared/types/api'
 import {
   InputGroup,
   InputGroupAddon,
@@ -19,7 +19,8 @@ import { EmojiPicker } from './EmojiPicker'
 import { MentionList } from './MentionList'
 
 type MessageComposerProps = {
-  roomId: UUID
+  /* 멘션할 수 있는 멤버를 불러온다 */
+  loadMembers: () => Promise<RoomMemberResponse[]>
   currentUserId: UUID | null
   draft: MessageDraft
   placeholder: string
@@ -31,7 +32,7 @@ type MessageComposerProps = {
 }
 
 export function MessageComposer({
-  roomId,
+  loadMembers,
   currentUserId,
   draft,
   placeholder,
@@ -62,7 +63,7 @@ export function MessageComposer({
   }
 
   const mentionPicker = useMentionPicker({
-    roomId,
+    loadMembers,
     currentUserId,
     draft,
     caret,

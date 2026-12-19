@@ -38,21 +38,54 @@ const signIn = async (
   }
 }
 
-const createDirectRoom = async (page: Page, participantId: string, participantName: string) => {
+const firstMessage = '첫인사'
+
+/* page의 로그인 정보로 API를 직접 부른다 */
+const callApi = (page: Page, method: string, path: string, body: unknown) =>
+  page.evaluate(
+    async ({ method, path, body }) => {
+      const response = await fetch(`/api/v1${path}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${sessionStorage.getItem('pabal.local.accessToken')}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      })
+      const text = await response.text()
+
+      if (!response.ok) {
+        throw new Error(`${method} ${path}: ${response.status} ${text}`)
+      }
+
+      return text ? JSON.parse(text) : null
+    },
+    { method, path, body },
+  )
+
+const startDirect = async (page: Page, participantId: string, participantName: string) => {
   await page.getByRole('button', { name: '메시지', exact: true }).click()
   await page.getByRole('button', { name: '새 대화' }).click()
   await page.getByLabel('상대방 사용자 ID').fill(participantId)
-  await page.getByRole('button', { name: '만들기' }).click()
+  await page.getByRole('button', { name: '대화 열기' }).click()
   await expect(page.getByRole('heading', { name: participantName }).first()).toBeVisible()
 }
 
+/* 방은 첫 메시지와 함께 만들어진다. 상대가 그 메시지를 읽은 상태에서 시작한다 */
 const openDirectRoom = async (context: BrowserContext) => {
   const alice = await signIn(context, '가온')
   const bob = await signIn(context, '나래', alice.tenantId)
+  const first = await callApi(alice.page, 'POST', '/chat-rooms/direct', {
+    participantId: bob.userId,
+    clientMessageId: crypto.randomUUID(),
+    content: firstMessage,
+  })
+  const roomPath = `/rooms/${first.chatRoomId}`
+  await callApi(bob.page, 'PUT', `/chat-rooms/${first.chatRoomId}/read-state`, { lastReadMessageId: first.messageId })
+  await alice.page.goto(roomPath)
+  await expect(message(alice.page, firstMessage)).toBeVisible()
 
-  await createDirectRoom(alice.page, bob.userId, '나래')
-
-  return { alice: alice.page, bob: bob.page, roomPath: new URL(alice.page.url()).pathname }
+  return { alice: alice.page, bob: bob.page, roomPath }
 }
 
 const composer = (page: Page) => page.getByRole('textbox', { name: /에 메시지 보내기$/ })
@@ -69,7 +102,8 @@ const send = async (page: Page, text: string) => {
 /* 말풍선은 저장되기 전에 먼저 보이므로 서버의 응답까지 기다린다 */
 const sendAndStore = async (page: Page, text: string) => {
   const stored = page.waitForResponse(
-    (response) => response.request().method() === 'POST' && response.url().endsWith('/messages') && response.ok(),
+    (response) =>
+      response.request().method() === 'POST' && /\/(messages|direct)$/.test(response.url()) && response.ok(),
   )
   await send(page, text)
   await stored
@@ -98,7 +132,9 @@ const sendMany = (page: Page, roomPath: string, from: number, to: number) =>
 
 /* 화면 밖의 메시지도 읽어야 하므로 보이는 글자가 아니라 textContent를 쓴다 */
 const messageNumbers = async (page: Page) =>
-  (await page.getByRole('article').allTextContents()).map((text) => Number(text.match(/메시지 (\d+)번/)?.[1]))
+  (await page.getByRole('article').allTextContents())
+    .filter((text) => !text.includes(firstMessage))
+    .map((text) => Number(text.match(/메시지 (\d+)번/)?.[1]))
 
 const range = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, index) => from + index)
@@ -140,8 +176,10 @@ test('두 사용자가 주고받은 메시지와 변경이 새로고침 없이 �
   await bob.goto(roomPath)
   await expect(composer(bob)).toBeVisible()
 
+  /* 이어서 보낸 메시지에는 이름이 나오지 않는다 */
+  await expect(message(bob, firstMessage)).toContainText('가온')
   await send(alice, '안녕')
-  await expect(message(bob, '안녕')).toContainText('가온')
+  await expect(message(bob, '안녕')).toBeVisible()
   await send(bob, '반가워')
   await expect(message(alice, '반가워')).toContainText('나래')
 
@@ -164,7 +202,7 @@ test('두 사용자가 주고받은 메시지와 변경이 새로고침 없이 �
 test('멘션과 반응이 상대에게 전달된다', async ({ context }) => {
   const { alice, bob, roomPath } = await openDirectRoom(context)
   await bob.goto('/rooms')
-  await expect(roomRow(bob, '가온')).toContainText('아직 메시지가 없습니다')
+  await expect(roomRow(bob, '가온')).toContainText(firstMessage)
 
   await composer(alice).pressSequentially('@나')
   await alice.getByRole('option', { name: '나래' }).click()
@@ -277,7 +315,8 @@ test('보고 있는 방의 새 메시지가 event보다 목록에 먼저 들어�
   await expect.poll(() => heldFrames.length).toBe(1)
   /* 새 대화가 생기면 목록을 다시 읽는다 */
   const carol = await signIn(context, '다온', tenantId)
-  await createDirectRoom(carol.page, bobId, '나래')
+  await startDirect(carol.page, bobId, '나래')
+  await send(carol.page, '안녕하세요')
   await expect(roomRow(bob, '가온')).toContainText('안 읽음')
 
   heldFrames.forEach((release) => release())
@@ -294,7 +333,7 @@ test('이미 접속해 있던 상대에게 새 1:1 대화의 첫 메시지가 �
   await bob.page.getByRole('button', { name: '메시지', exact: true }).click()
   await expect(bob.page.getByRole('region', { name: '채팅방' })).toBeVisible()
 
-  await createDirectRoom(alice.page, bob.userId, '나래')
+  await startDirect(alice.page, bob.userId, '나래')
   await send(alice.page, '처음 뵙겠습니다')
 
   await expect(roomRow(bob.page, '가온')).toContainText('처음 뵙겠습니다')
@@ -312,7 +351,7 @@ test('새 1:1 대화가 만든 사람의 다른 탭에도 새로고침 없이 �
   await expect(connectionStatus(otherTab.page, 'connected')).toBeVisible()
   await otherTab.page.getByRole('button', { name: '메시지', exact: true }).click()
 
-  await createDirectRoom(alice.page, bob.userId, '나래')
+  await startDirect(alice.page, bob.userId, '나래')
   await send(alice.page, '처음 뵙겠습니다')
 
   await expect(roomRow(otherTab.page, '나래')).toContainText('처음 뵙겠습니다')
@@ -325,7 +364,7 @@ test('연결이 끊긴 동안 만들어진 대화가 다시 연결되면 보인�
   await bob.page.getByRole('button', { name: 'Disconnect' }).click()
   await expect(connectionStatus(bob.page, 'disconnected')).toBeVisible()
 
-  await createDirectRoom(alice.page, bob.userId, '나래')
+  await startDirect(alice.page, bob.userId, '나래')
   await sendAndStore(alice.page, '처음 뵙겠습니다')
 
   await bob.page.getByRole('button', { name: 'Connect', exact: true }).click()
@@ -335,6 +374,63 @@ test('연결이 끊긴 동안 만들어진 대화가 다시 연결되면 보인�
 
   await send(alice.page, '잘 부탁드려요')
   await expect(roomRow(bob.page, '가온')).toContainText('잘 부탁드려요')
+})
+
+test('첫 메시지를 보내야 1:1 대화방이 생긴다', async ({ context }) => {
+  const alice = await signIn(context, '가온')
+  const bob = await signIn(context, '나래', alice.tenantId)
+  await expect(connectionStatus(bob.page, 'connected')).toBeVisible()
+  await bob.page.getByRole('button', { name: '메시지', exact: true }).click()
+  let createRequests = 0
+  alice.page.on('request', (request) => {
+    if (request.url().endsWith('/chat-rooms/direct')) {
+      createRequests += 1
+    }
+  })
+
+  await startDirect(alice.page, bob.userId, '나래')
+  await alice.page.reload()
+  await composer(alice.page).fill('안녕')
+  expect(createRequests).toBe(0)
+  await bob.page.reload()
+  await expect(bob.page.getByRole('region', { name: '채팅방' })).toContainText('채널 새로고침')
+  await expect(roomRow(bob.page, '가온')).toHaveCount(0)
+
+  /* 방을 만들지 못하면 쓰던 글을 남겨 다시 보낼 수 있게 한다 */
+  await alice.page.route('**/chat-rooms/direct', (route) => route.fulfill({ status: 503, json: {} }))
+  await composer(alice.page).press('Enter')
+  await expect(alice.page.getByText('메시지를 보내지 못했습니다')).toBeVisible()
+  await expect(composer(alice.page)).toHaveValue('안녕')
+  await alice.page.unroute('**/chat-rooms/direct')
+
+  await composer(alice.page).press('Enter')
+  await expect(message(alice.page, '안녕')).toHaveCount(1)
+  await expect(alice.page).toHaveURL(/\/rooms\/[0-9a-f-]{36}$/)
+  await expect(roomRow(bob.page, '가온')).toContainText('안녕')
+
+  /* 이미 방이 있으면 그 방을 연다 */
+  const roomUrl = alice.page.url()
+  await alice.page.goto('/rooms')
+  await startDirect(alice.page, bob.userId, '나래')
+  await expect(alice.page).toHaveURL(roomUrl)
+  await expect(message(alice.page, '안녕')).toBeVisible()
+})
+
+test('새 대화를 쓰는 동안 상대가 먼저 보내도 쓰던 글을 지우지 않는다', async ({ context }) => {
+  const alice = await signIn(context, '가온')
+  const bob = await signIn(context, '나래', alice.tenantId)
+  await startDirect(alice.page, bob.userId, '나래')
+  await composer(alice.page).fill('먼저 쓰던 글')
+
+  await startDirect(bob.page, alice.userId, '가온')
+  await send(bob.page, '제가 먼저 보냈어요')
+  await expect(roomRow(alice.page, '나래')).toContainText('제가 먼저 보냈어요')
+  await expect(composer(alice.page)).toHaveValue('먼저 쓰던 글')
+
+  await composer(alice.page).press('Enter')
+  await expect(message(alice.page, '제가 먼저 보냈어요')).toBeVisible()
+  await expect(message(alice.page, '먼저 쓰던 글')).toBeVisible()
+  await expect(message(bob.page, '먼저 쓰던 글')).toBeVisible()
 })
 
 test('열어 둔 방에서 연결이 끊긴 동안의 메시지와 변경이 다시 연결되면 보인다', async ({ context }) => {
