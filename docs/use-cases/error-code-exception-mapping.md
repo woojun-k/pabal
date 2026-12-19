@@ -73,6 +73,9 @@ Spring Security filter가 거부한 요청은 이 형식을 쓰지 않는다. ac
 
 | 코드 | 이름 | 예외 |
 | --- | --- | --- |
+| `WSP403001` | `WORKSPACE_PERMISSION_DENIED` | `WorkspacePermissionDeniedException` |
 | `WSP404001` | `WORKSPACE_NOT_FOUND` | `WorkspaceNotFoundException` |
+| `WSP404002` | `WORKSPACE_MEMBER_NOT_FOUND` | `WorkspaceMemberNotFoundException` |
 | `WSP409001` | `WORKSPACE_MEMBER_LEAVE_NOT_ALLOWED` | `WorkspaceMemberLeaveNotAllowedException` |
 | `WSP409002` | `WORKSPACE_MEMBER_ROLE_CHANGE_NOT_ALLOWED` | `WorkspaceMemberRoleChangeNotAllowedException` |
+| `WSP409003` | `WORKSPACE_MEMBER_ALREADY_ACTIVE` | `WorkspaceMemberAlreadyActiveException` |

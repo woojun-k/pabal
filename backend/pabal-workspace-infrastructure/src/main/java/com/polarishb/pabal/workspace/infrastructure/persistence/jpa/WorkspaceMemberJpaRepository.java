@@ -15,6 +15,14 @@ public interface WorkspaceMemberJpaRepository extends JpaRepository<WorkspaceMem
 
     Optional<WorkspaceMemberEntity> findByTenantIdAndId(UUID tenantId, UUID id);
 
+    Optional<WorkspaceMemberEntity> findByTenantIdAndWorkspaceIdAndUserId(UUID tenantId, UUID workspaceId, UUID userId);
+    boolean existsByTenantIdAndWorkspaceIdAndUserIdNotAndRoleAndStatus(
+            UUID tenantId,
+            UUID workspaceId,
+            UUID userId,
+            WorkspaceRole role,
+            WorkspaceMemberStatus status
+    );
     boolean existsByTenantIdAndWorkspaceIdAndUserIdAndStatus(
             UUID tenantId,
             UUID workspaceId,

@@ -64,6 +64,11 @@ public class WorkspaceRepositoryImpl implements WorkspaceRepository {
     }
 
     @Override
+    public boolean lockActive(UUID tenantId, UUID workspaceId) {
+        return jpaRepository.lockActive(tenantId, workspaceId).isPresent();
+    }
+
+    @Override
     public boolean existsActiveByTenantIdAndId(UUID tenantId, UUID workspaceId) {
         return jpaRepository.existsByTenantIdAndIdAndStatus(tenantId, workspaceId, WorkspaceStatus.ACTIVE);
     }

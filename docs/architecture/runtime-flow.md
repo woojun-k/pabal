@@ -92,6 +92,12 @@ sequence는 방마다 빈 번호 없이 커밋 순서대로 늘어난다. 그래
 
 같은 사용자의 요청이 겹치면 멤버 행을 잠가 차례로 처리한다. 그래서 여러 탭에서 동시에 읽어도 `409`가 나지 않고 가장 뒤의 위치가 남는다.
 
+## Workspace 멤버 추가와 내보내기
+
+두 handler는 먼저 활성 workspace 행을 잠그고 permission을 확인한다. 그래서 같은 사용자를 동시에 추가하면 하나만 성공하고, 두 `OWNER`가 동시에 서로를 내보내도 한 명은 남는다.
+
+내보내기는 한 transaction에서 멤버를 `LEFT`로 바꾸고, `MessengerContract`로 그 workspace의 채널에서 내보내고, refresh token을 폐기한다. 하나라도 실패하면 모두 취소된다.
+
 ## event 발행
 
 event는 업무 데이터와 같은 transaction에서 `realtime_outbox`에 저장한다. 둘은 함께 커밋되거나 함께 취소된다. 이 방식을 선택한 이유는 [ADR-0017](../adr/0017-deliver-realtime-events-through-outbox.md)에 있다.

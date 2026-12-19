@@ -12,6 +12,9 @@ import java.util.UUID;
 @Component
 public class PermissionAuthorityMatcher {
 
+    private static final Set<String> TENANT_ADMIN_ROLES = Set.of("pabal_admin", "tenant_owner", "tenant_admin");
+    private static final Set<String> TENANT_SCOPED_ADMIN_ROLES = Set.of("owner", "admin");
+
     public boolean hasPermission(
             Set<String> authorities,
             FineGrainedPermission permission,
@@ -55,6 +58,19 @@ public class PermissionAuthorityMatcher {
         return roles.stream()
                 .map(role -> AuthorityNormalizer.role("%s:%s:%s".formatted(scopeType, scopeId, role)))
                 .anyMatch(authorities::contains);
+    }
+
+    public boolean hasTenantAdminRole(Set<String> authorities, UUID tenantId) {
+        return hasAnyRole(authorities, TENANT_ADMIN_ROLES)
+                || hasScopedRole(authorities, "tenant", tenantId, TENANT_SCOPED_ADMIN_ROLES);
+    }
+
+    /**
+     * {@code ROLE_WORKSPACE_{ROLE}}이나 그 workspace로 한정한 역할이 있는지 확인한다.
+     */
+    public boolean hasWorkspaceRole(Set<String> authorities, UUID workspaceId, String role) {
+        return hasAnyRole(authorities, Set.of("workspace_" + role))
+                || hasScopedRole(authorities, "workspace", workspaceId, Set.of(role));
     }
 
     private String scopedPermission(AuthorizationScope scope, String permissionValue) {

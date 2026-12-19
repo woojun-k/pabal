@@ -597,6 +597,50 @@ class ChatWebSocketMvpIntegrationTest {
     }
 
     @Test
+    void member_removed_from_workspace_stops_receiving_channel_events() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID ownerId = UUID.randomUUID();
+        UUID removedId = UUID.randomUUID();
+        insertActiveTenantWithUser(tenantId, ownerId, "Owner");
+        insertActiveTenantUser(tenantId, removedId, "Removed");
+        String ownerToken = tokenFor(ownerId, tenantId);
+        String removedToken = tokenFor(removedId, tenantId);
+        String workspaceId = idIn(authenticatedPost("/api/v1/workspaces", "{\"name\":\"Team\"}", ownerToken), "workspaceId");
+        String membersPath = "/api/v1/workspaces/" + workspaceId + "/members";
+        assertThat(authenticatedPost(membersPath, "{\"userId\":\"%s\"}".formatted(removedId), ownerToken).statusCode())
+                .isEqualTo(200);
+        UUID chatRoomId = UUID.fromString(idIn(authenticatedPost("/api/v1/chat-rooms/channels", """
+                {"workspaceId":"%s","channelName":"general","isPrivate":false,"participantIds":["%s"]}
+                """.formatted(workspaceId, removedId), ownerToken), "chatRoomId"));
+
+        StompTestClient controlClient = stompClient();
+        try {
+            BlockingQueue<Map<String, Object>> control = new LinkedBlockingQueue<>();
+            connect(controlClient.client(), removedToken)
+                    .subscribe("/user/queue/chat.control", mapFrameHandler(control));
+            awaitSubscriptionCount("/user/queue/chat.control", 1);
+
+            assertEventsStopAfter(tenantId, chatRoomId, ownerId, removedId, () -> {
+                control.clear();
+                assertThat(authenticatedDelete(membersPath + "/" + removedId, ownerToken).statusCode()).isEqualTo(204);
+            });
+
+            Map<String, Object> revocation = control.poll(10, TimeUnit.SECONDS);
+            assertThat(revocation).isNotNull();
+            assertThat(revocation.get("chatRoomId")).isEqualTo(chatRoomId.toString());
+            assertThat(revocation.get("revokedAt")).isNotNull();
+        } finally {
+            controlClient.close();
+        }
+    }
+
+    private static String idIn(HttpResponse<String> response, String field) {
+        var matcher = Pattern.compile("\"" + field + "\"\\s*:\\s*\"([^\"]+)\"").matcher(response.body());
+        assertThat(matcher.find()).as("%s in %s", field, response.body()).isTrue();
+        return matcher.group(1);
+    }
+
+    @Test
     void disabled_user_stops_receiving_events_and_cannot_subscribe_again() throws Exception {
         UUID tenantId = UUID.randomUUID();
         UUID chatRoomId = UUID.randomUUID();

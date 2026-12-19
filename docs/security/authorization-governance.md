@@ -66,9 +66,21 @@ application은 필요한 permission과 대상(tenant, workspace, room)을 `Permi
 - **Workspace 관리자**는 `workspace_member.role`이 `OWNER`나 `ADMIN`인 활성 멤버다. JWT의 `ROLE_WORKSPACE_OWNER`, `ROLE_WORKSPACE_ADMIN`과 workspace로 한정한 역할도 인정한다.
 - 채널 생성자는 `own`이나 `any` 중 하나가 있으면 삭제할 수 있다. 다른 사용자는 `any`가 필요하다. 생성자는 `ChatRoom.createdBy`로 판단한다.
 
+### Workspace permission
+
+| Permission | 필요한 작업 | Tenant 관리자 | Workspace `OWNER` | Workspace `ADMIN` |
+| --- | --- | --- | --- | --- |
+| `workspace:member:invite` | 멤버 추가 | O | O | O |
+| `workspace:member:remove` | 멤버 내보내기 | O | O | O |
+| `workspace:member:admin:remove` | `OWNER`나 `ADMIN` 내보내기. `workspace:member:remove`도 필요하다 | O | O | |
+
+`WorkspaceAuthorizationService`가 `WorkspacePermissionPort`로 판정을 요청하고, `WorkspacePermissionAdapter`가 위와 같은 순서로 찾는다. Workspace 역할은 활성 멤버의 `workspace_member.role`이나 JWT의 `ROLE_WORKSPACE_OWNER`, `ROLE_WORKSPACE_ADMIN`, workspace로 한정한 역할이다.
+
+`WorkspacePermission`의 나머지 값은 enum과 `rbac_permission` 초기 데이터만 있고 검사하는 use case가 없다.
+
 ### 다른 context의 permission
 
-`TenantPermission`, `UserPermission`, `WorkspacePermission`은 enum과 `rbac_permission` 초기 데이터만 있다. 이 permission을 검사하는 use case는 아직 없다.
+`TenantPermission`, `UserPermission`은 enum과 `rbac_permission` 초기 데이터만 있다. 이 permission을 검사하는 use case는 아직 없다.
 
 ### JWT에 permission을 직접 넣을 때
 
@@ -89,12 +101,14 @@ room:{chatRoomId}:{permission}
 
 ## 권한을 변경할 때
 
-역할이나 할당을 바꾸는 use case는 아직 없다. 구현할 때 다음 두 가지를 함께 호출한다.
+역할을 잃게 하는 use case는 다음 두 가지를 함께 호출한다. 지금은 workspace 멤버 내보내기(`RemoveWorkspaceMemberCommandHandler`)가 호출한다. RBAC 역할이나 할당을 바꾸는 use case는 아직 없으며, 구현할 때 똑같이 호출한다.
 
 1. `RbacPermissionStore.evictPermissionValues(tenantId, userId)`로 권한 cache를 지운다. Redis 오류는 무시하므로, 지우지 못하면 cache가 만료될 때까지 최대 5분 동안 이전 권한이 남는다.
 2. `UserRefreshTokenRevoker.revokeUserTokens(tenantId, userId)`로 refresh token을 폐기한다.
 
 external IdP를 쓰면 2번은 아무 일도 하지 않고 `false`를 반환한다. refresh token 폐기는 IdP에서 해야 한다.
+
+refresh token은 tenant 단위로 폐기한다. workspace 한 곳에서 내보내도 그 사용자는 access token이 만료되면 다시 로그인해야 한다. 멤버를 추가할 때는 권한이 없는 `MEMBER`가 되므로 호출하지 않는다.
 
 저장된 권한의 변경은 cache를 지우면 다음 요청부터 반영된다. JWT에 담긴 역할은 이미 발급한 access token이 만료될 때까지 유효하다.
 

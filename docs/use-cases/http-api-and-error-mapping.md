@@ -165,6 +165,8 @@ request body는 없다. 활성화 응답은 다음과 같다.
 | --- | --- |
 | `POST /api/v1/workspaces` | workspace를 만들고 요청자를 `OWNER`로 추가한다 |
 | `GET /api/v1/workspaces/{workspaceId}` | 같은 tenant의 workspace |
+| `POST /api/v1/workspaces/{workspaceId}/members` | 같은 tenant의 활성 user를 `MEMBER`로 추가한다 |
+| `DELETE /api/v1/workspaces/{workspaceId}/members/{userId}` | 멤버를 내보낸다. `204`를 반환한다 |
 
 생성 request는 `name`(최대 100자)만 받는다.
 
@@ -181,9 +183,39 @@ request body는 없다. 활성화 응답은 다음과 같다.
 
 조회 응답에는 `ownerId` 대신 `createdBy`가 들어가고 `updatedAt`이 추가된다.
 
-멤버를 추가하는 API는 아직 없다. workspace 멤버만 채널에 참여할 수 있으므로, 지금은 workspace를 만든 사용자만 그 채널을 쓸 수 있다.
-
 주요 오류는 `WSP404001`(없는 workspace), `CMN002`(활성 tenant나 활성 user가 아님)다.
+
+### Workspace 멤버
+
+추가 request는 `userId`만 받는다.
+
+```json
+{ "userId": "018f0000-0000-7000-8000-000000000002" }
+```
+
+```json
+{
+  "workspaceId": "018f0000-0000-7000-8000-000000000401",
+  "userId": "018f0000-0000-7000-8000-000000000002",
+  "role": "MEMBER",
+  "joinedAt": "2026-04-29T00:00:00Z"
+}
+```
+
+- 추가된 멤버는 그 workspace의 공개 채널에 [참여](#참여-읽음-삭제)할 수 있다.
+- 내보낸 멤버는 그 workspace의 모든 채널에서도 나간다. 채널마다 [구독 해제 알림](../realtime/stomp-guide.md#구독-해제-알림)을 받는다.
+- 내보낸 멤버를 다시 추가하면 이전 역할과 관계없이 `MEMBER`가 된다. 이전에 참여한 채널은 돌아오지 않는다.
+
+누가 추가하고 내보낼 수 있는지는 [권한 모델](../security/authorization-governance.md#workspace-permission)에 있다.
+
+| 오류 | 발생하는 경우 |
+| --- | --- |
+| `WSP403001` | 추가하거나 내보낼 permission이 없다. `ADMIN`이 `OWNER`나 `ADMIN`을 내보내려고 한 경우도 같다 |
+| `WSP404001` | 같은 tenant에 활성 workspace가 없다 |
+| `WSP404002` | 내보낼 사용자가 활성 멤버가 아니다 |
+| `WSP409001` | 마지막 `OWNER`를 내보내려고 했다 |
+| `WSP409003` | 추가할 사용자가 이미 멤버다 |
+| `CMN002` | 추가할 사용자가 같은 tenant의 활성 user가 아니다 |
 
 ## 대화방 생성
 
