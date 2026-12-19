@@ -97,4 +97,5 @@ archunit-junit5 = { module = "com.tngtech.archunit:archunit-junit5", version.ref
 # Gradle Plugins
 # =============================================================================
 [plugins]
+license-report = { id = "com.github.jk1.dependency-license-report", version = "3.1.6" }
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }

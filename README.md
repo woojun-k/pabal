@@ -60,4 +60,4 @@ Pabal Messenger는 여러 조직(tenant)이 함께 사용하는 메신저입니�
 
 This project is licensed under the [Apache License 2.0](LICENSE).
 
-Note: revisions published before this change were released under the MIT License.
+See [Third-Party Notices](docs/licenses.md) for information about third-party licenses.

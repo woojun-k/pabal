@@ -10,6 +10,7 @@
 | --- | --- |
 | [로컬 개발](architecture/local-runtime.md) | 실행, 테스트, 환경 변수, 개발용 token |
 | [테스트 전략](testing/testing-strategy.md) | 테스트를 두는 위치와 작성 기준 |
+| [오픈소스 고지와 배포 검사](licenses.md) | 의존성 자동 검사, 배포물 고지와 검토 범위 |
 | [Pull Request 가이드](contributing/pull-request-guide.md) | 제목, 본문, 리뷰 기준 |
 | [문서 작성 가이드](contributing/docs-guide.md) | 변경별로 고칠 문서, ADR 기준 |
 
