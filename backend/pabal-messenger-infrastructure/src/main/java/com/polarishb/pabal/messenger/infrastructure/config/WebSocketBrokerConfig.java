@@ -4,6 +4,7 @@ import com.polarishb.pabal.security.config.WebsocketEndpointProperties;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.ssl.SslBundles;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
@@ -29,6 +30,16 @@ public class WebSocketBrokerConfig implements WebSocketMessageBrokerConfigurer {
         if (endpointProperties.sockJsEnabled()) {
             registration.withSockJS();
         }
+    }
+
+    @Override
+    public void configureClientInboundChannel(ChannelRegistration registration) {
+        // 직접 만든 executor에는 Spring의 기본값이 적용되지 않으므로 같은 값을 정한다.
+        SessionOrderedTaskExecutor executor = new SessionOrderedTaskExecutor();
+        executor.setCorePoolSize(Runtime.getRuntime().availableProcessors() * 2);
+        executor.setAllowCoreThreadTimeOut(true);
+        executor.setThreadNamePrefix("clientInboundChannel-");
+        registration.taskExecutor(executor);
     }
 
     @Override

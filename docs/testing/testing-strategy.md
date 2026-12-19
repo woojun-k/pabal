@@ -58,5 +58,5 @@ repository만 검증할 때는 각 infrastructure 모듈의 `Abstract*PostgresDa
 | `JwtIssuerModeContractTest` | `test`와 `prod`가 같은 JWT 발급 규칙을 쓴다 |
 | `RequiredPropertiesValidatorTest` | `prod`의 필수 환경 변수가 빠지면 시작하지 않는다. 필수 변수를 바꾸면 목록도 고친다 |
 | `ProdProfileStompConnectIntegrationTest` | `prod` profile에서 bearer token만으로 STOMP에 연결된다 |
-| `ChatWebSocketMvpIntegrationTest` | 새 메시지가 `sequence` 순서로 도착한다. 한 방의 event를 막아도 같은 연결의 다른 방은 계속 받는다 |
+| `ChatWebSocketMvpIntegrationTest` | 새 메시지가 `sequence` 순서로 도착한다. 한 방의 event를 막아도 같은 연결의 다른 방은 계속 받는다. 구독과 해제를 연달아 보내도 해제한 구독으로 event가 오지 않는다 |
 | `ChatWebSocketRabbitMqRelayIntegrationTest` | 실제 RabbitMQ에서도 `ChatWebSocketMvpIntegrationTest`가 통과한다 |

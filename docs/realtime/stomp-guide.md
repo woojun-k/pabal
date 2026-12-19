@@ -21,7 +21,7 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 | `/user/queue/chat.control` | [구독 시작 알림](#구독-시작-알림), [구독 해제 알림](#구독-해제-알림) | 인증한 사용자 |
 | `/user/queue/chat.errors` | [명령 오류](#명령-오류) | 인증한 사용자 |
 
-다른 destination은 구독할 수 없다. 구독이 거부되면 `ERROR` frame을 받는다. 방을 나가거나 자격을 잃으면 이미 구독한 방의 event도 더 받지 못한다.
+다른 destination은 구독할 수 없다. 구독이 거부되면 `ERROR` frame을 받고 연결이 끊긴다. 방을 나가거나 자격을 잃으면 이미 구독한 방의 event도 더 받지 못한다.
 
 ## 명령 전송
 
@@ -44,6 +44,7 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 ```
 
 - `tenantId`는 access token의 tenant와 같아야 한다.
+- 같은 연결로 보낸 구독, 해제, 명령은 보낸 순서대로 처리한다. 명령이 실패해도 다음 명령을 처리한다.
 - 위 표에 없는 `/app` destination으로 보낸 명령은 오류 응답 없이 무시된다.
 - 메시지 명령은 HTTP API와 같은 검증을 거친다. 상태가 바뀌면 room event를 보낸다.
 - 같은 방에서 같은 사용자가 이미 저장한 메시지를 같은 `clientMessageId`로 다시 보내면 새 `MESSAGE_SENT`를 발행하지 않는다. STOMP 명령에는 별도의 성공 응답도 없다. 전송 결과가 불확실하면 메시지 목록을 조회하거나 같은 ID로 HTTP 전송을 재시도해 기존 결과를 확인한다.
