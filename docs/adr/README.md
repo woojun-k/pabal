@@ -17,7 +17,7 @@ ADR(Architecture Decision Record)은 프로젝트의 주요 설계 결정을 기
 | [0002](0002-use-modular-monolith-before-msa.md) | Accepted | MSA보다 멀티모듈 모놀리스 안정화를 우선한다. |
 | [0003](0003-adopt-ddd-hexagonal-cqrs-boundaries.md) | Accepted | Messenger는 DDD + Hexagonal + CQRS 경계를 따른다. |
 | [0004](0004-separate-domain-from-persistence-contract.md) | Accepted | 도메인 모델과 persistence/JPA 모델을 분리한다. |
-| [0005](0005-publish-domain-events-after-commit.md) | Accepted | Realtime outbound는 after-commit domain event 기반으로 발행한다. |
+| [0005](0005-publish-domain-events-after-commit.md) | Accepted | Realtime outbound는 커밋 이후 전달한다. 발행 방식은 [0017](0017-deliver-realtime-events-through-outbox.md)에서 outbox로 변경했다. |
 | [0006](0006-use-jwt-principal-for-tenant-user-scope.md) | Accepted | JWT principal을 tenant/user scope의 기준으로 사용한다. |
 | [0007](0007-use-stomp-for-current-realtime-contract.md) | Accepted | 현재 realtime contract는 WebSocket/STOMP를 기준으로 둔다. |
 | [0008](0008-use-uuid-v7-for-primary-identifiers.md) | Accepted | 기본 식별자는 UUID v7을 사용한다. |

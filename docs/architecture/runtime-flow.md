@@ -76,6 +76,8 @@ sequence는 방마다 빈 번호 없이 커밋 순서대로 늘어난다. 그래
 
 `GetOrCreateDirectRoomCommandHandler`는 기존 mapping을 먼저 조회한다. 없으면 `DirectRoomCreationService`가 방, 멤버 두 명, mapping을 만든다. 두 요청이 동시에 생성하면 `uq_direct_chat_mapping` 제약이 하나를 거부하고, 거부된 요청은 먼저 생성된 mapping을 다시 조회해 반환한다.
 
+기존 방을 반환하기 전에 요청자가 나간 상태인지 확인하고, 나갔으면 다시 참여시킨다. 멤버 행을 먼저 잠그므로 여러 탭에서 동시에 열어도 충돌하지 않는다.
+
 방을 새로 만들면 같은 transaction에서 두 멤버에게 보낼 [구독 시작 알림](../realtime/stomp-guide.md#구독-시작-알림)을 outbox에 저장한다. 이미 연결된 client는 이 알림을 받아야 새 방을 구독할 수 있다.
 
 ## 읽음 처리

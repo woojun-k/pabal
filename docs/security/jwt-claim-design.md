@@ -24,7 +24,9 @@ Internal issuer가 허용하는 시계 오차는 `clock-skew`(기본 30초)다. 
 | `permissions` | `messenger:channel:create` | `messenger:channel:create` |
 | `roles` | `tenant_admin` | `ROLE_TENANT_ADMIN` |
 | `roles` | `workspace:{workspaceId}:owner` | `ROLE_WORKSPACE_{WORKSPACE_ID}_OWNER` |
-| `realm_access.roles`, `resource_access.*.roles` | `pabal-admin` | `ROLE_PABAL_ADMIN` |
+| `realm_access.roles`, `resource_access.{audience}.roles` | `pabal-admin` | `ROLE_PABAL_ADMIN` |
+
+`resource_access`에서는 `audience` 설정과 ID가 같은 client의 역할만 쓴다. 같은 realm의 다른 client에 부여한 역할은 Pabal 권한이 되지 않는다.
 
 역할 이름은 대문자로 바꾸고 `:`와 `-`를 `_`로 바꾼다. ID의 hyphen도 `_`가 된다.
 
@@ -67,11 +69,13 @@ network 재시도를 공격으로 오해하지 않도록 짧은 시간 동안 �
 - 사용한 refresh token이 3초(`refresh-token.reuse-grace-period`) 안에 다시 오면 이미 발급한 token pair를 반환한다.
 - `X-Request-ID`와 refresh token이 같은 요청은 30초(`refresh-token.request-idempotency-ttl`) 동안 같은 응답을 받는다.
 
-응답은 Redis에 보관한다. Redis를 쓸 수 없으면 다시 보낸 요청은 `401`이 된다. 반환하기 전에 그 refresh token이 DB에서 아직 유효한지 확인하므로, 로그아웃했거나 rollback된 token은 다시 주지 않는다.
+응답은 Redis에 보관한다. Redis를 쓸 수 없으면 다시 보낸 요청은 `401`이 된다. 반환하기 전에 캐시에 담긴 새 refresh token이 DB에서 아직 유효한지 확인하므로, 로그아웃했거나 rollback된 token은 다시 주지 않는다.
 
 ### 재사용을 감지할 때
 
-3초가 지난 뒤 사용한 token이 다시 오면 탈취로 본다. 그 token에서 이어진 token을 모두 폐기하고 `401`로 응답한다. 폐기는 회전 transaction이 rollback된 뒤 별도 transaction에서 커밋한다.
+`X-Request-ID`와 token이 같은 요청의 캐시를 먼저 확인한다. 캐시가 남아 있고 새 refresh token이 유효하면 3초가 지난 뒤에도 같은 응답을 반환한다.
+
+이 캐시로 응답할 수 없고 3초의 재사용 유예 기간도 지났다면, 회전으로 폐기된 token의 재사용을 탈취로 본다. 그 token에서 이어진 token을 모두 폐기하고 `401`로 응답한다. 폐기는 회전 transaction이 rollback된 뒤 별도 transaction에서 커밋한다. 회전 없이 만료되거나 폐기된 token은 `401`로 거부하며 token family를 추가로 폐기하지 않는다.
 
 ### 권한 claim이 바뀔 때
 

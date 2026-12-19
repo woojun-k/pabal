@@ -1,6 +1,6 @@
 # 아키텍처 개요
 
-Pabal은 하나의 애플리케이션(`pabal-app`)으로 배포하는 멀티모듈 모놀리스다. bounded context마다 모듈을 나누고, 각 context는 DDD, 헥사고날 아키텍처, CQRS 경계를 따른다. 이 구조를 선택한 이유는 [ADR-0002](../adr/0002-use-modular-monolith-before-msa.md)와 [ADR-0003](../adr/0003-adopt-ddd-hexagonal-cqrs-boundaries.md)에 있다.
+Pabal의 백엔드는 하나의 애플리케이션(`pabal-app`)으로 배포하는 멀티모듈 모놀리스다. bounded context마다 모듈을 나누고, 각 context는 DDD, 헥사고날 아키텍처, CQRS 경계를 따른다. 이 구조를 선택한 이유는 [ADR-0002](../adr/0002-use-modular-monolith-before-msa.md)와 [ADR-0003](../adr/0003-adopt-ddd-hexagonal-cqrs-boundaries.md)에 있다. [프론트엔드](../../frontend/README.md)는 별도의 Vite 프로젝트이며 HTTP와 STOMP로 백엔드에 연결한다.
 
 ## Bounded context
 

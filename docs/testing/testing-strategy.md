@@ -28,7 +28,7 @@
 
 계약 경로는 백엔드의 API, realtime, 인증 모듈과 프론트엔드의 `shared/api`, `shared/config`, `shared/realtime`, `shared/types`다. 새 경로가 생기면 `integration.yml`의 목록에 추가한다.
 
-`dev`에 합친 뒤에는 바뀐 폴더의 workflow와 함께 통합 테스트를 항상 실행한다. 문서만 바꾸면 아무것도 실행하지 않는다. 필요하면 GitHub에서 통합 테스트를 직접 실행할 수 있다.
+`dev`에 합친 뒤에는 `backend`나 `frontend`에서 Markdown 이외의 파일이 바뀌면 통합 테스트도 실행한다. 각 workflow 파일 자체를 바꿔도 해당 workflow가 실행된다. 문서만 바꾸면 자동 실행하지 않는다. 필요하면 GitHub에서 통합 테스트를 직접 실행할 수 있다.
 
 ## 작성 기준
 
