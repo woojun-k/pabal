@@ -119,6 +119,9 @@ const applyEvent = (
    가장 나중에 시작한 요청의 응답만 쓰므로 하나면 된다 */
 let eventsDuringLoad: Parameters<RoomState['applyRoomEvent']>[] = []
 
+/* 응답을 기다리는 읽음 처리. 그동안 메시지를 다시 읽어도 같은 요청을 또 보내지 않는다 */
+const pendingReads = new Set<string>()
+
 export const useRoomStore = create<RoomState>((set, get) => ({
   rooms: [],
   activeRoomId: null,
@@ -186,6 +189,13 @@ export const useRoomStore = create<RoomState>((set, get) => ({
 
   markReadUpTo: async (roomId, lastReadMessageId) => {
     const token = sessionToken()
+    const pendingKey = `${token}:${lastReadMessageId}`
+
+    if (pendingReads.has(pendingKey)) {
+      return
+    }
+
+    pendingReads.add(pendingKey)
 
     try {
       await markRoomRead(roomId, { lastReadMessageId })
@@ -207,6 +217,8 @@ export const useRoomStore = create<RoomState>((set, get) => ({
       }
 
       set({ error: toApiError(error) })
+    } finally {
+      pendingReads.delete(pendingKey)
     }
   },
 

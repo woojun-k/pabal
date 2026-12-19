@@ -204,6 +204,13 @@ test('방을 보다가 다른 화면으로 옮기면 그 방의 새 메시지를
       readStatuses.push(response.status())
     }
   })
+  /* 읽음 처리가 끝나기 전에 메시지 목록을 다시 받아도 한 번만 보내야 한다 */
+  const reloaded = bob.waitForResponse((response) => /\/messages(\?|$)/.test(response.url()))
+  await bob.route(/\/read-state$/, async (route) => {
+    await reloaded
+    await bob.waitForTimeout(300)
+    await route.continue()
+  })
   await bob.getByRole('button', { name: '메시지', exact: true }).first().click()
   await expect(bob).toHaveURL(roomPath)
   await expect(message(bob, '보고 있나요')).toBeVisible()
