@@ -8,11 +8,11 @@ import {
   isMessageSentEvent,
   isRoomDeletedEvent,
 } from '../../shared/realtime/eventGuards'
-import type { GetOrCreateDirectRoomRequest, RoomResponse, UUID } from '../../shared/types/api'
+import type { RoomResponse, SendDirectMessageRequest, UUID } from '../../shared/types/api'
 import type { RoomEventEnvelope } from '../../shared/types/realtime'
 import { mentionsUser } from '../../shared/utils/mentions'
 import { tokenStorage } from '../../shared/security/tokenStorage'
-import { getOrCreateDirectRoom, listRooms, markRoomRead } from './roomsApi'
+import { listRooms, markRoomRead, sendDirectMessage } from './roomsApi'
 
 /* 비동기 응답 적용 가드 — 더 새 요청이 시작됐거나(세대) 세션 토큰이 바뀐 뒤
    도착한 응답은 버린다. 세션 전환·연속 새로고침에서 stale 응답이 최신 상태를
@@ -42,7 +42,8 @@ type RoomState = {
   /* 읽음 처리는 모두 이 함수를 거친다. 저장했으면 true를 돌려준다 */
   markReadUpTo: (roomId: UUID, lastReadMessageId: UUID) => Promise<boolean>
   resetRooms: () => void
-  createDirectRoom: (request: GetOrCreateDirectRoomRequest) => Promise<UUID | null>
+  /* 1:1 대화방이 없는 상대에게 첫 메시지를 보낸다. 보낸 방의 ID를 돌려주고, 실패하면 null이다 */
+  sendFirstMessage: (request: SendDirectMessageRequest) => Promise<UUID | null>
   /* isReading이면 받은 메시지를 바로 읽음 처리하므로 읽지 않은 수에 넣지 않는다 */
   applyRoomEvent: (event: RoomEventEnvelope, currentUserId: UUID | null, isReading: boolean) => void
 }
@@ -227,11 +228,11 @@ export const useRoomStore = create<RoomState>((set, get) => ({
     set({ rooms: [], activeRoomId: null, lastRoomId: null, loadStatus: 'loading', isFetching: false, error: null })
   },
 
-  createDirectRoom: async (request) => {
+  sendFirstMessage: async (request) => {
     set({ isMutating: true, error: null })
 
     try {
-      const response = await getOrCreateDirectRoom(request)
+      const response = await sendDirectMessage(request)
       await get().loadRooms()
       set({ isMutating: false })
       return response.chatRoomId

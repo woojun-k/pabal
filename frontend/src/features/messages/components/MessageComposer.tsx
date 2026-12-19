@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom'
 import { AtSignIcon, PlusIcon, SmileIcon } from 'lucide-react'
 import { IconButton } from '@/shared/components/IconButton'
 import { apiContract } from '@/shared/constants/apiContract'
-import type { UUID } from '@/shared/types/api'
+import type { RoomMemberResponse, UUID } from '@/shared/types/api'
 import {
   InputGroup,
   InputGroupAddon,
@@ -19,24 +19,28 @@ import { EmojiPicker } from './EmojiPicker'
 import { MentionList } from './MentionList'
 
 type MessageComposerProps = {
-  roomId: UUID
+  /* 멘션할 수 있는 멤버를 불러온다 */
+  loadMembers: () => Promise<RoomMemberResponse[]>
   currentUserId: UUID | null
   draft: MessageDraft
   placeholder: string
   isEditing: boolean
   isSending: boolean
+  /* 보내고 나면 입력창이 사라지는 화면에서, 보내는 동안 쓴 글을 잃지 않도록 입력을 막는다 */
+  isReadOnly?: boolean
   onChange: (draft: MessageDraft) => void
   onSubmit: () => void
   onCancelEdit: () => void
 }
 
 export function MessageComposer({
-  roomId,
+  loadMembers,
   currentUserId,
   draft,
   placeholder,
   isEditing,
   isSending,
+  isReadOnly = false,
   onChange,
   onSubmit,
   onCancelEdit,
@@ -52,6 +56,10 @@ export function MessageComposer({
     !isSending && contentLength > 0 && contentLength <= apiContract.message.contentMaxLength
 
   const applyDraft = (next: MessageDraft, nextCaret: number) => {
+    if (isReadOnly) {
+      return
+    }
+
     /* 새 글자가 입력창에 들어간 뒤에 커서를 옮긴다 */
     flushSync(() => {
       onChange(next)
@@ -62,7 +70,7 @@ export function MessageComposer({
   }
 
   const mentionPicker = useMentionPicker({
-    roomId,
+    loadMembers,
     currentUserId,
     draft,
     caret,
@@ -136,6 +144,7 @@ export function MessageComposer({
             className="relative block max-h-36 min-h-10 scrollbar-thin scrollbar-gutter-stable"
             rows={1}
             value={draft.text}
+            readOnly={isReadOnly}
             onChange={(event) => {
               const { value, selectionEnd } = event.target
               setCaret(selectionEnd)

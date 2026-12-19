@@ -18,7 +18,6 @@ import com.polarishb.pabal.messenger.domain.exception.MessageNotFoundException;
 import com.polarishb.pabal.messenger.domain.model.Message;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
@@ -54,12 +53,7 @@ public class MessageSendSupport {
         );
     }
 
-    public MessageState loadDuplicate(SendableCommand command) {
-        return findDuplicate(command)
-                .orElseThrow(() -> new MessageNotFoundException(command.clientMessageId()));
-    }
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional
     public MessageState send(PersistedChatRoom persistedChatRoom, Message message) {
         if (!chatRoomMemberWriteRepository.lockActiveMember(
                 message.getTenantId(),
@@ -109,6 +103,7 @@ public class MessageSendSupport {
 
     private SendMessageResult toResult(MessageState message, boolean duplicated) {
         return new SendMessageResult(
+                message.chatRoomId(),
                 message.id(),
                 message.sequence(),
                 message.clientMessageId(),

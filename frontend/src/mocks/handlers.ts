@@ -5,7 +5,7 @@ import type {
   CreateChannelRoomRequest,
   CreateGroupRoomRequest,
   EditMessageRequest,
-  GetOrCreateDirectRoomRequest,
+  SendDirectMessageRequest,
   MarkReadRequest,
   SendMessageRequest,
   UUID,
@@ -111,13 +111,20 @@ export const handlers = [
       return principal
     }
 
-    const body = await request.json() as GetOrCreateDirectRoomRequest
+    const body = await request.json() as SendDirectMessageRequest
 
     if (!body.participantId || body.participantId === principal.userId) {
       return errorResponse(400, 'MOCK400', 'A different participantId is required', new URL(request.url).pathname)
     }
 
-    return HttpResponse.json(mockDb.getOrCreateDirectRoom(principal, body.participantId))
+    const result = mockDb.sendDirectMessage(principal, body)
+
+    if (!result) {
+      return errorResponse(404, 'MOCK404', 'Room not found', new URL(request.url).pathname)
+    }
+
+    emitRoomEvent(result.event)
+    return HttpResponse.json(result.response)
   }),
 
   http.post(apiPaths.groupRooms(), async ({ request }) => {

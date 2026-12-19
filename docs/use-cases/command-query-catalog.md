@@ -47,6 +47,7 @@ workspace를 만들면 생성자를 `OWNER` 멤버로 함께 저장한다.
 | 작업 | HTTP | STOMP | Handler | Event |
 | --- | --- | --- | --- | --- |
 | 메시지 전송 | `POST /api/v1/chat-rooms/{chatRoomId}/messages` | `/app/chat.message.send` | `SendMessageCommandHandler` | `MessageSentEvent` |
+| 상대에게 전송 | `POST /api/v1/chat-rooms/direct` | | `DirectMessageFacade`가 `GetOrCreateDirectRoomCommandHandler`와 `SendMessageCommandHandler`를 차례로 호출 | `MessageSentEvent`. 방을 만들거나 다시 참여하면 `MembersAddedEvent`, `MemberJoinedEvent` |
 | 답장 | `POST .../messages/{replyToMessageId}/replies` | | `SendReplyCommandHandler` | `MessageSentEvent` |
 | 수정 | `PATCH .../messages/{messageId}` | `/app/chat.message.edit` | `EditMessageCommandHandler` | `MessageEditedEvent` |
 | 삭제 | `DELETE .../messages/{messageId}` | `/app/chat.message.delete` | `DeleteMessageCommandHandler` | `MessageDeletedEvent` |
@@ -55,7 +56,6 @@ workspace를 만들면 생성자를 `OWNER` 멤버로 함께 저장한다.
 | 입력 중 | | `/app/chat.typing.start`, `/app/chat.typing.stop` | `SendTypingCommandHandler` | 없음. 바로 전송 |
 | 참여 | `PUT .../members/me` | | `JoinRoomCommandHandler` | `MemberJoinedEvent` |
 | 나가기 | `DELETE .../members/me` | | `LeaveRoomCommandHandler` | `MemberLeftEvent` |
-| 1:1 대화방 | `POST /api/v1/chat-rooms/direct` | | `GetOrCreateDirectRoomCommandHandler` | `MembersAddedEvent`, `MemberJoinedEvent` |
 | 그룹 생성 | `POST /api/v1/chat-rooms/groups` | | `CreateGroupRoomCommandHandler` | `MembersAddedEvent` |
 | 채널 생성 | `POST /api/v1/chat-rooms/channels` | | `CreateChannelRoomCommandHandler` | `MembersAddedEvent` |
 | 채널 삭제 예약 | `PUT .../deletion-schedule` | | `ScheduleRoomDeletionCommandHandler` | 없음 |
@@ -68,7 +68,7 @@ workspace를 만들면 생성자를 `OWNER` 멤버로 함께 저장한다.
 
 삭제 예정 시각이 지난 채널은 `ChannelDeletionScheduler`가 `DeleteDueRoomsCommandHandler`로 삭제하고 `RoomDeletedEvent`를 발행한다. 채널마다 별도 transaction을 쓴다. 한 채널이 실패해도 나머지는 삭제하고, 실패한 채널은 다음 주기에 다시 시도한다.
 
-`MembersAddedEvent`는 room event가 아니라 추가된 멤버에게 보내는 [구독 시작 알림](../realtime/stomp-guide.md#구독-시작-알림)이 된다. 참여 중인 1:1 대화방을 반환할 때는 발행하지 않는다. 나갔던 1:1 대화방에 돌아오면 `MemberJoinedEvent`와 함께 발행한다.
+`MembersAddedEvent`는 room event가 아니라 추가된 멤버에게 보내는 [구독 시작 알림](../realtime/stomp-guide.md#구독-시작-알림)이 된다. 참여 중인 1:1 대화방에 보낼 때는 발행하지 않는다. 나갔던 1:1 대화방에 돌아오면 `MemberJoinedEvent`와 함께 발행한다.
 
 event가 없는 작업은 다른 client에 실시간으로 알리지 않는다.
 

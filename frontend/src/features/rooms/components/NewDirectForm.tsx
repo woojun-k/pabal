@@ -6,19 +6,17 @@ import { Button } from '@/shared/ui/button'
 import { Field, FieldGroup, FieldLabel } from '@/shared/ui/field'
 import { Input } from '@/shared/ui/input'
 import { isUuid } from '@/shared/utils/uuid'
-import { useRoomStore } from '../roomStore'
 
-type CreateDirectRoomFormProps = {
-  onCreated: (roomId: UUID) => void
+type NewDirectFormProps = {
+  onSubmit: (participantId: UUID) => void
 }
 
-export function CreateDirectRoomForm({ onCreated }: CreateDirectRoomFormProps) {
-  const isMutating = useRoomStore((state) => state.isMutating)
-  const createDirectRoom = useRoomStore((state) => state.createDirectRoom)
-  const [participantId, setParticipantId] = useState('')
+export function NewDirectForm({ onSubmit }: NewDirectFormProps) {
+  const [value, setValue] = useState('')
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    const participantId = value.trim().toLowerCase()
 
     if (!isUuid(participantId)) {
       notify({
@@ -29,12 +27,7 @@ export function CreateDirectRoomForm({ onCreated }: CreateDirectRoomFormProps) {
       return
     }
 
-    const roomId = await createDirectRoom({ participantId })
-
-    if (roomId) {
-      onCreated(roomId)
-      notify({ kind: 'success', title: '대화방이 준비되었습니다', message: roomId })
-    }
+    onSubmit(participantId)
   }
 
   return (
@@ -46,14 +39,14 @@ export function CreateDirectRoomForm({ onCreated }: CreateDirectRoomFormProps) {
           </FieldLabel>
           <Input
             id="participant-id"
-            value={participantId}
-            onChange={(event) => setParticipantId(event.target.value)}
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
             placeholder="Participant UUID"
             spellCheck={false}
           />
         </Field>
-        <Button type="submit" size="sm" disabled={isMutating}>
-          만들기
+        <Button type="submit" size="sm">
+          대화 열기
         </Button>
       </FieldGroup>
     </form>

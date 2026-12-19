@@ -3,6 +3,7 @@ import { BellIcon, CheckCheckIcon, EllipsisIcon, SearchIcon } from 'lucide-react
 import { notify } from '@/features/notifications/notifications'
 import { RoomTypeIcon } from '@/features/rooms/components/RoomTypeIcon'
 import { roomDisplayName } from '@/features/rooms/roomName'
+import { listRoomMembers } from '@/features/rooms/roomsApi'
 import { useRoomStore } from '@/features/rooms/roomStore'
 import { TypingIndicator } from '@/features/typing/components/TypingIndicator'
 import { useTypingSender } from '@/features/typing/useTypingSender'
@@ -53,6 +54,8 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
   useEffect(() => {
     void loadMessages(roomId)
   }, [loadMessages, roomId])
+
+  const loadMembers = useCallback(() => listRoomMembers(roomId), [roomId])
 
   const handleLoadBefore = useCallback(
     (sequence: number) => loadMessagesBefore(roomId, sequence),
@@ -164,7 +167,7 @@ export function MessagePanel({ room, currentUserId }: MessagePanelProps) {
       </div>
       <TypingIndicator />
       <MessageComposer
-        roomId={roomId}
+        loadMembers={loadMembers}
         currentUserId={currentUserId}
         draft={draft}
         placeholder={`${title} 에 메시지 보내기`}

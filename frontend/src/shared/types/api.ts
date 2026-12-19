@@ -71,6 +71,7 @@ export type SendMessageRequest = {
 export type SendReplyRequest = SendMessageRequest
 
 export type SendMessageResponse = {
+  chatRoomId: UUID
   messageId: UUID
   sequence: number
   clientMessageId: UUID
@@ -103,12 +104,8 @@ export type UnreadCountResponse = {
   unreadCount: number
 }
 
-export type GetOrCreateDirectRoomRequest = {
+export type SendDirectMessageRequest = SendMessageRequest & {
   participantId: UUID
-}
-
-export type GetOrCreateDirectRoomResponse = {
-  chatRoomId: UUID
 }
 
 export type CreateGroupRoomRequest = {

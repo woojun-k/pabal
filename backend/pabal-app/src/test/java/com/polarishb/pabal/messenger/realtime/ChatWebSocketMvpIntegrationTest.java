@@ -215,7 +215,9 @@ class ChatWebSocketMvpIntegrationTest {
 
     @Test
     void direct_room_members_are_told_to_subscribe_when_room_is_created() throws Exception {
-        assertMembersToldToSubscribe("/api/v1/chat-rooms/direct", "{\"participantId\":\"%s\"}");
+        assertMembersToldToSubscribe("/api/v1/chat-rooms/direct", """
+                {"participantId":"%s","clientMessageId":"7d0c4f5e-3b0a-4c57-9a53-0f6f5d6f9a11","content":"hello"}
+                """);
     }
 
     @Test
@@ -234,26 +236,23 @@ class ChatWebSocketMvpIntegrationTest {
             BlockingQueue<Map<String, Object>> control = new LinkedBlockingQueue<>();
             session.subscribe("/user/queue/chat.control", mapFrameHandler(control));
             awaitSubscriptionCount("/user/queue/chat.control", 1);
-            String openDirectRoom = "{\"participantId\":\"%s\"}".formatted(partnerId);
 
-            HttpResponse<String> created = authenticatedPost("/api/v1/chat-rooms/direct", openDirectRoom, token);
+            HttpResponse<String> created = sendDirectMessage(partnerId, token);
             Map<String, Object> firstGrant = control.poll(10, TimeUnit.SECONDS);
             assertThat(firstGrant).isNotNull().containsKey("grantedAt");
             String roomPath = "/api/v1/chat-rooms/" + firstGrant.get("chatRoomId");
             assertThat(authenticatedDelete(roomPath + "/members/me", token).statusCode()).isEqualTo(204);
             assertThat(control.poll(10, TimeUnit.SECONDS)).isNotNull().containsKey("revokedAt");
 
-            HttpResponse<String> reopened = authenticatedPost("/api/v1/chat-rooms/direct", openDirectRoom, token);
+            HttpResponse<String> reopened = sendDirectMessage(partnerId, token);
 
-            assertThat(reopened.body()).isEqualTo(created.body());
+            assertThat(idIn(reopened, "chatRoomId")).isEqualTo(idIn(created, "chatRoomId"));
             assertThat(control.poll(10, TimeUnit.SECONDS)).isNotNull()
                     .containsEntry("chatRoomId", firstGrant.get("chatRoomId"))
                     .containsKey("grantedAt");
-            String message = "{\"clientMessageId\":\"%s\",\"content\":\"hello again\"}".formatted(UUID.randomUUID());
-            assertThat(authenticatedPost(roomPath + "/messages", message, token).statusCode()).isBetween(200, 201);
 
-            // 참여 중일 때 다시 열면 아무것도 바뀌지 않는다.
-            authenticatedPost("/api/v1/chat-rooms/direct", openDirectRoom, token);
+            // 참여 중일 때 다시 보내면 참여 상태는 바뀌지 않는다.
+            sendDirectMessage(partnerId, token);
             assertNoRoomEvent(control);
         } finally {
             disconnect(session);
@@ -645,6 +644,14 @@ class ChatWebSocketMvpIntegrationTest {
             disconnect(controlSession);
             controlClient.close();
         }
+    }
+
+    private HttpResponse<String> sendDirectMessage(UUID participantId, String token) throws Exception {
+        HttpResponse<String> response = authenticatedPost("/api/v1/chat-rooms/direct", """
+                {"participantId":"%s","clientMessageId":"%s","content":"hello"}
+                """.formatted(participantId, UUID.randomUUID()), token);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return response;
     }
 
     private static String idIn(HttpResponse<String> response, String field) {

@@ -11,25 +11,26 @@ import {
 } from '@/shared/ui/sidebar'
 import { Spinner } from '@/shared/ui/spinner'
 import { useDirectRooms, useRoomStore } from '../roomStore'
-import { CreateDirectRoomForm } from './CreateDirectRoomForm'
+import { NewDirectForm } from './NewDirectForm'
 import { RoomGroup } from './RoomGroup'
 import { RoomMenu } from './RoomMenu'
 
 type RoomSidebarProps = {
   onSelectRoom: (roomId: UUID) => void
+  onStartDirect: (participantId: UUID) => void
 }
 
-export function RoomSidebar({ onSelectRoom }: RoomSidebarProps) {
+export function RoomSidebar({ onSelectRoom, onStartDirect }: RoomSidebarProps) {
   const { rooms, activeRoomId, isFetching, error, loadRooms } = useRoomStore()
   const { setOpenMobile } = useSidebar()
   const [isCreateOpen, setIsCreateOpen] = useState(false)
   const channels = useMemo(() => rooms.filter((room) => room.type === 'CHANNEL'), [rooms])
   const directRooms = useDirectRooms()
 
-  const handleCreated = (roomId: UUID) => {
+  const handleStartDirect = (participantId: UUID) => {
     setIsCreateOpen(false)
     setOpenMobile(false)
-    onSelectRoom(roomId)
+    onStartDirect(participantId)
   }
 
   return (
@@ -63,7 +64,7 @@ export function RoomSidebar({ onSelectRoom }: RoomSidebarProps) {
           </SidebarGroupAction>
         }
       >
-        {isCreateOpen && <CreateDirectRoomForm onCreated={handleCreated} />}
+        {isCreateOpen && <NewDirectForm onSubmit={handleStartDirect} />}
         <RoomMenu
           rooms={directRooms}
           activeRoomId={activeRoomId}

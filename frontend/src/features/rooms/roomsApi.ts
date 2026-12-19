@@ -4,11 +4,11 @@ import type {
   CreateChannelRoomRequest,
   CreateGroupRoomRequest,
   CreateRoomResponse,
-  GetOrCreateDirectRoomRequest,
-  GetOrCreateDirectRoomResponse,
   MarkReadRequest,
   RoomMemberResponse,
   RoomResponse,
+  SendDirectMessageRequest,
+  SendMessageResponse,
   UUID,
 } from '../../shared/types/api'
 
@@ -19,11 +19,9 @@ export const listRooms = async () => {
   return response.data.filter((room) => room.status === 'ACTIVE')
 }
 
-export const getOrCreateDirectRoom = async (request: GetOrCreateDirectRoomRequest) => {
-  const response = await httpClient.post<GetOrCreateDirectRoomResponse>(
-    apiPaths.directRooms(),
-    request,
-  )
+/* 상대에게 메시지를 보낸다. 1:1 대화방이 없으면 서버가 메시지와 함께 만든다 */
+export const sendDirectMessage = async (request: SendDirectMessageRequest) => {
+  const response = await httpClient.post<SendMessageResponse>(apiPaths.directRooms(), request)
   return response.data
 }
 

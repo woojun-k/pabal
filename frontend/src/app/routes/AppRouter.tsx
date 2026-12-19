@@ -2,7 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { SettingsPage } from '@/app/pages/SettingsPage'
 import { SettingsSidebar } from '@/features/auth/components/SettingsSidebar'
 import { ContactsRoute, ContactsSidebarRoute } from './ContactsRoute'
-import { MessagesRoute, MessagesSidebarRoute } from './MessagesRoute'
+import { MessagesRoute, MessagesSidebarRoute, NewDirectRoute } from './MessagesRoute'
 import { RootRedirect } from './RootRedirect'
 import { SectionLayout } from './SectionLayout'
 import { SessionGuard } from './SessionGuard'
@@ -23,6 +23,7 @@ export function AppRouter() {
             <Route element={<SessionGuard />}>
               <Route path="/rooms" element={<MessagesRoute />} />
               <Route path="/rooms/:roomId" element={<MessagesRoute />} />
+              <Route path="/rooms/new/:participantId" element={<NewDirectRoute />} />
             </Route>
           </Route>
           <Route element={<SectionLayout section="contacts" sidebar={<ContactsSidebarRoute />} />}>
