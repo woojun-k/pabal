@@ -29,6 +29,7 @@ export type MessageSentRealtimePayload = {
   sequence: number
   senderId: UUID
   clientMessageId: UUID
+  replyToMessageId: UUID | null
   content: string
   createdAt: Instant
 }

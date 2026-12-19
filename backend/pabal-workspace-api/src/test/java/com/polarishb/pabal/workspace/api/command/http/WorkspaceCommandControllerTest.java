@@ -2,8 +2,13 @@ package com.polarishb.pabal.workspace.api.command.http;
 
 import com.polarishb.pabal.security.authentication.PabalPrincipal;
 import com.polarishb.pabal.workspace.api.command.mapper.WorkspaceCommandMapper;
+import com.polarishb.pabal.workspace.application.command.handler.AddWorkspaceMemberCommandHandler;
 import com.polarishb.pabal.workspace.application.command.handler.CreateWorkspaceCommandHandler;
+import com.polarishb.pabal.workspace.application.command.handler.RemoveWorkspaceMemberCommandHandler;
+import com.polarishb.pabal.workspace.application.command.input.AddWorkspaceMemberCommand;
 import com.polarishb.pabal.workspace.application.command.input.CreateWorkspaceCommand;
+import com.polarishb.pabal.workspace.application.command.input.RemoveWorkspaceMemberCommand;
+import com.polarishb.pabal.workspace.application.command.output.AddWorkspaceMemberResult;
 import com.polarishb.pabal.workspace.application.command.output.CreateWorkspaceResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +26,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -29,6 +35,10 @@ class WorkspaceCommandControllerTest {
 
     private final CreateWorkspaceCommandHandler createWorkspaceCommandHandler =
             mock(CreateWorkspaceCommandHandler.class);
+    private final AddWorkspaceMemberCommandHandler addWorkspaceMemberCommandHandler =
+            mock(AddWorkspaceMemberCommandHandler.class);
+    private final RemoveWorkspaceMemberCommandHandler removeWorkspaceMemberCommandHandler =
+            mock(RemoveWorkspaceMemberCommandHandler.class);
 
     private MockMvc mockMvc;
 
@@ -36,7 +46,9 @@ class WorkspaceCommandControllerTest {
     void setUp() {
         WorkspaceCommandController controller = new WorkspaceCommandController(
                 new WorkspaceCommandMapper(),
-                createWorkspaceCommandHandler
+                createWorkspaceCommandHandler,
+                addWorkspaceMemberCommandHandler,
+                removeWorkspaceMemberCommandHandler
         );
 
         LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
@@ -104,6 +116,51 @@ class WorkspaceCommandControllerTest {
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(createWorkspaceCommandHandler);
+    }
+
+    @Test
+    void member_requests_take_tenant_and_requester_from_principal() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID requesterId = UUID.randomUUID();
+        UUID workspaceId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        Instant joinedAt = Instant.parse("2026-06-19T00:00:00Z");
+        when(addWorkspaceMemberCommandHandler.handle(
+                new AddWorkspaceMemberCommand(tenantId, requesterId, workspaceId, userId)
+        )).thenReturn(new AddWorkspaceMemberResult(workspaceId, userId, "MEMBER", joinedAt));
+
+        mockMvc.perform(
+                        post("/api/v1/workspaces/{workspaceId}/members", workspaceId)
+                                .principal(authentication(tenantId, requesterId))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"userId\": \"%s\"}".formatted(userId))
+                )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.workspaceId").value(workspaceId.toString()))
+                .andExpect(jsonPath("$.userId").value(userId.toString()))
+                .andExpect(jsonPath("$.role").value("MEMBER"))
+                .andExpect(jsonPath("$.joinedAt").value(joinedAt.toString()));
+
+        mockMvc.perform(
+                        delete("/api/v1/workspaces/{workspaceId}/members/{userId}", workspaceId, userId)
+                                .principal(authentication(tenantId, requesterId))
+                )
+                .andExpect(status().isNoContent());
+        verify(removeWorkspaceMemberCommandHandler)
+                .handle(new RemoveWorkspaceMemberCommand(tenantId, requesterId, workspaceId, userId));
+    }
+
+    @Test
+    void add_member_rejects_missing_user_id() throws Exception {
+        mockMvc.perform(
+                        post("/api/v1/workspaces/{workspaceId}/members", UUID.randomUUID())
+                                .principal(authentication(UUID.randomUUID(), UUID.randomUUID()))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}")
+                )
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(addWorkspaceMemberCommandHandler);
     }
 
     private Authentication authentication(UUID tenantId, UUID userId) {

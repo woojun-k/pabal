@@ -26,6 +26,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -60,7 +61,7 @@ class CreateGroupRoomCommandHandlerTest {
         when(participantPolicy.validateGroupParticipants(tenantId, requesterId, participantIds))
                 .thenReturn(participantIds);
         when(clockPort.now()).thenReturn(now);
-        when(creationSupport.saveRoom(any(ChatRoom.class)))
+        when(creationSupport.create(any(ChatRoom.class), eq(participantIds)))
                 .thenAnswer(invocation -> persistedRoom(invocation.getArgument(0), chatRoomId));
 
         when(participantDirectoryPort.findDisplayNames(tenantId, Set.copyOf(participantIds)))
@@ -76,17 +77,8 @@ class CreateGroupRoomCommandHandlerTest {
         assertThat(result.roomName()).isEqualTo("가온, 나래");
 
         ArgumentCaptor<ChatRoom> roomCaptor = ArgumentCaptor.forClass(ChatRoom.class);
-        verify(creationSupport).saveRoom(roomCaptor.capture());
+        verify(creationSupport).create(roomCaptor.capture(), eq(participantIds));
         assertThat(roomCaptor.getValue().getName().valueOrNull()).isNull();
-
-        verify(creationSupport).addMembers(
-                tenantId,
-                chatRoomId,
-                requesterId,
-                participantIds,
-                now,
-                0L
-        );
     }
 
     @Test

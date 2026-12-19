@@ -74,6 +74,20 @@ class PabalJwtAuthenticationConverterTest {
     }
 
     @Test
+    void convert_ignores_keycloak_roles_of_other_clients() {
+        Jwt jwt = jwt(UUID.randomUUID(), UUID.randomUUID(), Map.of(
+                "resource_access", Map.of(
+                        "pabal-api", Map.of("roles", List.of("channel-owner")),
+                        "billing", Map.of("roles", List.of("tenant-admin"))
+                )
+        ));
+
+        assertThat(converter.convert(jwt).getAuthorities())
+                .extracting("authority")
+                .containsExactly("ROLE_CHANNEL_OWNER");
+    }
+
+    @Test
     void convert_normalizes_scoped_roles_for_rbac_matching() {
         UUID userId = UUID.randomUUID();
         UUID tenantId = UUID.randomUUID();

@@ -54,6 +54,28 @@ public class WorkspaceMemberRepositoryImpl implements WorkspaceMemberRepository 
     }
 
     @Override
+    public Optional<PersistedWorkspaceMember> findByTenantIdAndWorkspaceIdAndUserId(
+            UUID tenantId,
+            UUID workspaceId,
+            UUID userId
+    ) {
+        return jpaRepository.findByTenantIdAndWorkspaceIdAndUserId(tenantId, workspaceId, userId)
+                .map(WorkspaceMemberEntity::toState)
+                .map(WorkspaceMemberPersistenceMapper::toPersisted);
+    }
+
+    @Override
+    public boolean existsAnotherActiveOwner(UUID tenantId, UUID workspaceId, UUID userId) {
+        return jpaRepository.existsByTenantIdAndWorkspaceIdAndUserIdNotAndRoleAndStatus(
+                tenantId,
+                workspaceId,
+                userId,
+                WorkspaceRole.OWNER,
+                WorkspaceMemberStatus.ACTIVE
+        );
+    }
+
+    @Override
     public boolean existsActiveMember(UUID tenantId, UUID workspaceId, UUID userId) {
         return jpaRepository.existsByTenantIdAndWorkspaceIdAndUserIdAndStatus(
                 tenantId,
@@ -78,6 +100,13 @@ public class WorkspaceMemberRepositoryImpl implements WorkspaceMemberRepository 
                 userIds,
                 WorkspaceMemberStatus.ACTIVE
         ));
+    }
+
+    @Override
+    public Set<UUID> lockActiveMembers(UUID tenantId, UUID workspaceId, Set<UUID> userIds) {
+        return userIds.isEmpty()
+                ? Set.of()
+                : Set.copyOf(jpaRepository.lockActiveMembers(tenantId, workspaceId, userIds));
     }
 
     @Override

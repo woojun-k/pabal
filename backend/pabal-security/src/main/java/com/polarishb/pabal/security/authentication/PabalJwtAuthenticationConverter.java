@@ -113,15 +113,13 @@ public class PabalJwtAuthenticationConverter implements Converter<Jwt, AbstractA
         }
     }
 
+    /**
+     * 같은 realm의 다른 client에 부여한 역할이 Pabal 권한이 되지 않도록, audience와 ID가 같은 client의 역할만 쓴다.
+     */
     private void addKeycloakResourceRoles(List<String> authorities, Object claim) {
-        if (!(claim instanceof Map<?, ?> resourceAccess)) {
-            return;
-        }
-
-        for (Object resource : resourceAccess.values()) {
-            if (resource instanceof Map<?, ?> resourceClaims) {
-                addRoles(authorities, resourceClaims.get("roles"));
-            }
+        if (claim instanceof Map<?, ?> resourceAccess
+                && resourceAccess.get(properties.audience()) instanceof Map<?, ?> client) {
+            addRoles(authorities, client.get("roles"));
         }
     }
 

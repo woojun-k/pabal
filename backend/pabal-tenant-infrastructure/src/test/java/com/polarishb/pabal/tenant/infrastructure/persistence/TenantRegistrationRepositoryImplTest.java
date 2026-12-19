@@ -4,6 +4,7 @@ import com.polarishb.pabal.support.AbstractTenantPostgresDataJpaTest;
 import com.polarishb.pabal.tenant.application.port.out.persistence.TenantRegistrationRepository;
 import com.polarishb.pabal.tenant.contract.persistence.PersistedTenantRegistration;
 import com.polarishb.pabal.tenant.contract.persistence.TenantRegistrationPersistenceMapper;
+import com.polarishb.pabal.tenant.domain.exception.TenantDomainAlreadyRegisteredException;
 import com.polarishb.pabal.tenant.domain.model.TenantRegistration;
 import com.polarishb.pabal.tenant.domain.model.type.TenantRegistrationStatus;
 import com.polarishb.pabal.tenant.domain.model.vo.TenantDomainName;
@@ -16,6 +17,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TenantRegistrationRepositoryImplTest extends AbstractTenantPostgresDataJpaTest {
 
@@ -48,6 +50,19 @@ class TenantRegistrationRepositoryImplTest extends AbstractTenantPostgresDataJpa
         assertThat(found).isPresent();
         assertThat(found.orElseThrow().state().id()).isEqualTo(saved.state().id());
         assertThat(tenantRegistrationRepository.existsOpenByDomainName(new TenantDomainName("example.com"))).isTrue();
+    }
+
+    @Test
+    void append_rejects_domain_with_an_open_registration() {
+        Instant now = Instant.parse("2026-06-19T00:00:00Z");
+        TenantRegistration registration = TenantRegistration.request(
+                "Acme", "example.com", "abcdefghijklmnopqrstuvwxyzABCDEF", now, now.plus(Duration.ofDays(7)));
+        PersistedTenantRegistration draft = new PersistedTenantRegistration(
+                registration, TenantRegistrationPersistenceMapper.toState(registration, null));
+        tenantRegistrationRepository.append(draft);
+
+        assertThatThrownBy(() -> tenantRegistrationRepository.append(draft))
+                .isInstanceOf(TenantDomainAlreadyRegisteredException.class);
     }
 
     @Test

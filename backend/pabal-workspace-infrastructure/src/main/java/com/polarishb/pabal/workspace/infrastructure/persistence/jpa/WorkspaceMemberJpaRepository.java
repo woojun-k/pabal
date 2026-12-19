@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -15,6 +16,14 @@ public interface WorkspaceMemberJpaRepository extends JpaRepository<WorkspaceMem
 
     Optional<WorkspaceMemberEntity> findByTenantIdAndId(UUID tenantId, UUID id);
 
+    Optional<WorkspaceMemberEntity> findByTenantIdAndWorkspaceIdAndUserId(UUID tenantId, UUID workspaceId, UUID userId);
+    boolean existsByTenantIdAndWorkspaceIdAndUserIdNotAndRoleAndStatus(
+            UUID tenantId,
+            UUID workspaceId,
+            UUID userId,
+            WorkspaceRole role,
+            WorkspaceMemberStatus status
+    );
     boolean existsByTenantIdAndWorkspaceIdAndUserIdAndStatus(
             UUID tenantId,
             UUID workspaceId,
@@ -35,6 +44,22 @@ public interface WorkspaceMemberJpaRepository extends JpaRepository<WorkspaceMem
             @Param("workspaceId") UUID workspaceId,
             @Param("userIds") Set<UUID> userIds,
             @Param("status") WorkspaceMemberStatus status
+    );
+
+    @Query(value = """
+            SELECT user_id
+              FROM workspace_member
+             WHERE tenant_id = :tenantId
+               AND workspace_id = :workspaceId
+               AND user_id IN (:userIds)
+               AND status = 'ACTIVE'
+             ORDER BY user_id
+               FOR SHARE
+            """, nativeQuery = true)
+    List<UUID> lockActiveMembers(
+            @Param("tenantId") UUID tenantId,
+            @Param("workspaceId") UUID workspaceId,
+            @Param("userIds") Set<UUID> userIds
     );
 
     @Query("""

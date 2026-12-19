@@ -36,6 +36,7 @@ class MessageEventListenerTest {
         UUID messageId = UUID.randomUUID();
         UUID senderId = UUID.randomUUID();
         UUID clientMessageId = UUID.randomUUID();
+        UUID replyToMessageId = UUID.randomUUID();
         long sequence = 21L;
         long version = 5L;
         Instant createdAt = Instant.parse("2026-04-08T01:00:00Z");
@@ -47,6 +48,7 @@ class MessageEventListenerTest {
                         chatRoomId,
                         senderId,
                         clientMessageId,
+                        replyToMessageId,
                         sequence,
                         "hello",
                         createdAt,
@@ -61,6 +63,7 @@ class MessageEventListenerTest {
                 sequence,
                 senderId,
                 clientMessageId,
+                replyToMessageId,
                 "hello",
                 createdAt
         ));

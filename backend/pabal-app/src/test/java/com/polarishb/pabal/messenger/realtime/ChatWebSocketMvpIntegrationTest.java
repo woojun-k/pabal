@@ -3,6 +3,7 @@ package com.polarishb.pabal.messenger.realtime;
 import com.polarishb.pabal.messenger.application.command.handler.DeleteDueRoomsCommandHandler;
 import com.polarishb.pabal.messenger.application.command.input.DeleteDueRoomsCommand;
 import com.polarishb.pabal.support.PabalSpringBootIntegrationTest;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -18,8 +19,6 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
-import org.springframework.web.socket.sockjs.client.SockJsClient;
-import org.springframework.web.socket.sockjs.client.WebSocketTransport;
 
 import javax.sql.DataSource;
 import java.lang.reflect.Type;
@@ -27,14 +26,18 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.WebSocket;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
@@ -65,6 +68,16 @@ class ChatWebSocketMvpIntegrationTest {
 
     @Autowired
     private DeleteDueRoomsCommandHandler deleteDueRooms;
+
+    /** 남은 구독은 다음 테스트의 {@link #awaitSubscriptionCount}를 구독이 준비되기 전에 통과시킨다. */
+    @AfterEach
+    void awaitAllSessionsClosed() {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (simpUserRegistry.getUserCount() > 0) {
+            assertThat(System.nanoTime()).as("STOMP sessions closed by the test").isLessThan(deadline);
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(25));
+        }
+    }
 
     @Test
     void stomp_send_edit_delete_broadcasts_events_to_sender_and_receiver() throws Exception {
@@ -203,6 +216,86 @@ class ChatWebSocketMvpIntegrationTest {
     @Test
     void direct_room_members_are_told_to_subscribe_when_room_is_created() throws Exception {
         assertMembersToldToSubscribe("/api/v1/chat-rooms/direct", "{\"participantId\":\"%s\"}");
+    }
+
+    @Test
+    void member_who_left_direct_room_can_open_it_again() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID memberId = UUID.randomUUID();
+        UUID partnerId = UUID.randomUUID();
+        insertActiveTenantWithUser(tenantId, memberId, "Member");
+        insertActiveTenantUser(tenantId, partnerId, "Partner");
+        StompTestClient client = stompClient();
+        StompSession session = null;
+
+        try {
+            String token = tokenFor(memberId, tenantId);
+            session = connect(client.client(), token);
+            BlockingQueue<Map<String, Object>> control = new LinkedBlockingQueue<>();
+            session.subscribe("/user/queue/chat.control", mapFrameHandler(control));
+            awaitSubscriptionCount("/user/queue/chat.control", 1);
+            String openDirectRoom = "{\"participantId\":\"%s\"}".formatted(partnerId);
+
+            HttpResponse<String> created = authenticatedPost("/api/v1/chat-rooms/direct", openDirectRoom, token);
+            Map<String, Object> firstGrant = control.poll(10, TimeUnit.SECONDS);
+            assertThat(firstGrant).isNotNull().containsKey("grantedAt");
+            String roomPath = "/api/v1/chat-rooms/" + firstGrant.get("chatRoomId");
+            assertThat(authenticatedDelete(roomPath + "/members/me", token).statusCode()).isEqualTo(204);
+            assertThat(control.poll(10, TimeUnit.SECONDS)).isNotNull().containsKey("revokedAt");
+
+            HttpResponse<String> reopened = authenticatedPost("/api/v1/chat-rooms/direct", openDirectRoom, token);
+
+            assertThat(reopened.body()).isEqualTo(created.body());
+            assertThat(control.poll(10, TimeUnit.SECONDS)).isNotNull()
+                    .containsEntry("chatRoomId", firstGrant.get("chatRoomId"))
+                    .containsKey("grantedAt");
+            String message = "{\"clientMessageId\":\"%s\",\"content\":\"hello again\"}".formatted(UUID.randomUUID());
+            assertThat(authenticatedPost(roomPath + "/messages", message, token).statusCode()).isBetween(200, 201);
+
+            // 참여 중일 때 다시 열면 아무것도 바뀌지 않는다.
+            authenticatedPost("/api/v1/chat-rooms/direct", openDirectRoom, token);
+            assertNoRoomEvent(control);
+        } finally {
+            disconnect(session);
+            client.close();
+        }
+    }
+
+    @Test
+    void reply_event_identifies_the_message_it_replies_to() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID chatRoomId = UUID.randomUUID();
+        UUID senderId = UUID.randomUUID();
+        UUID receiverId = UUID.randomUUID();
+        insertActiveRoomWithMembers(tenantId, chatRoomId, senderId, receiverId);
+        StompTestClient client = stompClient();
+        StompSession session = null;
+
+        try {
+            String token = tokenFor(senderId, tenantId);
+            session = connect(client.client(), token);
+            BlockingQueue<Map<String, Object>> events = new LinkedBlockingQueue<>();
+            String topic = roomEventsTopic(tenantId, chatRoomId);
+            session.subscribe(topic, mapFrameHandler(events));
+            awaitSubscriptionCount(topic, 1);
+
+            sendMessage(session, tenantId, chatRoomId, UUID.randomUUID(), "question");
+            Map<String, Object> question = payload(awaitRoomEvent(events, "MESSAGE_SENT", tenantId, chatRoomId));
+            assertThat(question.get("replyToMessageId")).isNull();
+
+            authenticatedPost(
+                    "/api/v1/chat-rooms/%s/messages/%s/replies".formatted(chatRoomId, question.get("messageId")),
+                    "{\"clientMessageId\":\"%s\",\"content\":\"answer\"}".formatted(UUID.randomUUID()),
+                    token
+            );
+
+            Map<String, Object> answer = events.poll(10, TimeUnit.SECONDS);
+            assertThat(answer).isNotNull();
+            assertThat(payload(answer)).containsEntry("replyToMessageId", question.get("messageId"));
+        } finally {
+            disconnect(session);
+            client.close();
+        }
     }
 
     @Test
@@ -512,6 +605,52 @@ class ChatWebSocketMvpIntegrationTest {
                         tokenFor(leavingId, tenantId)
                 ).statusCode()).isEqualTo(204)
         );
+    }
+
+    @Test
+    void member_removed_from_workspace_stops_receiving_channel_events() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID ownerId = UUID.randomUUID();
+        UUID removedId = UUID.randomUUID();
+        insertActiveTenantWithUser(tenantId, ownerId, "Owner");
+        insertActiveTenantUser(tenantId, removedId, "Removed");
+        String ownerToken = tokenFor(ownerId, tenantId);
+        String removedToken = tokenFor(removedId, tenantId);
+        String workspaceId = idIn(authenticatedPost("/api/v1/workspaces", "{\"name\":\"Team\"}", ownerToken), "workspaceId");
+        String membersPath = "/api/v1/workspaces/" + workspaceId + "/members";
+        assertThat(authenticatedPost(membersPath, "{\"userId\":\"%s\"}".formatted(removedId), ownerToken).statusCode())
+                .isEqualTo(200);
+        UUID chatRoomId = UUID.fromString(idIn(authenticatedPost("/api/v1/chat-rooms/channels", """
+                {"workspaceId":"%s","channelName":"general","isPrivate":false,"participantIds":["%s"]}
+                """.formatted(workspaceId, removedId), ownerToken), "chatRoomId"));
+
+        StompTestClient controlClient = stompClient();
+        StompSession controlSession = null;
+        try {
+            BlockingQueue<Map<String, Object>> control = new LinkedBlockingQueue<>();
+            controlSession = connect(controlClient.client(), removedToken);
+            controlSession.subscribe("/user/queue/chat.control", mapFrameHandler(control));
+            awaitSubscriptionCount("/user/queue/chat.control", 1);
+
+            assertEventsStopAfter(tenantId, chatRoomId, ownerId, removedId, () -> {
+                control.clear();
+                assertThat(authenticatedDelete(membersPath + "/" + removedId, ownerToken).statusCode()).isEqualTo(204);
+            });
+
+            Map<String, Object> revocation = control.poll(10, TimeUnit.SECONDS);
+            assertThat(revocation).isNotNull();
+            assertThat(revocation.get("chatRoomId")).isEqualTo(chatRoomId.toString());
+            assertThat(revocation.get("revokedAt")).isNotNull();
+        } finally {
+            disconnect(controlSession);
+            controlClient.close();
+        }
+    }
+
+    private static String idIn(HttpResponse<String> response, String field) {
+        var matcher = Pattern.compile("\"" + field + "\"\\s*:\\s*\"([^\"]+)\"").matcher(response.body());
+        assertThat(matcher.find()).as("%s in %s", field, response.body()).isTrue();
+        return matcher.group(1);
     }
 
     @Test
@@ -881,6 +1020,76 @@ class ChatWebSocketMvpIntegrationTest {
     }
 
     @Test
+    void cancelled_subscriptions_do_not_receive_events_when_commands_arrive_back_to_back() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID chatRoomId = UUID.randomUUID();
+        UUID memberId = UUID.randomUUID();
+        insertActiveRoomWithMembers(tenantId, chatRoomId, memberId, UUID.randomUUID());
+        String topic = roomEventsTopic(tenantId, chatRoomId);
+
+        try (RawStompConnection connection = RawStompConnection.open(port, tokenFor(memberId, tenantId))) {
+            for (int i = 0; i < 50; i++) {
+                connection.send("SUBSCRIBE\nid:cancelled-" + i + "\ndestination:" + topic + "\n\n");
+                connection.send("UNSUBSCRIBE\nid:cancelled-" + i + "\n\n");
+            }
+            connection.send("SUBSCRIBE\nid:current\ndestination:" + topic + "\n\n");
+            awaitSubscriptionCount(topic, 1);
+
+            // 같은 연결로 보내야 앞의 구독과 해제를 모두 처리한 뒤에 메시지를 보낸다.
+            connection.send("SEND\ndestination:" + MESSAGE_SEND_DESTINATION + "\ncontent-type:application/json\n\n" + """
+                    {"tenantId": "%s", "chatRoomId": "%s", "clientMessageId": "%s", "content": "once"}
+                    """.formatted(tenantId, chatRoomId, UUID.randomUUID()));
+
+            assertThat(connection.subscriptionsReceiving("MESSAGE_SENT")).containsExactly("current");
+        }
+    }
+
+    @Test
+    void failed_command_does_not_block_the_next_command() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID chatRoomId = UUID.randomUUID();
+        UUID senderId = UUID.randomUUID();
+        insertActiveRoomWithMembers(tenantId, chatRoomId, senderId, UUID.randomUUID());
+        StompTestClient client = stompClient();
+        StompSession session = null;
+
+        try {
+            session = connect(client.client(), tokenFor(senderId, tenantId));
+            BlockingQueue<Map<String, Object>> errors = new LinkedBlockingQueue<>();
+            BlockingQueue<Map<String, Object>> events = new LinkedBlockingQueue<>();
+            session.subscribe("/user/queue/chat.errors", mapFrameHandler(errors));
+            session.subscribe(roomEventsTopic(tenantId, chatRoomId), mapFrameHandler(events));
+            awaitSubscriptionCount("/user/queue/chat.errors", 1);
+            awaitSubscriptionCount(roomEventsTopic(tenantId, chatRoomId), 1);
+
+            sendMessage(session, tenantId, UUID.randomUUID(), UUID.randomUUID(), "unknown room");
+            sendMessage(session, tenantId, chatRoomId, UUID.randomUUID(), "delivered");
+
+            awaitRoomEvent(events, "MESSAGE_SENT", tenantId, chatRoomId);
+            assertThat(errors.poll(10, TimeUnit.SECONDS)).containsEntry("code", "MSG404001");
+        } finally {
+            disconnect(session);
+            client.close();
+        }
+    }
+
+    @Test
+    void rejected_subscription_returns_an_error_frame_and_closes_the_connection() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID chatRoomId = UUID.randomUUID();
+        UUID nonMemberId = UUID.randomUUID();
+        insertActiveRoomWithMembers(tenantId, chatRoomId, UUID.randomUUID(), UUID.randomUUID());
+        insertActiveTenantUser(tenantId, nonMemberId, "Non Member");
+
+        try (RawStompConnection connection = RawStompConnection.open(port, tokenFor(nonMemberId, tenantId))) {
+            connection.send("SUBSCRIBE\nid:rejected\ndestination:" + roomEventsTopic(tenantId, chatRoomId) + "\n\n");
+
+            assertThat(connection.nextFrame()).startsWith("ERROR");
+            connection.awaitClosed();
+        }
+    }
+
+    @Test
     void stomp_non_member_subscribe_is_rejected() throws Exception {
         UUID tenantId = UUID.randomUUID();
         UUID chatRoomId = UUID.randomUUID();
@@ -1022,10 +1231,7 @@ class ChatWebSocketMvpIntegrationTest {
         scheduler.setThreadNamePrefix("stomp-test-");
         scheduler.initialize();
 
-        SockJsClient sockJsClient = new SockJsClient(List.of(
-                new WebSocketTransport(new StandardWebSocketClient())
-        ));
-        WebSocketStompClient stompClient = new WebSocketStompClient(sockJsClient);
+        WebSocketStompClient stompClient = new WebSocketStompClient(new StandardWebSocketClient());
         stompClient.setTaskScheduler(scheduler);
         stompClient.setMessageConverter(new JacksonJsonMessageConverter());
         return new StompTestClient(stompClient, scheduler);
@@ -1036,7 +1242,7 @@ class ChatWebSocketMvpIntegrationTest {
         connectHeaders.add(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken);
 
         return stompClient.connectAsync(
-                "http://localhost:" + port + "/ws",
+                "ws://localhost:" + port + "/ws",
                 new WebSocketHttpHeaders(),
                 connectHeaders,
                 new StompSessionHandlerAdapter() {
@@ -1473,6 +1679,79 @@ class ChatWebSocketMvpIntegrationTest {
     private void disconnect(StompSession session) {
         if (session != null && session.isConnected()) {
             session.disconnect();
+        }
+    }
+
+    /** 해제한 구독으로 온 frame은 StompSession이 버리므로, 받은 frame을 그대로 확인할 때 쓴다. */
+    private static final class RawStompConnection implements WebSocket.Listener, AutoCloseable {
+
+        private final BlockingQueue<String> frames = new LinkedBlockingQueue<>();
+        private final CountDownLatch closed = new CountDownLatch(1);
+        private final StringBuilder partialFrame = new StringBuilder();
+        private final HttpClient httpClient = HttpClient.newHttpClient();
+        private WebSocket socket;
+
+        static RawStompConnection open(int port, String accessToken) throws Exception {
+            RawStompConnection connection = new RawStompConnection();
+            connection.socket = connection.httpClient.newWebSocketBuilder()
+                    .subprotocols("v12.stomp")
+                    .buildAsync(URI.create("ws://localhost:" + port + "/ws"), connection)
+                    .get(5, TimeUnit.SECONDS);
+            connection.send("CONNECT\naccept-version:1.2\nAuthorization:Bearer " + accessToken + "\n\n");
+            assertThat(connection.nextFrame()).startsWith("CONNECTED");
+            return connection;
+        }
+
+        void send(String frame) throws Exception {
+            socket.sendText(frame + "\0", true).get(5, TimeUnit.SECONDS);
+        }
+
+        String nextFrame() throws InterruptedException {
+            return frames.poll(5, TimeUnit.SECONDS);
+        }
+
+        /* 중복된 event는 거의 동시에 오므로 첫 event를 받은 뒤 잠시 더 기다린다 */
+        List<String> subscriptionsReceiving(String eventType) throws InterruptedException {
+            List<String> subscriptions = new ArrayList<>();
+            String frame = frames.poll(10, TimeUnit.SECONDS);
+            while (frame != null) {
+                if (frame.contains(eventType)) {
+                    subscriptions.add(frame.lines()
+                            .filter(line -> line.startsWith("subscription:"))
+                            .map(line -> line.substring("subscription:".length()))
+                            .findFirst()
+                            .orElseThrow());
+                }
+                frame = frames.poll(NO_EVENT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            }
+            return subscriptions;
+        }
+
+        void awaitClosed() throws InterruptedException {
+            assertThat(closed.await(5, TimeUnit.SECONDS)).as("connection closed").isTrue();
+        }
+
+        @Override
+        public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
+            partialFrame.append(data);
+            if (last) {
+                frames.add(partialFrame.toString());
+                partialFrame.setLength(0);
+            }
+            webSocket.request(1);
+            return null;
+        }
+
+        @Override
+        public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
+            closed.countDown();
+            return null;
+        }
+
+        @Override
+        public void close() {
+            socket.abort();
+            httpClient.shutdownNow();
         }
     }
 

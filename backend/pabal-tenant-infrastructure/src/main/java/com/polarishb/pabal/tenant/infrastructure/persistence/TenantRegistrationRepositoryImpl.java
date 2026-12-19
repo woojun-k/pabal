@@ -42,7 +42,7 @@ public class TenantRegistrationRepositoryImpl implements TenantRegistrationRepos
     public PersistedTenantRegistration append(PersistedTenantRegistration registration) {
         TenantRegistrationState state = registration.state();
         try {
-            TenantRegistrationEntity saved = jpaRepository.save(TenantRegistrationEntity.fromNewState(state));
+            TenantRegistrationEntity saved = jpaRepository.saveAndFlush(TenantRegistrationEntity.fromNewState(state));
             return TenantRegistrationPersistenceMapper.toPersisted(saved.toState());
         } catch (DataIntegrityViolationException e) {
             if (ConstraintViolations.isCausedBy(e, OPEN_DOMAIN_UNIQUE_CONSTRAINT)) {

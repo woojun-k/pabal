@@ -19,7 +19,7 @@ HTTP와 STOMP가 같은 `SendMessageCommandHandler`를 사용한다.
 ```mermaid
 sequenceDiagram
     participant C as Client
-    participant H as SendMessageCommandHandler
+    participant H as MessageSender
     participant A as ChatRoomAccessSupport
     participant S as MessageSendSupport
     participant DB as PostgreSQL
@@ -49,9 +49,9 @@ sequenceDiagram
 
 ### 전송 transaction
 
-`SendMessageCommandHandler`와 `SendReplyCommandHandler`는 transaction을 열지 않는다. 쓰기는 `MessageSendSupport.send`의 `REQUIRES_NEW` transaction 하나에서만 일어난다.
+`SendMessageCommandHandler`와 `SendReplyCommandHandler`는 `MessageSender`로 보내며, 셋 다 transaction을 열지 않는다. 쓰기는 `MessageSendSupport.send`의 `REQUIRES_NEW` transaction 하나에서만 일어난다.
 
-handler가 바깥 transaction을 열면 전송 한 건이 DB connection 두 개를 동시에 점유한다. 그러면 connection pool 크기만큼 전송이 한꺼번에 들어왔을 때 서로를 기다리며 멈춘다. `MessageSendConnectionUsageIntegrationTest`가 pool 크기 1에서 이 동작을 검증한다.
+바깥에서 transaction을 열면 전송 한 건이 DB connection 두 개를 동시에 점유한다. 그러면 connection pool 크기만큼 전송이 한꺼번에 들어왔을 때 서로를 기다리며 멈춘다. `MessageSendConnectionUsageIntegrationTest`가 pool 크기 1에서 이 동작을 검증한다.
 
 사전 검증과 저장 사이에 탈퇴나 방 삭제 예약이 커밋될 수 있다. 그래서 `send`는 transaction 안에서 두 가지를 다시 확인한다.
 
@@ -70,11 +70,13 @@ sequence는 방마다 빈 번호 없이 커밋 순서대로 늘어난다. 그래
 
 ### 중복 전송
 
-같은 tenant, room, sender, `clientMessageId`의 재요청은 기존 메시지를 `duplicated=true`로 반환한다. 동시에 들어온 요청은 `uq_message_client_id` 제약이 막는다. 제약 위반은 `DuplicateMessageException`으로 바뀌고, handler가 기존 메시지를 다시 조회해 응답한다.
+같은 tenant, room, sender, `clientMessageId`의 재요청은 기존 메시지를 `duplicated=true`로 반환한다. 동시에 들어온 요청은 `uq_message_client_id` 제약이 막는다. 제약 위반은 `DuplicateMessageException`으로 바뀌고, `MessageSender`가 기존 메시지를 다시 조회해 응답한다.
 
 ## 1:1 대화방 생성
 
 `GetOrCreateDirectRoomCommandHandler`는 기존 mapping을 먼저 조회한다. 없으면 `DirectRoomCreationService`가 방, 멤버 두 명, mapping을 만든다. 두 요청이 동시에 생성하면 `uq_direct_chat_mapping` 제약이 하나를 거부하고, 거부된 요청은 먼저 생성된 mapping을 다시 조회해 반환한다.
+
+기존 방을 반환하기 전에 요청자가 나간 상태인지 확인하고, 나갔으면 다시 참여시킨다. 멤버 행을 먼저 잠그므로 여러 탭에서 동시에 열어도 충돌하지 않는다.
 
 방을 새로 만들면 같은 transaction에서 두 멤버에게 보낼 [구독 시작 알림](../realtime/stomp-guide.md#구독-시작-알림)을 outbox에 저장한다. 이미 연결된 client는 이 알림을 받아야 새 방을 구독할 수 있다.
 
@@ -89,6 +91,23 @@ sequence는 방마다 빈 번호 없이 커밋 순서대로 늘어난다. 그래
 | 현재보다 작음 | 안 함 | 안 함 |
 
 같은 사용자의 요청이 겹치면 멤버 행을 잠가 차례로 처리한다. 그래서 여러 탭에서 동시에 읽어도 `409`가 나지 않고 가장 뒤의 위치가 남는다.
+
+## Workspace 멤버 추가와 내보내기
+
+두 handler는 먼저 활성 workspace 행을 잠그고 permission을 확인한다. 그래서 같은 사용자를 동시에 추가하면 하나만 성공하고, 두 `OWNER`가 동시에 서로를 내보내도 한 명은 남는다.
+
+내보내기는 한 transaction에서 멤버를 `LEFT`로 바꾸고, `MessengerContract`로 그 workspace의 채널에서 내보내고, refresh token을 폐기한다. 하나라도 실패하면 모두 취소된다.
+
+채널을 만들거나 채널에 참여하는 요청은 참여할 사용자의 `workspace_member` 행을 공유 잠금으로 고정한 뒤 참여를 저장한다. 내보내기는 같은 행을 바꾸므로 둘 중 하나가 먼저 끝난다. 참여가 먼저면 내보내기가 그 채널에서도 내보내고, 내보내기가 먼저면 참여를 거부한다.
+
+## 한 곳에서만 하는 저장
+
+여러 handler가 같은 규칙을 지켜야 하는 저장은 한 class만 한다. handler가 직접 저장하면 잠금이나 event를 빠뜨리기 쉽다. 다른 곳에서 호출하면 `PabalArchitectureTest`가 실패한다.
+
+| 저장 | 하는 곳 | 함께 지키는 규칙 |
+| --- | --- | --- |
+| 대화방 참여, 재참여, 나가기 | `RoomMembership` | workspace 멤버 잠금, 멤버 행 잠금, event 발행 |
+| 메시지와 답장 전송 | `MessageSender` | 권한 확인, 중복 처리, 지표 기록 |
 
 ## event 발행
 

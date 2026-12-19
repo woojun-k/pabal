@@ -17,6 +17,7 @@ schema의 기준은 `backend/pabal-app/src/main/resources/db/migration`의 Flywa
 | `V13` | 전달을 기다리는 realtime 메시지 |
 | `V14` | 사용자 프로필 이미지 주소 |
 | `V15` | 메시지 반응 |
+| `V16` | `workspace:member:admin:remove` permission |
 
 ## 관리 원칙
 

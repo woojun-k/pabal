@@ -2,9 +2,11 @@ package com.polarishb.pabal.messenger.application.command.handler;
 
 import com.polarishb.pabal.messenger.application.command.input.SendReplyCommand;
 import com.polarishb.pabal.messenger.application.command.output.SendMessageResult;
+import com.polarishb.pabal.messenger.application.port.out.observability.MessageSendMetrics;
 import com.polarishb.pabal.messenger.application.port.out.time.ClockPort;
 import com.polarishb.pabal.messenger.application.service.ChatRoomAccessSupport;
 import com.polarishb.pabal.messenger.application.service.MessageSendSupport;
+import com.polarishb.pabal.messenger.application.service.MessageSender;
 import com.polarishb.pabal.messenger.application.service.context.ChatRoomAccess;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.ChatRoomState;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.PersistedChatRoom;
@@ -20,9 +22,9 @@ import com.polarishb.pabal.messenger.domain.model.type.MessageType;
 import com.polarishb.pabal.messenger.domain.model.type.RoomStatus;
 import com.polarishb.pabal.messenger.domain.model.type.RoomType;
 import com.polarishb.pabal.messenger.domain.model.vo.OptionalName;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -48,8 +50,19 @@ class SendReplyCommandHandlerTest {
     @Mock
     private ClockPort clockPort;
 
-    @InjectMocks
+    @Mock
+    private MessageSendMetrics messageSendMetrics;
+
     private SendReplyCommandHandler handler;
+
+    @BeforeEach
+    void setUp() {
+        handler = new SendReplyCommandHandler(
+                new MessageSender(messageSendSupport, chatRoomAccessSupport, messageSendMetrics),
+                messageSendSupport,
+                clockPort
+        );
+    }
 
     @Test
     void handle_returns_duplicate_result_when_reply_insert_races_with_existing_client_message() {
@@ -91,6 +104,7 @@ class SendReplyCommandHandlerTest {
         verify(messageSendSupport).validateReplyTarget(replyTarget, chatRoomId);
         verify(messageSendSupport).loadDuplicate(command);
         verify(messageSendSupport, never()).toSentResult(any());
+        verify(messageSendMetrics).recordDuplicate();
     }
 
     private static PersistedChatRoom persistedRoom(UUID tenantId, UUID chatRoomId, UUID userId, Instant now) {

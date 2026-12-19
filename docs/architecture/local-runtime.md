@@ -2,7 +2,7 @@
 
 ## 빠른 시작
 
-JDK 25와 실행 중인 Docker가 필요하다. 이 문서의 백엔드 명령은 `backend` 폴더에서 실행한다.
+JDK 25와 실행 중인 Docker, Docker Compose가 필요하다. 각 절차의 첫 `cd backend`는 저장소 최상위에서 실행한다. 이후 백엔드 명령은 `backend` 폴더에서 실행한다.
 
 1. `.env.example`을 복사해 `.env.local`을 만든다.
 
@@ -24,10 +24,11 @@ JDK 25와 실행 중인 Docker가 필요하다. 이 문서의 백엔드 명령�
    docker compose --env-file .env.local -f compose.local.yaml down
    ```
 
-3. 개발용 tenant를 만들고 응답의 `tenantId`를 기록한다.
+3. 서버를 실행한 터미널은 열어 두고, 새 터미널에서 개발용 tenant를 만든다. 응답의 `tenantId`를 다음 단계에서 쓸 `TENANT_ID` 변수에 저장한다.
 
    ```bash
    curl -X POST -H "Content-Type: application/json" -d '{"name":"Acme"}' "http://localhost:8080/dev/tenants"
+   export TENANT_ID='응답의 tenantId'
    ```
 
 4. 그 tenant의 access token을 발급받는다. `userId`에는 임의의 UUID를 넣는다.
@@ -36,9 +37,10 @@ JDK 25와 실행 중인 Docker가 필요하다. 이 문서의 백엔드 명령�
    curl "http://localhost:8080/dev/token?userId=018f0000-0000-7000-8000-000000000001&tenantId=${TENANT_ID}"
    ```
 
-5. 응답의 `accessToken`으로 자신의 user를 만든다. `/dev/token`은 user를 만들지 않으므로, 이 단계를 건너뛰면 채팅 API가 `403`을 반환한다.
+5. 응답의 `accessToken`을 `ACCESS_TOKEN` 변수에 저장하고 자신의 user를 만든다. `/dev/token`은 user를 만들지 않으므로, 이 단계를 건너뛰면 채팅 API가 `403`을 반환한다.
 
    ```bash
+   export ACCESS_TOKEN='응답의 accessToken'
    curl -X POST -H "Authorization: Bearer ${ACCESS_TOKEN}" -H "Content-Type: application/json" -d '{"name":"Woo"}' "http://localhost:8080/api/v1/users/me"
    ```
 
@@ -50,7 +52,7 @@ JDK 25와 실행 중인 Docker가 필요하다. 이 문서의 백엔드 명령�
 
 ## 화면과 함께 실행
 
-채팅 화면을 백엔드에 연결해 확인한다. Node.js 26이 필요하다. 다른 버전에서는 `npm ci`가 실패한다.
+채팅 화면을 백엔드에 연결해 확인한다. Node.js 26과 npm 11이 필요하다. 다른 major 버전에서는 `npm ci`가 실패한다. 설치 방법은 [프론트엔드 개발 환경](../../frontend/README.md#개발-환경)에 있다.
 
 1. [빠른 시작](#빠른-시작)의 2단계까지 진행해 백엔드를 실행한다.
 2. 다른 터미널을 저장소 최상위에서 열고 화면을 실행한다. `VITE_BACKEND_MODE`를 생략하면 백엔드 없이 mock 데이터로 동작한다.
@@ -62,7 +64,7 @@ JDK 25와 실행 중인 Docker가 필요하다. 이 문서의 백엔드 명령�
 3. `http://localhost:5173`을 열고 설정 화면에서 **새 tenant**, **Issue local token**을 차례로 누른다. 그 ID의 user가 없으면 **이름**과 **프로필 이미지 URL**에 적은 값으로 user도 함께 만든다. 이미 있는 user의 값은 바뀌지 않는다.
 4. 두 사용자의 대화를 확인하려면 새 탭을 열고, 같은 Tenant ID와 다른 User ID로 token을 발급받는다. 로그인은 탭마다 따로 유지된다. 한쪽에서 상대의 User ID로 새 대화를 만든다.
 
-`local` profile은 WebSocket 연결을 `localhost`의 5173과 3000 포트에서만 허용한다.
+`local` profile은 WebSocket 연결을 `localhost`와 `127.0.0.1`의 5173, 3000 포트에서 허용한다. 개발 서버가 다른 포트로 실행되면 이 설정도 맞춰야 한다.
 
 ## 테스트 실행
 
@@ -80,7 +82,7 @@ JDK 25와 실행 중인 Docker가 필요하다. 이 문서의 백엔드 명령�
 
 ## 환경 변수
 
-`local` profile은 `.env.local`에서 다음 값을 읽는다.
+`run-local.sh`가 `.env.local`을 환경 변수로 내보내고, `local` profile이 다음 값을 사용한다. Gradle이나 jar를 직접 실행하면 `.env.local`을 자동으로 읽지 않으므로 환경 변수를 별도로 설정한다.
 
 | 변수 | 용도 |
 | --- | --- |

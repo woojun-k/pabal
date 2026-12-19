@@ -37,7 +37,7 @@ public class ChatRoomWriteRepositoryImpl implements ChatRoomWriteRepository {
     public PersistedChatRoom append(PersistedChatRoom persistedChatRoom) {
         ChatRoomState state = persistedChatRoom.state();
         try {
-            ChatRoomEntity saved = jpaRepository.save(ChatRoomEntity.fromNewState(state));
+            ChatRoomEntity saved = jpaRepository.saveAndFlush(ChatRoomEntity.fromNewState(state));
             return ChatRoomPersistenceMapper.toPersisted(saved.toState());
         } catch (DataIntegrityViolationException e) {
             throw translateAppendViolation(state, e);

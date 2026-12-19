@@ -8,7 +8,7 @@ STOMP 서버의 broker, 인증, 구독 인가 구성을 설명한다. client 연
 | --- | --- | --- |
 | `pabal.websocket.endpoint.path` | `/websocket` | handshake 경로 |
 | `pabal.websocket.endpoint.allowed-origin-patterns` | localhost | 허용할 origin |
-| `pabal.websocket.endpoint.sock-js-enabled` | `true`(`prod`는 `false`) | SockJS 사용 여부 |
+| `pabal.websocket.endpoint.sock-js-enabled` | `false` | SockJS 사용 여부. 프런트엔드는 쓰지 않는다 |
 | `pabal.websocket.relay.enabled` | `false`(`prod`는 `true`) | 외부 broker 사용 여부 |
 | `pabal.websocket.relay.ssl.enabled` | `true` | broker와 TLS로 연결 |
 | `pabal.websocket.relay.ssl.bundle` | 없음 | 사설 CA를 쓸 때 SSL bundle 이름 |
@@ -44,9 +44,15 @@ topic 경로의 각 부분에는 `.`을 넣지 않는다. destination을 되돌�
 
 | 변경 | 전달이 멈추는 시점 |
 | --- | --- |
-| event를 처리한 instance에서 방 나가기 | 즉시 |
-| 다른 instance에서 방 나가기 | `recheck-interval` 이내 |
-| 사용자 비활성화, workspace 탈퇴 | `recheck-interval` 이내 |
+| event를 처리한 instance에서 방 나가기, workspace에서 내보내기 | 즉시 |
+| 다른 instance에서 방 나가기, workspace에서 내보내기 | `recheck-interval` 이내 |
+| 사용자 비활성화 | `recheck-interval` 이내 |
+
+## 명령 처리 순서
+
+client가 보낸 명령은 여러 thread가 나눠 처리한다. `SessionOrderedTaskExecutor`가 같은 연결의 명령을 받은 순서대로 하나씩 처리하게 한다. 순서가 바뀌어 구독 해제를 구독보다 먼저 처리하면, 해제한 구독이 연결이 끝날 때까지 남아 같은 event를 두 번 보낸다. 다른 연결의 명령은 기다리지 않는다.
+
+Spring의 `setPreserveReceiveOrder(true)`는 쓰지 않는다. 이 설정은 인증이나 인가에서 거부한 명령의 예외를 로그로만 남겨, client가 `ERROR` frame을 받지 못하고 연결도 끊기지 않는다.
 
 ## 전달 순서
 

@@ -85,6 +85,7 @@ public class WorkspaceMemberEntity extends UpdatableEntity {
         Objects.requireNonNull(state);
         this.role = state.role();
         this.status = state.status();
+        this.joinedAt = state.joinedAt();
         this.leftAt = state.leftAt();
         setUpdatedAt(state.updatedAt());
     }

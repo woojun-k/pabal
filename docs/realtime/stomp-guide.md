@@ -7,7 +7,7 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 | 항목 | 값 |
 | --- | --- |
 | Endpoint | `/websocket`(`test` profile은 `/ws`) |
-| SockJS | `local`, `test`에서 사용 가능. `prod`에서는 기본으로 꺼져 있다 |
+| 전송 방식 | WebSocket(`ws://`, `wss://`). SockJS는 모든 profile에서 기본으로 꺼져 있다 |
 | 인증 | `CONNECT` frame의 `Authorization: Bearer {accessToken}` header |
 
 `Authorization` header를 쓸 수 없으면 `access_token: {accessToken}` header를 쓴다.
@@ -21,7 +21,7 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 | `/user/queue/chat.control` | [구독 시작 알림](#구독-시작-알림), [구독 해제 알림](#구독-해제-알림) | 인증한 사용자 |
 | `/user/queue/chat.errors` | [명령 오류](#명령-오류) | 인증한 사용자 |
 
-다른 destination은 구독할 수 없다. 구독이 거부되면 `ERROR` frame을 받는다. 방을 나가거나 자격을 잃으면 이미 구독한 방의 event도 더 받지 못한다.
+다른 destination은 구독할 수 없다. 구독이 거부되면 `ERROR` frame을 받고 연결이 끊긴다. 방을 나가거나 자격을 잃으면 이미 구독한 방의 event도 더 받지 못한다.
 
 ## 명령 전송
 
@@ -44,8 +44,10 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 ```
 
 - `tenantId`는 access token의 tenant와 같아야 한다.
+- 같은 연결로 보낸 구독, 해제, 명령은 보낸 순서대로 처리한다. 명령이 실패해도 다음 명령을 처리한다.
 - 위 표에 없는 `/app` destination으로 보낸 명령은 오류 응답 없이 무시된다.
-- 메시지 명령은 HTTP API와 같은 검증을 거치고 결과를 room event로 보낸다.
+- 메시지 명령은 HTTP API와 같은 검증을 거친다. 상태가 바뀌면 room event를 보낸다.
+- 같은 방에서 같은 사용자가 이미 저장한 메시지를 같은 `clientMessageId`로 다시 보내면 새 `MESSAGE_SENT`를 발행하지 않는다. STOMP 명령에는 별도의 성공 응답도 없다. 전송 결과가 불확실하면 메시지 목록을 조회하거나 같은 ID로 HTTP 전송을 재시도해 기존 결과를 확인한다.
 - 명령이 실패하면 `/user/queue/chat.errors`로 [오류](#명령-오류)를 보낸다. 어떤 명령의 오류인지 구분하려면 `SEND` frame에 `X-Request-ID` header를 넣는다.
 - 전송자는 `MESSAGE_SENT`의 `clientMessageId`로 자신이 보낸 메시지를 찾는다.
 
@@ -69,6 +71,7 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
     "sequence": 42,
     "senderId": "018f0000-0000-7000-8000-000000000201",
     "clientMessageId": "018f0000-0000-7000-8000-000000000001",
+    "replyToMessageId": null,
     "content": "hello",
     "createdAt": "2026-04-29T00:00:00Z"
   }
@@ -79,7 +82,7 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 
 | `type` | 나머지 payload 필드 | `sequence`의 의미 |
 | --- | --- | --- |
-| `MESSAGE_SENT` | `messageId`, `senderId`, `clientMessageId`, `content`, `createdAt` | 새 메시지의 순번 |
+| `MESSAGE_SENT` | `messageId`, `senderId`, `clientMessageId`, `replyToMessageId`, `content`, `createdAt` | 새 메시지의 순번 |
 | `MESSAGE_EDITED` | `messageId`, `content`, `updatedAt` | 수정한 메시지의 순번 |
 | `MESSAGE_DELETED` | `messageId`, `deletedAt` | 삭제한 메시지의 순번 |
 | `MESSAGE_REACTION_CHANGED` | `messageId`, `userId`, `emoji`, `reacted` | 반응한 메시지의 순번 |
@@ -87,6 +90,8 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 | `MEMBER_JOINED` | `userId`, `joinedAt` | 참여할 때 마지막 메시지의 순번 |
 | `MEMBER_LEFT` | `userId`, `leftAt` | 나갈 때 마지막 메시지의 순번 |
 | `ROOM_DELETED` | `deletedAt` | 삭제할 때 마지막 메시지의 순번 |
+
+`MESSAGE_SENT`의 `replyToMessageId`는 답장한 메시지의 ID다. 답장이 아니면 `null`이다.
 
 `MESSAGE_REACTION_CHANGED`의 `reacted`는 반응을 남겼으면 `true`, 취소했으면 `false`다. 반응은 메시지의 version을 바꾸지 않는다.
 
@@ -108,7 +113,7 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 
 ## 구독 시작 알림
 
-1:1 대화방, 그룹, 채널을 새로 만들면 방을 만든 사용자를 포함한 모든 멤버에게 보낸다. 만든 사용자의 다른 연결도 이 알림으로 새 방을 구독한다. 구독 해제 알림과 같은 queue로 오며, `grantedAt`이 있으면 시작 알림이고 `revokedAt`이 있으면 해제 알림이다.
+1:1 대화방, 그룹, 채널을 새로 만들면 방을 만든 사용자를 포함한 모든 멤버에게 보낸다. 만든 사용자의 다른 연결도 이 알림으로 새 방을 구독한다. 나갔던 1:1 대화방을 다시 열면 돌아온 사용자에게만 보낸다. 구독 해제 알림과 같은 queue로 오며, `grantedAt`이 있으면 시작 알림이고 `revokedAt`이 있으면 해제 알림이다.
 
 ```json
 {
@@ -120,7 +125,7 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 
 ## 구독 해제 알림
 
-방을 나간 사용자와 삭제된 채널의 모든 활성 멤버에게 보낸다. 그 방의 topic을 구독하지 않은 연결도 받는다. 나간 사용자는 자신의 `MEMBER_LEFT` event를 room topic으로 받지 않으므로 이 알림으로 구독을 해제한다.
+방을 나간 사용자, workspace에서 내보내져 채널에서도 나간 사용자, 삭제된 채널의 모든 활성 멤버에게 보낸다. 그 방의 topic을 구독하지 않은 연결도 받는다. 나간 사용자는 자신의 `MEMBER_LEFT` event를 room topic으로 받지 않으므로 이 알림으로 구독을 해제한다.
 
 ```json
 {

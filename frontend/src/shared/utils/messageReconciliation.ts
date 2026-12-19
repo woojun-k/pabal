@@ -123,7 +123,7 @@ export const messageFromSentPayload = (
   sequence: payload.sequence,
   content: payload.content,
   status: 'ACTIVE',
-  replyToMessageId: null,
+  replyToMessageId: payload.replyToMessageId,
   createdAt: payload.createdAt,
   updatedAt: null,
   deletedAt: null,
@@ -131,12 +131,13 @@ export const messageFromSentPayload = (
   deliveryStatus: 'sent',
 })
 
+/* 수정 응답이나 event가 삭제보다 늦게 와도 삭제된 메시지는 되돌리지 않는다 */
 export const applyMessageEditedPayload = (
   messages: ReconciledMessage[],
-  payload: MessageEditedRealtimePayload,
+  payload: Pick<MessageEditedRealtimePayload, 'messageId' | 'content' | 'updatedAt'>,
 ): ReconciledMessage[] =>
   messages.map((message) =>
-    message.messageId === payload.messageId
+    message.messageId === payload.messageId && message.status !== 'DELETED'
       ? {
           ...message,
           content: payload.content,
