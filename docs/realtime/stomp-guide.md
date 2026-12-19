@@ -7,7 +7,7 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 | 항목 | 값 |
 | --- | --- |
 | Endpoint | `/websocket`(`test` profile은 `/ws`) |
-| SockJS | `local`, `test`에서 사용 가능. `prod`에서는 기본으로 꺼져 있다 |
+| 전송 방식 | WebSocket(`ws://`, `wss://`). SockJS는 모든 profile에서 기본으로 꺼져 있다 |
 | 인증 | `CONNECT` frame의 `Authorization: Bearer {accessToken}` header |
 
 `Authorization` header를 쓸 수 없으면 `access_token: {accessToken}` header를 쓴다.

@@ -46,4 +46,7 @@ export const toBrowserAbsoluteUrl = (value: string) => {
   return trimTrailingSlash(new URL(value, origin).toString())
 }
 
+/* http는 ws로, https는 wss로 바꾼다. 이미 ws나 wss인 주소는 그대로 둔다 */
+export const toWebSocketUrl = (value: string) => toBrowserAbsoluteUrl(value).replace(/^http/i, 'ws')
+
 export const pathnameOf = (value: string) => new URL(value, urlParseOrigin).pathname

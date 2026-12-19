@@ -1,4 +1,4 @@
-import { appPaths, toBrowserAbsoluteUrl, trimTrailingSlash } from './paths'
+import { appPaths, toWebSocketUrl, trimTrailingSlash } from './paths'
 
 export type BackendMode = 'mock' | 'real'
 
@@ -20,5 +20,5 @@ const readBackendMode = (): BackendMode => {
 export const env = {
   apiBaseUrl: readEnv('VITE_API_BASE_URL', ''),
   backendMode: readBackendMode(),
-  wsUrl: toBrowserAbsoluteUrl(readEnv('VITE_WS_URL', appPaths.websocket)),
+  wsUrl: toWebSocketUrl(readEnv('VITE_WS_URL', appPaths.websocket)),
 }

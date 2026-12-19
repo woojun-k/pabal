@@ -18,8 +18,6 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
-import org.springframework.web.socket.sockjs.client.SockJsClient;
-import org.springframework.web.socket.sockjs.client.WebSocketTransport;
 
 import javax.sql.DataSource;
 import java.lang.reflect.Type;
@@ -1102,10 +1100,7 @@ class ChatWebSocketMvpIntegrationTest {
         scheduler.setThreadNamePrefix("stomp-test-");
         scheduler.initialize();
 
-        SockJsClient sockJsClient = new SockJsClient(List.of(
-                new WebSocketTransport(new StandardWebSocketClient())
-        ));
-        WebSocketStompClient stompClient = new WebSocketStompClient(sockJsClient);
+        WebSocketStompClient stompClient = new WebSocketStompClient(new StandardWebSocketClient());
         stompClient.setTaskScheduler(scheduler);
         stompClient.setMessageConverter(new JacksonJsonMessageConverter());
         return new StompTestClient(stompClient, scheduler);
@@ -1116,7 +1111,7 @@ class ChatWebSocketMvpIntegrationTest {
         connectHeaders.add(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken);
 
         return stompClient.connectAsync(
-                "http://localhost:" + port + "/ws",
+                "ws://localhost:" + port + "/ws",
                 new WebSocketHttpHeaders(),
                 connectHeaders,
                 new StompSessionHandlerAdapter() {

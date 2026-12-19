@@ -25,7 +25,7 @@ npm run dev
 | 모드 | 명령 | 동작 |
 | --- | --- | --- |
 | `mock` | `VITE_BACKEND_MODE=mock npm run dev` | MSW로 HTTP 요청을 처리하고 메모리 안에서 실시간 이벤트를 전달 |
-| `real` | `VITE_BACKEND_MODE=real npm run dev` | 실제 백엔드의 HTTP API와 SockJS/STOMP 사용 |
+| `real` | `VITE_BACKEND_MODE=real npm run dev` | 실제 백엔드의 HTTP API와 WebSocket(STOMP) 사용 |
 
 실제 백엔드에 연결하는 방법은 [화면과 함께 실행](../docs/architecture/local-runtime.md#화면과-함께-실행)에 있습니다. 백엔드는 `local` profile로 실행해야 합니다. 설정 화면에서 **새 tenant**와 **Issue local token**을 차례로 누릅니다. 해당 user가 없으면 함께 만듭니다. 새 user의 이름과 프로필 이미지 URL도 같은 화면에서 정합니다. 로그인 정보는 탭마다 따로 저장합니다.
 
@@ -39,7 +39,7 @@ npm run dev
 | --- | --- | --- |
 | `VITE_BACKEND_MODE` | 개발 서버에서 `mock`, 빌드에서 `real` | 백엔드 연결 모드 |
 | `VITE_API_BASE_URL` | 빈 문자열 | HTTP API의 기본 주소. 기본값은 화면과 같은 origin 사용 |
-| `VITE_WS_URL` | `/websocket` | SockJS 연결 주소. 상대 경로는 화면의 origin 기준으로 해석 |
+| `VITE_WS_URL` | `/websocket` | WebSocket 연결 주소. 상대 경로는 화면의 origin 기준으로 해석하고, `http`와 `https`는 `ws`와 `wss`로 바꿈 |
 
 `VITE_*` 값은 빌드할 때 번들에 반영됩니다. 빌드 결과의 모드를 바꾸려면 환경 변수를 지정해 다시 빌드합니다.
 

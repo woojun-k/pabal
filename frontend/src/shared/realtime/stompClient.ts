@@ -2,11 +2,9 @@ import {
   Client,
   type IFrame,
   type IMessage,
-  type IStompSocket,
   type StompHeaders,
   type StompSubscription,
 } from '@stomp/stompjs'
-import SockJS from 'sockjs-client'
 import { env } from '../config/env'
 import {
   isUserControlPayload,
@@ -131,7 +129,7 @@ class PabalStompClient {
     this.currentAccessToken = options.accessToken
     this.setStatus('connecting')
     this.client = new Client({
-      webSocketFactory: () => new SockJS(env.wsUrl) as unknown as IStompSocket,
+      brokerURL: env.wsUrl,
       connectHeaders: createStompConnectHeaders(options.accessToken),
       reconnectDelay: options.reconnectDelayMs ?? defaultReconnectDelayMs,
       heartbeatIncoming: heartbeatMs,

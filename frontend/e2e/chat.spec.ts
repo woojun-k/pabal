@@ -2,6 +2,8 @@ import { expect, test, type BrowserContext, type Page, type WebSocketRoute } fro
 
 type ChatUser = { page: Page; userId: string; tenantId: string }
 
+const websocketUrl = /\/websocket$/
+
 /* 로그인 정보는 탭마다 따로 저장되므로 한 context의 두 탭으로 두 사용자를 만든다 */
 const signIn = async (
   context: BrowserContext,
@@ -108,19 +110,25 @@ const scrollMessages = async (page: Page, deltaY: number) => {
 
 /* 이 뒤에 연 실시간 연결을 끊고, 되돌릴 때까지 다시 연결하지 못하게 한다 */
 const controlConnection = async (page: Page) => {
-  const websocketUrl = /\/websocket\//
   const sockets: WebSocketRoute[] = []
-  await page.routeWebSocket(websocketUrl, (socket) => {
+  let isBlocked = false
+  await page.routeWebSocket(websocketUrl, async (socket) => {
+    if (isBlocked) {
+      await socket.close()
+      return
+    }
     socket.connectToServer()
     sockets.push(socket)
   })
 
   return {
     drop: async () => {
-      await page.route(websocketUrl, (route) => route.abort())
+      isBlocked = true
       await Promise.all(sockets.map((socket) => socket.close()))
     },
-    restore: () => page.unroute(websocketUrl),
+    restore: () => {
+      isBlocked = false
+    },
   }
 }
 
@@ -221,7 +229,7 @@ test('방을 보다가 다른 화면으로 옮기면 그 방의 새 메시지를
 
 test('같은 메시지 event가 다시 와도 한 번만 읽음 처리한다', async ({ context }) => {
   const { alice, bob, roomPath } = await openDirectRoom(context)
-  await bob.routeWebSocket(/\/websocket\//, (socket) => {
+  await bob.routeWebSocket(websocketUrl, (socket) => {
     const server = socket.connectToServer()
     server.onMessage((frame) => {
       socket.send(frame)
@@ -252,7 +260,7 @@ test('보고 있는 방의 새 메시지가 event보다 목록에 먼저 들어�
   const tenantId = await alice.evaluate(() => sessionStorage.getItem('pabal.local.tenantId') ?? '')
   const bobId = await bob.evaluate(() => sessionStorage.getItem('pabal.local.userId') ?? '')
   const heldFrames: (() => void)[] = []
-  await bob.routeWebSocket(/\/websocket\//, (socket) => {
+  await bob.routeWebSocket(websocketUrl, (socket) => {
     const server = socket.connectToServer()
     server.onMessage((frame) => {
       if (frame.includes('MESSAGE_SENT')) {
@@ -574,13 +582,13 @@ test('연결이 끊긴 사이 token이 만료되면 다시 연결하기를 멈�
   let isExpired = false
   let rejectedConnections = 0
   const sockets: WebSocketRoute[] = []
-  await alice.routeWebSocket(/\/websocket\//, (socket) => {
+  await alice.routeWebSocket(websocketUrl, (socket) => {
     const server = socket.connectToServer()
     sockets.push(socket)
     socket.onMessage((frame) => {
       if (isExpired && frame.includes('CONNECT')) {
         rejectedConnections += 1
-        socket.send(`a${JSON.stringify(['ERROR\nmessage:token expired\n\n\0'])}`)
+        socket.send('ERROR\nmessage:token expired\n\n\0')
       } else {
         server.send(frame)
       }
@@ -604,7 +612,7 @@ test('연결이 끊긴 사이 token이 만료되면 다시 연결하기를 멈�
 test('다시 연결하는 중에 로그인 정보를 지우면 연결하지 않는다', async ({ context }) => {
   const { page } = await signIn(context, '가온')
   const release: (() => void)[] = []
-  await page.routeWebSocket(/\/websocket\//, (socket) => {
+  await page.routeWebSocket(websocketUrl, (socket) => {
     const server = socket.connectToServer()
     server.onMessage((frame) => {
       if (frame.includes('RECEIPT')) {
@@ -785,9 +793,9 @@ test('메시지를 읽은 뒤 실시간 연결이 되기 전에 온 메시지도
   const canConnect = new Promise<void>((resolve) => {
     connect = resolve
   })
-  await bob.route(/\/websocket\/info/, async (route) => {
+  await bob.routeWebSocket(websocketUrl, async (socket) => {
     await canConnect
-    await route.continue()
+    socket.connectToServer()
   })
   await bob.goto(roomPath)
   await expect(message(bob, '안녕')).toBeVisible()

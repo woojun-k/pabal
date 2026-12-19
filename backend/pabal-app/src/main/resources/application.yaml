@@ -47,7 +47,7 @@ pabal:
         - http://localhost:3000
         - http://127.0.0.1:5173
         - http://127.0.0.1:3000
-      sock-js-enabled: true
+      sock-js-enabled: false
 
 management:
   endpoints:

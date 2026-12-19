@@ -48,7 +48,7 @@ pabal:
       path: "/ws"
       allowed-origin-patterns:
         - "*"
-      sock-js-enabled: true
+      sock-js-enabled: false
     relay:
       enabled: false
       host: ${PABAL_TEST_STOMP_RELAY_HOST:localhost}
