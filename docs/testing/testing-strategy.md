@@ -57,6 +57,7 @@ repository만 검증할 때는 각 infrastructure 모듈의 `Abstract*PostgresDa
 | `MessengerConsistencyIntegrationTest` | 동시에 나가거나 삭제를 예약해도 sequence와 멤버십이 어긋나지 않는다. 읽음 처리가 겹치면 가장 뒤의 위치가 남는다. 한 채널의 삭제 실패가 다른 채널에 영향을 주지 않는다 |
 | `JwtIssuerModeContractTest` | `test`와 `prod`가 같은 JWT 발급 규칙을 쓴다 |
 | `RequiredPropertiesValidatorTest` | `prod`의 필수 환경 변수가 빠지면 시작하지 않는다. 필수 변수를 바꾸면 목록도 고친다 |
+| `MessageSearchIntegrationTest` | 조사가 붙은 한국어와 단어 중간의 글자를 찾는다. 지금 읽을 수 없는 방, 다른 tenant, 삭제된 메시지는 나오지 않는다. 시각이 같은 메시지도 page 사이에서 빠지거나 겹치지 않는다 |
 | `ProdProfileStompConnectIntegrationTest` | `prod` profile에서 bearer token만으로 STOMP에 연결된다 |
 | `ChatWebSocketMvpIntegrationTest` | 새 메시지가 `sequence` 순서로 도착한다. 한 방의 event를 막아도 같은 연결의 다른 방은 계속 받는다. 구독과 해제를 연달아 보내도 해제한 구독으로 event가 오지 않는다 |
 | `ChatWebSocketRabbitMqRelayIntegrationTest` | 실제 RabbitMQ에서도 `ChatWebSocketMvpIntegrationTest`가 통과한다 |

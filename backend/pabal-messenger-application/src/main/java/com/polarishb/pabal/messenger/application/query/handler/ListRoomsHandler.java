@@ -4,16 +4,15 @@ import com.polarishb.pabal.common.cqrs.QueryHandler;
 import com.polarishb.pabal.messenger.application.port.out.identity.RoomParticipantDirectoryPort;
 import com.polarishb.pabal.messenger.application.query.input.ListRoomsQuery;
 import com.polarishb.pabal.messenger.application.query.output.RoomDto;
+import com.polarishb.pabal.messenger.application.service.ChatRoomReadAccessSupport;
+import com.polarishb.pabal.messenger.application.service.MentionNameSupport;
+import com.polarishb.pabal.messenger.application.service.context.ChatRoomReadAccess;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.ChatRoomState;
 import com.polarishb.pabal.messenger.contract.persistence.chatroommember.ChatRoomMemberState;
 import com.polarishb.pabal.messenger.contract.persistence.message.MessageState;
-import com.polarishb.pabal.messenger.domain.exception.ChatRoomNotFoundException;
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMemberReadRepository;
-import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomReadRepository;
 import com.polarishb.pabal.messenger.application.port.out.persistence.MessageReadRepository;
-import com.polarishb.pabal.messenger.domain.exception.MemberNotActiveException;
 import com.polarishb.pabal.messenger.domain.model.type.MessageStatus;
-import com.polarishb.pabal.messenger.domain.model.type.RoomStatus;
 import com.polarishb.pabal.messenger.domain.model.type.RoomType;
 import com.polarishb.pabal.messenger.domain.policy.MentionToken;
 import com.polarishb.pabal.messenger.domain.policy.RoomNameFormatter;
@@ -37,49 +36,28 @@ public class ListRoomsHandler implements QueryHandler<ListRoomsQuery, List<RoomD
 
     private static final int MAX_PREVIEW_LENGTH = 100;
 
+    private final ChatRoomReadAccessSupport chatRoomReadAccessSupport;
     private final ChatRoomMemberReadRepository chatRoomMemberReadRepository;
-    private final ChatRoomReadRepository chatRoomReadRepository;
     private final MessageReadRepository messageReadRepository;
     private final RoomParticipantDirectoryPort participantDirectoryPort;
+    private final MentionNameSupport mentionNameSupport;
 
     @Override
     @Transactional(readOnly = true)
     public List<RoomDto> handle(ListRoomsQuery query) {
-        if (!participantDirectoryPort.existsActiveTenantMember(query.tenantId(), query.userId())) {
-            throw new MemberNotActiveException(query.userId());
-        }
-
-        List<ChatRoomMemberState> memberships = chatRoomMemberReadRepository.findAllActiveByTenantIdAndUserId(
+        List<ChatRoomReadAccess> joinedRooms = chatRoomReadAccessSupport.findJoinedRooms(
                 query.tenantId(),
                 query.userId()
         );
 
-        if (memberships.isEmpty()) {
+        if (joinedRooms.isEmpty()) {
             return List.of();
         }
 
-        List<UUID> roomIds = memberships.stream()
-                .map(ChatRoomMemberState::chatRoomId)
-                .distinct()
-                .toList();
-
-        Map<UUID, ChatRoomState> roomsById = chatRoomReadRepository.findAllByTenantIdAndIds(
-                query.tenantId(),
-                roomIds
-        ).stream().collect(
-                Collectors.toMap(
-                        ChatRoomState::id,
-                        Function.identity()
-                )
-        );
-
-        List<ChatRoomMemberState> visibleMemberships = excludeInaccessibleRooms(memberships, roomsById);
-
-        Map<UUID, Long> lastReadSequenceByRoomId = visibleMemberships.stream()
+        Map<UUID, Long> lastReadSequenceByRoomId = joinedRooms.stream()
                 .collect(Collectors.toMap(
-                        ChatRoomMemberState::chatRoomId,
-                        ChatRoomMemberState::lastReadSequenceOrZero,
-                        Math::max
+                        joined -> joined.room().id(),
+                        joined -> joined.member().lastReadSequenceOrZero()
                 ));
 
         Map<UUID, Long> unreadCountsByRoomId =
@@ -97,18 +75,17 @@ public class ListRoomsHandler implements QueryHandler<ListRoomsQuery, List<RoomD
                         .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue))
         );
 
-        List<ChatRoomState> visibleRooms = visibleMemberships.stream()
-                .map(member -> roomsById.get(member.chatRoomId()))
-                .filter(Objects::nonNull)
+        List<ChatRoomState> visibleRooms = joinedRooms.stream()
+                .map(ChatRoomReadAccess::room)
                 .toList();
         Map<UUID, List<UUID>> otherMemberIdsByRoomId = findOtherMemberIdsOfUnnamedRooms(query, visibleRooms);
         Map<UUID, String> memberBasedNames = findMemberBasedNames(query.tenantId(), otherMemberIdsByRoomId);
         Map<UUID, String> lastMessagePreviews = findLastMessagePreviews(query.tenantId(), visibleRooms);
 
-        return visibleMemberships.stream()
-                .map(member -> toRoomDto(
-                        member,
-                        roomsById,
+        return joinedRooms.stream()
+                .map(joined -> toRoomDto(
+                        joined.member(),
+                        joined.room(),
                         unreadCountsByRoomId,
                         roomIdsWithUnreadMention,
                         otherMemberIdsByRoomId,
@@ -169,12 +146,10 @@ public class ListRoomsHandler implements QueryHandler<ListRoomsQuery, List<RoomD
         List<MessageState> lastMessages = messageReadRepository.findAllByTenantIdAndIds(tenantId, lastMessageIds).stream()
                 .filter(message -> message.status() != MessageStatus.DELETED)
                 .toList();
-        Set<UUID> mentionedUserIds = lastMessages.stream()
-                .flatMap(message -> MentionToken.findUserIds(message.content()).stream())
-                .collect(Collectors.toSet());
-        Map<UUID, String> mentionedNames = mentionedUserIds.isEmpty()
-                ? Map.of()
-                : participantDirectoryPort.findDisplayNames(tenantId, mentionedUserIds);
+        Map<UUID, String> mentionedNames = mentionNameSupport.findNames(
+                tenantId,
+                lastMessages.stream().map(MessageState::content).toList()
+        );
 
         return lastMessages.stream().collect(Collectors.toMap(
                 MessageState::chatRoomId,
@@ -189,48 +164,16 @@ public class ListRoomsHandler implements QueryHandler<ListRoomsQuery, List<RoomD
         return content.substring(0, content.offsetByCodePoints(0, MAX_PREVIEW_LENGTH));
     }
 
-    /** 삭제된 채널에도 멤버 행은 남으므로 상태로 걸러 낸다. */
-    private List<ChatRoomMemberState> excludeInaccessibleRooms(
-            List<ChatRoomMemberState> memberships,
-            Map<UUID, ChatRoomState> roomsById
-    ) {
-        Map<UUID, Boolean> workspaceMembership = new HashMap<>();
-        return memberships.stream()
-                .filter(member -> {
-                    ChatRoomState room = roomsById.get(member.chatRoomId());
-                    if (room != null && room.status() == RoomStatus.DELETED) {
-                        return false;
-                    }
-                    return room == null
-                            || room.workspaceIdOrNull() == null
-                            || workspaceMembership.computeIfAbsent(
-                                    room.workspaceIdOrNull(),
-                                    workspaceId -> participantDirectoryPort.isEligibleParticipant(
-                                            member.tenantId(),
-                                            workspaceId,
-                                            member.userId()
-                                    )
-                            );
-                })
-                .toList();
-    }
-
     private RoomDto toRoomDto(
             ChatRoomMemberState member,
-            Map<UUID, ChatRoomState> roomsById,
+            ChatRoomState room,
             Map<UUID, Long> unreadCountsByRoomId,
             Set<UUID> roomIdsWithUnreadMention,
             Map<UUID, List<UUID>> otherMemberIdsByRoomId,
             Map<UUID, String> memberBasedNames,
             Map<UUID, String> lastMessagePreviews
     ) {
-        UUID chatRoomId = member.chatRoomId();
-
-        ChatRoomState room = roomsById.get(chatRoomId);
-        if (room == null) {
-            throw new ChatRoomNotFoundException(chatRoomId);
-        }
-
+        UUID chatRoomId = room.id();
         long unreadCount = unreadCountsByRoomId.getOrDefault(chatRoomId, 0L);
 
         UUID directPartnerId = room.type() == RoomType.DIRECT

@@ -1,8 +1,10 @@
 package com.polarishb.pabal.messenger.api.query.mapper;
 
+import com.polarishb.pabal.messenger.api.query.http.response.FoundMessageResponse;
 import com.polarishb.pabal.messenger.api.query.http.response.MessageReactionResponse;
 import com.polarishb.pabal.messenger.api.query.http.response.MessageResponse;
 import com.polarishb.pabal.messenger.api.query.http.response.MessagePageResponse;
+import com.polarishb.pabal.messenger.api.query.http.response.MessageSearchPageResponse;
 import com.polarishb.pabal.messenger.api.query.http.response.RoomMemberResponse;
 import com.polarishb.pabal.messenger.api.query.http.response.RoomResponse;
 import com.polarishb.pabal.messenger.api.query.http.response.UnreadCountResponse;
@@ -11,11 +13,14 @@ import com.polarishb.pabal.messenger.application.query.input.ListMessagesQuery;
 import com.polarishb.pabal.messenger.application.query.input.ListRoomMembersQuery;
 import com.polarishb.pabal.messenger.application.query.input.ListRoomsQuery;
 import com.polarishb.pabal.messenger.application.query.input.ReadMessageQuery;
+import com.polarishb.pabal.messenger.application.query.input.SearchMessagesQuery;
 import com.polarishb.pabal.messenger.application.query.output.MessageDto;
 import com.polarishb.pabal.messenger.application.query.output.MessagePageDto;
+import com.polarishb.pabal.messenger.application.query.output.MessageSearchPageDto;
 import com.polarishb.pabal.messenger.application.query.output.RoomDto;
 import com.polarishb.pabal.messenger.application.query.output.RoomMemberDto;
 import com.polarishb.pabal.messenger.application.query.output.UnreadCountResult;
+import com.polarishb.pabal.messenger.domain.model.vo.SearchKeyword;
 import com.polarishb.pabal.security.authentication.PabalPrincipal;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
@@ -58,6 +63,24 @@ public class ChatQueryMapper {
     public ReadMessageQuery toReadMessageQuery(UUID chatRoomId, UUID messageId, Authentication authentication) {
         PabalPrincipal principal = PabalPrincipal.require(authentication);
         return new ReadMessageQuery(principal.tenantId(), chatRoomId, messageId, principal.userId());
+    }
+
+    public SearchMessagesQuery toSearchMessagesQuery(
+            String keyword,
+            UUID chatRoomId,
+            UUID cursor,
+            int size,
+            Authentication authentication
+    ) {
+        PabalPrincipal principal = PabalPrincipal.require(authentication);
+        return new SearchMessagesQuery(
+                principal.tenantId(),
+                principal.userId(),
+                chatRoomId,
+                new SearchKeyword(keyword),
+                cursor,
+                size
+        );
     }
 
     public GetUnreadCountQuery toGetUnreadCountQuery(UUID chatRoomId, Authentication authentication) {
@@ -105,6 +128,23 @@ public class ChatQueryMapper {
         return new MessagePageResponse(
                 page.messages().stream()
                         .map(this::toMessageResponse)
+                        .toList(),
+                page.nextCursor(),
+                page.hasNext()
+        );
+    }
+
+    public MessageSearchPageResponse toMessageSearchPageResponse(MessageSearchPageDto page) {
+        return new MessageSearchPageResponse(
+                page.messages().stream()
+                        .map(message -> new FoundMessageResponse(
+                                message.messageId(),
+                                message.chatRoomId(),
+                                message.senderId(),
+                                message.sequence(),
+                                message.preview(),
+                                message.createdAt()
+                        ))
                         .toList(),
                 page.nextCursor(),
                 page.hasNext()

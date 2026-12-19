@@ -16,7 +16,13 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
@@ -35,7 +41,7 @@ public class ChatRoomReadAccessSupport {
         ChatRoomState room = chatRoomReadRepository.findByTenantIdAndId(tenantId, chatRoomId)
                 .orElseThrow(() -> new ChatRoomNotFoundException(chatRoomId));
 
-        if (room.status() != RoomStatus.ACTIVE) {
+        if (!isReadable(room)) {
             throw new RoomOperationNotAllowedException(room.id(), room.status(), RoomAccessOperation.READ);
         }
 
@@ -53,5 +59,58 @@ public class ChatRoomReadAccessSupport {
         }
 
         return new ChatRoomReadAccess(room, member);
+    }
+
+    /** {@link #loadReadableActiveMember}를 통과하는 모든 방. */
+    @Transactional(readOnly = true)
+    public Set<UUID> findReadableRoomIds(UUID tenantId, UUID userId) {
+        return findJoinedRooms(tenantId, userId).stream()
+                .map(ChatRoomReadAccess::room)
+                .filter(ChatRoomReadAccessSupport::isReadable)
+                .map(ChatRoomState::id)
+                .collect(Collectors.toSet());
+    }
+
+    /**
+     * 참여 중이고 참여 자격이 있는 방. 메시지를 읽을 수 없는 삭제 예정 방도 포함한다.
+     * 삭제된 채널에도 멤버 행은 남으므로 상태로 걸러 낸다.
+     */
+    @Transactional(readOnly = true)
+    public List<ChatRoomReadAccess> findJoinedRooms(UUID tenantId, UUID userId) {
+        if (!participantDirectoryPort.existsActiveTenantMember(tenantId, userId)) {
+            throw new MemberNotActiveException(userId);
+        }
+
+        List<ChatRoomMemberState> memberships =
+                chatRoomMemberReadRepository.findAllActiveByTenantIdAndUserId(tenantId, userId);
+        if (memberships.isEmpty()) {
+            return List.of();
+        }
+
+        Map<UUID, ChatRoomState> roomsById = chatRoomReadRepository.findAllByTenantIdAndIds(
+                tenantId,
+                memberships.stream().map(ChatRoomMemberState::chatRoomId).toList()
+        ).stream().collect(Collectors.toMap(ChatRoomState::id, Function.identity()));
+
+        Map<UUID, Boolean> workspaceEligibility = new HashMap<>();
+        return memberships.stream()
+                .map(member -> {
+                    ChatRoomState room = roomsById.get(member.chatRoomId());
+                    if (room == null) {
+                        throw new ChatRoomNotFoundException(member.chatRoomId());
+                    }
+                    return new ChatRoomReadAccess(room, member);
+                })
+                .filter(joined -> joined.room().status() != RoomStatus.DELETED)
+                .filter(joined -> joined.room().workspaceIdOrNull() == null
+                        || workspaceEligibility.computeIfAbsent(
+                                joined.room().workspaceIdOrNull(),
+                                workspaceId -> participantDirectoryPort.isEligibleParticipant(tenantId, workspaceId, userId)
+                        ))
+                .toList();
+    }
+
+    private static boolean isReadable(ChatRoomState room) {
+        return room.status() == RoomStatus.ACTIVE;
     }
 }

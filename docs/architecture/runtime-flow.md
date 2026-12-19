@@ -10,7 +10,7 @@
 4. repository adapter가 domain, persistence 모델, JPA Entity를 변환한다.
 5. 상태가 바뀌면 listener가 같은 transaction에서 realtime payload를 outbox에 저장한다. 커밋된 뒤 dispatcher가 STOMP로 보낸다.
 
-query는 read repository를 쓴다. 대화방 하나를 조회할 때는 command와 같은 방식으로 접근을 검증하고, 대화방 목록은 참여 중인 방만 조회한다.
+query는 read repository를 쓴다. 대화방 하나를 조회할 때는 command와 같은 방식으로 접근을 검증하고, 대화방 목록은 참여 중인 방만 조회한다. 여러 방의 메시지를 검색할 때는 같은 검증을 통과하는 방만 고른다. 두 규칙 모두 `ChatRoomReadAccessSupport`에 있다.
 
 ## 메시지 전송
 
