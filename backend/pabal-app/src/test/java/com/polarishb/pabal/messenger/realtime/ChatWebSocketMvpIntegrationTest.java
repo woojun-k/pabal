@@ -3,6 +3,7 @@ package com.polarishb.pabal.messenger.realtime;
 import com.polarishb.pabal.messenger.application.command.handler.DeleteDueRoomsCommandHandler;
 import com.polarishb.pabal.messenger.application.command.input.DeleteDueRoomsCommand;
 import com.polarishb.pabal.support.PabalSpringBootIntegrationTest;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -67,6 +68,16 @@ class ChatWebSocketMvpIntegrationTest {
 
     @Autowired
     private DeleteDueRoomsCommandHandler deleteDueRooms;
+
+    /** 남은 구독은 다음 테스트의 {@link #awaitSubscriptionCount}를 구독이 준비되기 전에 통과시킨다. */
+    @AfterEach
+    void awaitAllSessionsClosed() {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (simpUserRegistry.getUserCount() > 0) {
+            assertThat(System.nanoTime()).as("STOMP sessions closed by the test").isLessThan(deadline);
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(25));
+        }
+    }
 
     @Test
     void stomp_send_edit_delete_broadcasts_events_to_sender_and_receiver() throws Exception {
@@ -614,10 +625,11 @@ class ChatWebSocketMvpIntegrationTest {
                 """.formatted(workspaceId, removedId), ownerToken), "chatRoomId"));
 
         StompTestClient controlClient = stompClient();
+        StompSession controlSession = null;
         try {
             BlockingQueue<Map<String, Object>> control = new LinkedBlockingQueue<>();
-            connect(controlClient.client(), removedToken)
-                    .subscribe("/user/queue/chat.control", mapFrameHandler(control));
+            controlSession = connect(controlClient.client(), removedToken);
+            controlSession.subscribe("/user/queue/chat.control", mapFrameHandler(control));
             awaitSubscriptionCount("/user/queue/chat.control", 1);
 
             assertEventsStopAfter(tenantId, chatRoomId, ownerId, removedId, () -> {
@@ -630,6 +642,7 @@ class ChatWebSocketMvpIntegrationTest {
             assertThat(revocation.get("chatRoomId")).isEqualTo(chatRoomId.toString());
             assertThat(revocation.get("revokedAt")).isNotNull();
         } finally {
+            disconnect(controlSession);
             controlClient.close();
         }
     }
