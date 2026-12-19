@@ -111,6 +111,7 @@ export function NewDirectPanel({ participantId, currentUserId, onOpenRoom }: New
           placeholder={`${name} 에 메시지 보내기`}
           isEditing={false}
           isSending={isSending}
+          isReadOnly={isSending}
           onChange={setDraft}
           onSubmit={() => void handleSubmit()}
           onCancelEdit={doNothing}

@@ -26,6 +26,8 @@ type MessageComposerProps = {
   placeholder: string
   isEditing: boolean
   isSending: boolean
+  /* 보내고 나면 입력창이 사라지는 화면에서, 보내는 동안 쓴 글을 잃지 않도록 입력을 막는다 */
+  isReadOnly?: boolean
   onChange: (draft: MessageDraft) => void
   onSubmit: () => void
   onCancelEdit: () => void
@@ -38,6 +40,7 @@ export function MessageComposer({
   placeholder,
   isEditing,
   isSending,
+  isReadOnly = false,
   onChange,
   onSubmit,
   onCancelEdit,
@@ -53,6 +56,10 @@ export function MessageComposer({
     !isSending && contentLength > 0 && contentLength <= apiContract.message.contentMaxLength
 
   const applyDraft = (next: MessageDraft, nextCaret: number) => {
+    if (isReadOnly) {
+      return
+    }
+
     /* 새 글자가 입력창에 들어간 뒤에 커서를 옮긴다 */
     flushSync(() => {
       onChange(next)
@@ -137,6 +144,7 @@ export function MessageComposer({
             className="relative block max-h-36 min-h-10 scrollbar-thin scrollbar-gutter-stable"
             rows={1}
             value={draft.text}
+            readOnly={isReadOnly}
             onChange={(event) => {
               const { value, selectionEnd } = event.target
               setCaret(selectionEnd)

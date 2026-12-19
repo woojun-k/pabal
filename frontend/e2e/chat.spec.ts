@@ -416,6 +416,34 @@ test('첫 메시지를 보내야 1:1 대화방이 생긴다', async ({ context }
   await expect(message(alice.page, '안녕')).toBeVisible()
 })
 
+test('첫 메시지를 보내는 동안에는 사라질 글을 더 쓰지 못한다', async ({ context }) => {
+  const alice = await signIn(context, '가온')
+  const bob = await signIn(context, '나래', alice.tenantId)
+  await startDirect(alice.page, bob.userId, '나래')
+  let respond = () => {}
+  const canRespond = new Promise<void>((resolve) => {
+    respond = resolve
+  })
+  await alice.page.route('**/chat-rooms/direct', async (route) => {
+    await canRespond
+    await route.continue()
+  })
+
+  await composer(alice.page).fill('안녕')
+  const sending = alice.page.waitForRequest('**/chat-rooms/direct')
+  await composer(alice.page).press('Enter')
+  await sending
+  await composer(alice.page).pressSequentially('하세요')
+  await expect(composer(alice.page)).toHaveValue('안녕')
+  await alice.page.getByRole('button', { name: '멘션' }).click()
+  await expect(composer(alice.page)).toHaveValue('안녕')
+
+  respond()
+  await expect(message(alice.page, '안녕')).toBeVisible()
+  await composer(alice.page).fill('이어서 쓰는 글')
+  await expect(composer(alice.page)).toHaveValue('이어서 쓰는 글')
+})
+
 test('새 대화를 쓰는 동안 상대가 먼저 보내도 쓰던 글을 지우지 않는다', async ({ context }) => {
   const alice = await signIn(context, '가온')
   const bob = await signIn(context, '나래', alice.tenantId)
