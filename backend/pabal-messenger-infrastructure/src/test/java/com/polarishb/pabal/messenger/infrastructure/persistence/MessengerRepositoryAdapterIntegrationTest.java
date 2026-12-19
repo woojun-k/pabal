@@ -11,6 +11,7 @@ import com.polarishb.pabal.messenger.contract.persistence.directchatmapping.Pers
 import com.polarishb.pabal.messenger.contract.persistence.message.MessagePersistenceMapper;
 import com.polarishb.pabal.messenger.contract.persistence.message.MessageState;
 import com.polarishb.pabal.messenger.contract.persistence.message.PersistedMessage;
+import com.polarishb.pabal.messenger.domain.exception.DuplicateChannelNameException;
 import com.polarishb.pabal.messenger.domain.model.ChatRoom;
 import com.polarishb.pabal.messenger.domain.model.ChatRoomMember;
 import com.polarishb.pabal.messenger.domain.model.DirectChatMapping;
@@ -21,7 +22,6 @@ import com.polarishb.pabal.support.AbstractPostgresDataJpaTest;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
 
 import java.time.Instant;
 import java.util.List;
@@ -210,13 +210,9 @@ class MessengerRepositoryAdapterIntegrationTest extends AbstractPostgresDataJpaT
 
         saveRoom(ChatRoom.createChannel("general", ownerId, tenantId, workspaceId, false, null, now));
 
-        assertThatThrownBy(() -> {
-            saveRoom(ChatRoom.createChannel("GENERAL", ownerId, tenantId, workspaceId, false, null, now));
-            entityManager.flush();
-        }).isInstanceOfAny(
-                DataIntegrityViolationException.class,
-                org.hibernate.exception.ConstraintViolationException.class
-        );
+        assertThatThrownBy(() ->
+                saveRoom(ChatRoom.createChannel("GENERAL", ownerId, tenantId, workspaceId, false, null, now))
+        ).isInstanceOf(DuplicateChannelNameException.class);
     }
 
     private PersistedChatRoom saveRoom(ChatRoom room) {

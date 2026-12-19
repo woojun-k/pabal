@@ -238,6 +238,17 @@ class MessengerConsistencyIntegrationTest {
     }
 
     @Test
+    void deleted_channel_is_removed_from_room_list() {
+        scheduleDeletionAt(Instant.now().minusSeconds(1));
+        assertThat(listRooms.handle(new ListRoomsQuery(tenantId, memberId))).hasSize(1);
+
+        deleteDueRooms.handle(new DeleteDueRoomsCommand(100));
+
+        assertThat(channelStatus()).isEqualTo("DELETED");
+        assertThat(listRooms.handle(new ListRoomsQuery(tenantId, memberId))).isEmpty();
+    }
+
+    @Test
     void workspace_owner_can_schedule_deletion_of_own_channel() {
         jdbc.update("update workspace_member set role = 'OWNER' where tenant_id = ? and user_id = ?", tenantId, memberId);
         CurrentAuthentication owner = new CurrentAuthentication(

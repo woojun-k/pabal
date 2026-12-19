@@ -206,6 +206,86 @@ class ChatWebSocketMvpIntegrationTest {
     }
 
     @Test
+    void member_who_left_direct_room_can_open_it_again() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID memberId = UUID.randomUUID();
+        UUID partnerId = UUID.randomUUID();
+        insertActiveTenantWithUser(tenantId, memberId, "Member");
+        insertActiveTenantUser(tenantId, partnerId, "Partner");
+        StompTestClient client = stompClient();
+        StompSession session = null;
+
+        try {
+            String token = tokenFor(memberId, tenantId);
+            session = connect(client.client(), token);
+            BlockingQueue<Map<String, Object>> control = new LinkedBlockingQueue<>();
+            session.subscribe("/user/queue/chat.control", mapFrameHandler(control));
+            awaitSubscriptionCount("/user/queue/chat.control", 1);
+            String openDirectRoom = "{\"participantId\":\"%s\"}".formatted(partnerId);
+
+            HttpResponse<String> created = authenticatedPost("/api/v1/chat-rooms/direct", openDirectRoom, token);
+            Map<String, Object> firstGrant = control.poll(10, TimeUnit.SECONDS);
+            assertThat(firstGrant).isNotNull().containsKey("grantedAt");
+            String roomPath = "/api/v1/chat-rooms/" + firstGrant.get("chatRoomId");
+            assertThat(authenticatedDelete(roomPath + "/members/me", token).statusCode()).isEqualTo(204);
+            assertThat(control.poll(10, TimeUnit.SECONDS)).isNotNull().containsKey("revokedAt");
+
+            HttpResponse<String> reopened = authenticatedPost("/api/v1/chat-rooms/direct", openDirectRoom, token);
+
+            assertThat(reopened.body()).isEqualTo(created.body());
+            assertThat(control.poll(10, TimeUnit.SECONDS)).isNotNull()
+                    .containsEntry("chatRoomId", firstGrant.get("chatRoomId"))
+                    .containsKey("grantedAt");
+            String message = "{\"clientMessageId\":\"%s\",\"content\":\"hello again\"}".formatted(UUID.randomUUID());
+            assertThat(authenticatedPost(roomPath + "/messages", message, token).statusCode()).isBetween(200, 201);
+
+            // 참여 중일 때 다시 열면 아무것도 바뀌지 않는다.
+            authenticatedPost("/api/v1/chat-rooms/direct", openDirectRoom, token);
+            assertNoRoomEvent(control);
+        } finally {
+            disconnect(session);
+            client.close();
+        }
+    }
+
+    @Test
+    void reply_event_identifies_the_message_it_replies_to() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID chatRoomId = UUID.randomUUID();
+        UUID senderId = UUID.randomUUID();
+        UUID receiverId = UUID.randomUUID();
+        insertActiveRoomWithMembers(tenantId, chatRoomId, senderId, receiverId);
+        StompTestClient client = stompClient();
+        StompSession session = null;
+
+        try {
+            String token = tokenFor(senderId, tenantId);
+            session = connect(client.client(), token);
+            BlockingQueue<Map<String, Object>> events = new LinkedBlockingQueue<>();
+            String topic = roomEventsTopic(tenantId, chatRoomId);
+            session.subscribe(topic, mapFrameHandler(events));
+            awaitSubscriptionCount(topic, 1);
+
+            sendMessage(session, tenantId, chatRoomId, UUID.randomUUID(), "question");
+            Map<String, Object> question = payload(awaitRoomEvent(events, "MESSAGE_SENT", tenantId, chatRoomId));
+            assertThat(question.get("replyToMessageId")).isNull();
+
+            authenticatedPost(
+                    "/api/v1/chat-rooms/%s/messages/%s/replies".formatted(chatRoomId, question.get("messageId")),
+                    "{\"clientMessageId\":\"%s\",\"content\":\"answer\"}".formatted(UUID.randomUUID()),
+                    token
+            );
+
+            Map<String, Object> answer = events.poll(10, TimeUnit.SECONDS);
+            assertThat(answer).isNotNull();
+            assertThat(payload(answer)).containsEntry("replyToMessageId", question.get("messageId"));
+        } finally {
+            disconnect(session);
+            client.close();
+        }
+    }
+
+    @Test
     void group_members_are_told_to_subscribe_when_room_is_created() throws Exception {
         assertMembersToldToSubscribe("/api/v1/chat-rooms/groups", "{\"participantIds\":[\"%s\"]}");
     }

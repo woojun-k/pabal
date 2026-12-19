@@ -28,7 +28,7 @@ public class GetOrCreateDirectRoomCommandHandler implements CommandHandler<GetOr
                 .findByTenantIdAndUserIds(command.tenantId(), command.requesterId(), command.participantId());
 
         if (existing.isPresent()) {
-            return new GetOrCreateDirectRoomResult(existing.get().mapping().getChatRoomId());
+            return reopen(command, existing.get());
         }
 
         try {
@@ -39,7 +39,16 @@ public class GetOrCreateDirectRoomCommandHandler implements CommandHandler<GetOr
                     .findByTenantIdAndUserIds(command.tenantId(), command.requesterId(), command.participantId())
                     .orElseThrow(DirectChatMappingNotFoundException::new);
 
-            return new GetOrCreateDirectRoomResult(persisted.mapping().getChatRoomId());
+            return reopen(command, persisted);
         }
+    }
+
+    private GetOrCreateDirectRoomResult reopen(
+            GetOrCreateDirectRoomCommand command,
+            PersistedDirectChatMapping mapping
+    ) {
+        UUID chatRoomId = mapping.mapping().getChatRoomId();
+        directRoomCreationService.rejoinIfLeft(command.tenantId(), chatRoomId, command.requesterId());
+        return new GetOrCreateDirectRoomResult(chatRoomId);
     }
 }

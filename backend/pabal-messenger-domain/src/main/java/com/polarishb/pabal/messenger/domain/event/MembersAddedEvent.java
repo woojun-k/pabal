@@ -6,7 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/** 새로 만든 방에 멤버가 추가됐다. {@code userIds}에는 방을 만든 사용자도 들어 있다. */
+/** 방이 새로 생겼거나 나갔던 1:1 대화방에 돌아와 구독을 시작해야 한다. {@code userIds}에는 방을 만든 사용자도 들어 있다. */
 public record MembersAddedEvent(
     UUID tenantId,
     UUID chatRoomId,

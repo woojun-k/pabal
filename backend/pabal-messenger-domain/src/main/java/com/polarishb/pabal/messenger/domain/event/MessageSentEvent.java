@@ -11,6 +11,7 @@ public record MessageSentEvent(
     UUID chatRoomId,
     UUID senderId,
     UUID clientMessageId,
+    UUID replyToMessageId,
     long sequence,
     String content,
     Instant occurredAt,

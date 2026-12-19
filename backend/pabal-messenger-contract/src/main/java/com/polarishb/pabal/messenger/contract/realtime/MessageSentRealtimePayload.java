@@ -9,6 +9,7 @@ public record MessageSentRealtimePayload(
     long sequence,
     UUID senderId,
     UUID clientMessageId,
+    UUID replyToMessageId,
     String content,
     Instant createdAt
 ) implements RoomEventPayload {}
