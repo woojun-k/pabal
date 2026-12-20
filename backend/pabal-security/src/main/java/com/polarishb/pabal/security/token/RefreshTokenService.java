@@ -8,11 +8,6 @@ import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
-import org.springframework.security.oauth2.jwt.JwsHeader;
-import org.springframework.security.oauth2.jwt.JwtClaimsSet;
-import org.springframework.security.oauth2.jwt.JwtEncoder;
-import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionOperations;
@@ -21,7 +16,6 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -42,7 +36,7 @@ public class RefreshTokenService {
 
     private final JwtSecurityProperties jwtProperties;
     private final RefreshTokenReplayProperties replayProperties;
-    private final JwtEncoder jwtEncoder;
+    private final AccessTokenIssuer accessTokenIssuer;
     private final RefreshTokenStore refreshTokenStore;
     private final RefreshTokenReplayCache replayCache;
     private final ClockPort clockPort;
@@ -61,7 +55,7 @@ public class RefreshTokenService {
         Objects.requireNonNull(authorityClaims, "authorityClaims must not be null");
 
         Instant now = clockPort.now();
-        AccessTokenIssue accessToken = issueAccessToken(userId, tenantId, subject, authorityClaims, now);
+        AccessTokenIssuer.AccessToken accessToken = accessTokenIssuer.issue(userId, tenantId, subject, authorityClaims, now);
         RefreshTokenIssue refreshToken = issueRefreshToken(userId, tenantId, subject, authorityClaims, now);
 
         return toTokenPair(accessToken, refreshToken);
@@ -134,7 +128,7 @@ public class RefreshTokenService {
             throw new RefreshTokenReuseException(current.id(), "Refresh token was already used");
         }
 
-        AccessTokenIssue accessToken = issueAccessToken(
+        AccessTokenIssuer.AccessToken accessToken = accessTokenIssuer.issue(
                 current.userId(),
                 current.tenantId(),
                 current.subject(),
@@ -159,41 +153,7 @@ public class RefreshTokenService {
         refreshTokenStore.revokeUserTokens(tenantId, userId, clockPort.now());
     }
 
-    private AccessTokenIssue issueAccessToken(
-            UUID userId,
-            UUID tenantId,
-            String subject,
-            JwtAuthorityClaims authorityClaims,
-            Instant now
-    ) {
-        Instant expiresAt = now.plus(randomAccessTokenTtl());
-        JwtClaimsSet.Builder claimsBuilder = JwtClaimsSet.builder()
-                .issuer(jwtProperties.issuerUri())
-                .subject(subject)
-                .issuedAt(now)
-                .expiresAt(expiresAt)
-                .audience(List.of(jwtProperties.audience()))
-                .claim(jwtProperties.userIdClaim(), userId.toString())
-                .claim(jwtProperties.tenantIdClaim(), tenantId.toString())
-                .claim(jwtProperties.principalClaim(), subject);
-
-        if (!authorityClaims.scopes().isEmpty()) {
-            claimsBuilder.claim("scope", String.join(" ", authorityClaims.scopes()));
-        }
-        if (!authorityClaims.roles().isEmpty()) {
-            claimsBuilder.claim("roles", authorityClaims.roles());
-        }
-        if (!authorityClaims.permissions().isEmpty()) {
-            claimsBuilder.claim("permissions", authorityClaims.permissions());
-        }
-
-        String tokenValue = jwtEncoder.encode(
-                JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claimsBuilder.build())
-        ).getTokenValue();
-        return new AccessTokenIssue(tokenValue, expiresAt);
-    }
-
-    private IssuedTokenPair toTokenPair(AccessTokenIssue accessToken, RefreshTokenIssue refreshToken) {
+    private IssuedTokenPair toTokenPair(AccessTokenIssuer.AccessToken accessToken, RefreshTokenIssue refreshToken) {
         return new IssuedTokenPair(
                 "Bearer",
                 accessToken.tokenValue(),
@@ -201,20 +161,6 @@ public class RefreshTokenService {
                 refreshToken.rawToken(),
                 refreshToken.expiresAt()
         );
-    }
-
-    private Duration randomAccessTokenTtl() {
-        Duration minTtl = jwtProperties.accessTokenMinTtl();
-        Duration maxTtl = jwtProperties.accessTokenMaxTtl();
-        if (maxTtl.compareTo(minTtl) < 0) {
-            throw new IllegalStateException("Access token max TTL must be greater than or equal to min TTL");
-        }
-        long rangeSeconds = maxTtl.minus(minTtl).toSeconds();
-        if (rangeSeconds == 0) {
-            return minTtl;
-        }
-        long randomOffsetSeconds = SECURE_RANDOM.nextLong(rangeSeconds + 1);
-        return minTtl.plusSeconds(randomOffsetSeconds);
     }
 
     private RefreshTokenIssue issueRefreshToken(
@@ -340,12 +286,6 @@ public class RefreshTokenService {
     private record RefreshTokenIssue(
             UUID id,
             String rawToken,
-            Instant expiresAt
-    ) {
-    }
-
-    private record AccessTokenIssue(
-            String tokenValue,
             Instant expiresAt
     ) {
     }

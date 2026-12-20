@@ -486,7 +486,7 @@ class RefreshTokenServiceTest {
         return new RefreshTokenService(
                 properties,
                 replayProperties,
-                encoder,
+                new AccessTokenIssuer(properties, encoder),
                 store,
                 replayCache,
                 clockPort,

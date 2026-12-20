@@ -136,7 +136,7 @@ class RefreshTokenFamilyRevocationTransactionTest {
 
     @Configuration
     @EnableTransactionManagement
-    @Import(RefreshTokenService.class)
+    @Import({RefreshTokenService.class, AccessTokenIssuer.class})
     static class TransactionalRefreshTokenContext {
 
         @Bean
