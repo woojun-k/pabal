@@ -142,8 +142,8 @@ const updateOriginal = (
     : room
 }
 
-/* 한 원문에 답글이 여럿이어도 한 번만 읽는다 */
-const pendingOriginals = new Set<UUID>()
+/* 한 원문에 답글이 여럿이어도 한 번만 읽는다. 이전 세션의 요청이 새 세션의 요청을 막지 않도록 세션마다 새 Set으로 바꾼다 */
+let pendingOriginals = new Set<UUID>()
 
 /* 응답을 기다리는 조회마다 그동안 온 event. 응답은 event보다 먼저 만들어졌을 수 있으므로 합친 뒤 다시 적용한다 */
 const eventsDuringLoads = new Set<RoomEventEnvelope[]>()
@@ -279,14 +279,16 @@ export const useMessageStore = create<MessageState>((setState, get) => ({
   },
 
   loadOriginal: async (chatRoomId, messageId) => {
-    if (pendingOriginals.has(messageId)) {
+    const pending = pendingOriginals
+
+    if (pending.has(messageId)) {
       return
     }
 
     const set = currentSessionSet()
     const events: RoomEventEnvelope[] = []
     let original: MessageView | null = null
-    pendingOriginals.add(messageId)
+    pending.add(messageId)
     eventsDuringLoads.add(events)
 
     try {
@@ -299,7 +301,7 @@ export const useMessageStore = create<MessageState>((setState, get) => ({
     } catch {
       /* 원문을 읽지 못해도 답글은 읽을 수 있으므로 그 자리에만 알린다 */
     } finally {
-      pendingOriginals.delete(messageId)
+      pending.delete(messageId)
       eventsDuringLoads.delete(events)
     }
 
@@ -460,6 +462,7 @@ export const useMessageStore = create<MessageState>((setState, get) => ({
 
   resetMessages: () => {
     sessionGeneration += 1
+    pendingOriginals = new Set()
     setState({ rooms: {}, isLoading: false, isSending: false, error: null })
   },
 }))
