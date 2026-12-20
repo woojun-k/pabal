@@ -6,8 +6,8 @@ STOMP 서버의 broker, 인증, 구독 인가 구성을 설명한다. client 연
 
 | 설정 | 기본값 | 용도 |
 | --- | --- | --- |
-| `pabal.websocket.endpoint.path` | `/websocket` | handshake 경로 |
-| `pabal.websocket.endpoint.allowed-origin-patterns` | localhost | 허용할 origin |
+| `pabal.websocket.endpoint.path` | `/websocket`, `test`는 `/ws` | handshake 경로 |
+| `pabal.websocket.endpoint.allowed-origin-patterns` | HTTP로 접속하는 `localhost`와 `127.0.0.1`의 5173, 3000 포트 | 허용할 origin. `test`는 `*`, `prod`는 `PABAL_WEBSOCKET_ALLOWED_ORIGIN_PATTERNS`로 지정 |
 | `pabal.websocket.endpoint.sock-js-enabled` | `false` | SockJS 사용 여부. 프런트엔드는 쓰지 않는다 |
 | `pabal.websocket.relay.enabled` | `false`(`prod`는 `true`) | 외부 broker 사용 여부 |
 | `pabal.websocket.relay.ssl.enabled` | `true` | broker와 TLS로 연결 |

@@ -9,6 +9,7 @@
 | 문서 | 내용 |
 | --- | --- |
 | [로컬 개발](architecture/local-runtime.md) | 실행, 테스트, 환경 변수, 개발용 token |
+| [채팅 화면](../frontend/README.md#채팅-화면) | 답글, 사진과 첨부파일, 알림 설정, 한글 검색 |
 | [테스트 전략](testing/testing-strategy.md) | 테스트를 두는 위치와 작성 기준 |
 | [오픈소스 고지와 배포 검사](licenses.md) | 의존성 자동 검사, 배포물 고지와 검토 범위 |
 | [Pull Request 가이드](contributing/pull-request-guide.md) | 제목, 본문, 리뷰 기준 |
@@ -29,7 +30,7 @@
 
 | 문서 | 내용 |
 | --- | --- |
-| [HTTP API](use-cases/http-api-and-error-mapping.md) | endpoint별 request, response, 오류 |
+| [HTTP API](use-cases/http-api-and-error-mapping.md) | endpoint별 요청과 응답, [본문 이미지](use-cases/http-api-and-error-mapping.md#본문-이미지)와 [첨부파일](use-cases/http-api-and-error-mapping.md#첨부파일), 오류 |
 | [STOMP 연동 가이드](realtime/stomp-guide.md) | 연결, 구독, 명령, event payload |
 | [오류 코드](use-cases/error-code-exception-mapping.md) | 오류 코드와 예외 |
 | [유스케이스 카탈로그](use-cases/command-query-catalog.md) | 요청별 handler와 event |

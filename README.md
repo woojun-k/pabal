@@ -8,16 +8,17 @@ Pabal Messenger는 여러 조직(tenant)이 함께 사용하는 메신저입니�
 
 - **조직과 사용자**: DNS로 domain 소유권을 검증하는 tenant 등록, tenant 사용자, workspace 생성과 멤버 추가·내보내기
 - **대화방**: 1:1 대화, 그룹 대화, 공개·비공개 채널, 참여와 나가기, 채널 삭제 예약
-- **메시지**: 전송, 답장, 수정, 삭제, 중복 전송 방지, 읽음 처리와 읽지 않은 메시지 수, 멘션, 이모지 반응
+- **메시지**: 전송, 답장, 본문 이미지, 파일 첨부, 수정, 삭제, 검색, 중복 전송 방지, 읽음 처리와 읽지 않은 메시지 수, 멘션, 이모지 반응
 - **실시간 전달**: 메시지, 반응, 멤버, 읽음, 입력 중 이벤트를 STOMP로 전달
 - **인증과 권한**: 외부 IdP 또는 내부 발급 JWT, refresh token 회전, 역할 기반 권한(RBAC) 판정
-- **채팅 화면**: 1:1 대화 생성, 대화방 목록과 마지막 메시지, 메시지 수정과 삭제, 프로필, 멘션, 이모지 반응, 로컬 tenant 생성과 token 발급
+- **채팅 화면**: 첫 메시지로 1:1 대화 시작, 프로필과 마지막 메시지 표시, 검색 결과와 답글에서 원문으로 이동, 대화방별 알림 끄기, 시스템 알림과 소리 설정
+- **로컬 개발**: mock 데이터로 채팅 화면 실행, 개발용 tenant 생성과 token 발급
 
 다음 기능은 아직 없습니다.
 
 - 로그인 화면과 로그인 API
 - workspace 멤버의 역할 변경과 tenant 역할 할당. workspace에 추가한 멤버는 모두 일반 멤버입니다.
-- 그룹과 채널을 만들거나 답장하는 화면. 백엔드 API만 있습니다.
+- 그룹과 채널을 만들거나 채널에 참여하는 화면. 백엔드 API만 있습니다.
 
 ## 기술 스택
 
@@ -48,7 +49,7 @@ Pabal Messenger는 여러 조직(tenant)이 함께 사용하는 메신저입니�
 | 로컬에서 실행하고 테스트하는 방법 | [로컬 개발](docs/architecture/local-runtime.md) |
 | 전체 구조와 모듈 경계 | [아키텍처 개요](docs/architecture/overview.md), [모듈 구조와 의존 규칙](docs/architecture/package-structure-and-layers.md) |
 | HTTP API | [HTTP API](docs/use-cases/http-api-and-error-mapping.md) |
-| 채팅 화면의 구조와 개발 방법 | [frontend](frontend/README.md) |
+| 채팅 화면의 구조와 개발 방법 | [frontend](frontend/README.md), [사진과 첨부파일](frontend/README.md#사진과-첨부파일), [알림](frontend/README.md#알림) |
 | 실시간 연동 | [STOMP 연동 가이드](docs/realtime/stomp-guide.md) |
 | 인증과 권한 | [인증과 JWT](docs/security/jwt-claim-design.md), [권한 모델과 tenant 격리](docs/security/authorization-governance.md) |
 | 운영 설정 | [관측과 운영 설정](docs/architecture/observability-and-operations.md) |

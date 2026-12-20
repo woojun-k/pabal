@@ -21,7 +21,7 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 | `/user/queue/chat.control` | [구독 시작 알림](#구독-시작-알림), [구독 해제 알림](#구독-해제-알림) | 인증한 사용자 |
 | `/user/queue/chat.errors` | [명령 오류](#명령-오류) | 인증한 사용자 |
 
-다른 destination은 구독할 수 없다. 구독이 거부되면 `ERROR` frame을 받고 연결이 끊긴다. 방을 나가거나 자격을 잃으면 이미 구독한 방의 event도 더 받지 못한다.
+다른 destination은 구독할 수 없다. 구독이 거부되면 `ERROR` frame을 받고 연결이 끊긴다. 서버는 구독한 뒤에도 전달 권한을 확인한다. 다른 instance에서 처리한 탈퇴는 [권한 재확인 주기](websocket-configuration.md#인증과-인가)만큼 늦게 반영될 수 있다.
 
 ## 명령 전송
 
@@ -32,7 +32,7 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 | `/app/chat.message.delete` | `tenantId`, `chatRoomId`, `messageId` |
 | `/app/chat.typing.start`, `/app/chat.typing.stop` | `tenantId`, `chatRoomId` |
 
-모든 필드는 필수다. ID는 UUID이고 본문은 1자 이상 5000자 이하다. 본문에서 사용자를 [멘션](../use-cases/http-api-and-error-mapping.md#멘션)할 수 있다.
+모든 필드는 필수다. ID는 UUID다. 본문은 공백이 아닌 문자를 포함해 최대 5000자이며 [멘션](../use-cases/http-api-and-error-mapping.md#멘션)과 먼저 올린 [본문 이미지](../use-cases/http-api-and-error-mapping.md#본문-이미지)를 넣을 수 있다. [답장과 첨부파일](../use-cases/http-api-and-error-mapping.md#전송과-답장)은 HTTP로 보낸다. 두 경우 모두 구독자는 `MESSAGE_SENT`를 받는다.
 
 ```json
 {
@@ -73,6 +73,7 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
     "clientMessageId": "018f0000-0000-7000-8000-000000000001",
     "replyToMessageId": null,
     "content": "hello",
+    "files": [],
     "createdAt": "2026-04-29T00:00:00Z"
   }
 }
@@ -82,7 +83,7 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 
 | `type` | 나머지 payload 필드 | `sequence`의 의미 |
 | --- | --- | --- |
-| `MESSAGE_SENT` | `messageId`, `senderId`, `clientMessageId`, `replyToMessageId`, `content`, `createdAt` | 새 메시지의 순번 |
+| `MESSAGE_SENT` | `messageId`, `senderId`, `clientMessageId`, `replyToMessageId`, `content`, `files`, `createdAt` | 새 메시지의 순번 |
 | `MESSAGE_EDITED` | `messageId`, `content`, `updatedAt` | 수정한 메시지의 순번 |
 | `MESSAGE_DELETED` | `messageId`, `deletedAt` | 삭제한 메시지의 순번 |
 | `MESSAGE_REACTION_CHANGED` | `messageId`, `userId`, `emoji`, `reacted` | 반응한 메시지의 순번 |
@@ -91,7 +92,7 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 | `MEMBER_LEFT` | `userId`, `leftAt` | 나갈 때 마지막 메시지의 순번 |
 | `ROOM_DELETED` | `deletedAt` | 삭제할 때 마지막 메시지의 순번 |
 
-`MESSAGE_SENT`의 `replyToMessageId`는 답장한 메시지의 ID다. 답장이 아니면 `null`이다.
+`MESSAGE_SENT`의 `replyToMessageId`는 답장한 메시지의 ID다. 답장이 아니면 `null`이다. `files`에는 첨부파일의 정보만 있고, 원본은 [HTTP로 내려받는다](../use-cases/http-api-and-error-mapping.md#첨부파일).
 
 `MESSAGE_REACTION_CHANGED`의 `reacted`는 반응을 남겼으면 `true`, 취소했으면 `false`다. 반응은 메시지의 version을 바꾸지 않는다.
 
@@ -125,7 +126,7 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 
 ## 구독 해제 알림
 
-방을 나간 사용자, workspace에서 내보내져 채널에서도 나간 사용자, 삭제된 채널의 모든 활성 멤버에게 보낸다. 그 방의 topic을 구독하지 않은 연결도 받는다. 나간 사용자는 자신의 `MEMBER_LEFT` event를 room topic으로 받지 않으므로 이 알림으로 구독을 해제한다.
+방을 나간 사용자, workspace에서 내보내져 채널에서도 나간 사용자, 삭제된 채널의 모든 활성 멤버에게 보낸다. 그 방의 topic을 구독하지 않은 연결도 받는다. 자신의 `MEMBER_LEFT` event는 받지 못할 수 있으므로 이 알림으로 구독을 해제한다.
 
 ```json
 {
@@ -156,7 +157,7 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 ## Client가 처리해야 할 것
 
 - 명령을 보내기 전에 `/user/queue/chat.errors`를 구독한다. 구독하기 전에 발생한 오류는 다시 보내지 않는다.
-- 같은 `eventId`를 두 번 받으면 한 번만 처리한다. 서버는 전달을 확인하지 못하면 같은 event를 다시 보낸다.
+- 같은 `eventId`를 두 번 받으면 한 번만 처리한다. 서버가 전송한 뒤 outbox 행을 지우기 전에 중단되면 같은 event를 다시 보낼 수 있다. [서버는 client의 수신 여부를 확인하지 않는다](../architecture/runtime-flow.md#event-발행).
 - 구독 시작 알림을 받으면 그 방을 먼저 구독하고 대화방 목록을 조회한다. 순서를 바꾸면 조회와 구독 사이에 온 메시지를 놓친다.
 - `ROOM_DELETED`나 구독 해제 알림을 받으면 그 방의 구독을 해제하고 목록에서 제거한다.
 - `MESSAGE_SENT`의 `sequence`에 빠진 번호가 있으면 메시지 목록 API로 빠진 메시지를 조회한다.

@@ -31,10 +31,11 @@ JDK 25와 실행 중인 Docker, Docker Compose가 필요하다. 각 절차의 �
    export TENANT_ID='응답의 tenantId'
    ```
 
-4. 그 tenant의 access token을 발급받는다. `userId`에는 임의의 UUID를 넣는다.
+4. 그 tenant의 access token을 발급받는다. 사용자 ID는 모든 tenant에서 유일하므로 새 사용자를 만들 때마다 새 UUID를 쓴다. `uuidgen`이 없으면 브라우저 콘솔에서 `crypto.randomUUID()`를 실행해 결과를 `USER_ID`에 넣는다.
 
    ```bash
-   curl "http://localhost:8080/dev/token?userId=018f0000-0000-7000-8000-000000000001&tenantId=${TENANT_ID}"
+   USER_ID=$(uuidgen)
+   curl "http://localhost:8080/dev/token?userId=${USER_ID}&tenantId=${TENANT_ID}"
    ```
 
 5. 응답의 `accessToken`을 `ACCESS_TOKEN` 변수에 저장하고 자신의 user를 만든다. `/dev/token`은 user를 만들지 않으므로, 이 단계를 건너뛰면 채팅 API가 `403`을 반환한다.
@@ -62,7 +63,9 @@ JDK 25와 실행 중인 Docker, Docker Compose가 필요하다. 각 절차의 �
    ```
 
 3. `http://localhost:5173`을 열고 설정 화면에서 **새 tenant**, **Issue local token**을 차례로 누른다. 그 ID의 user가 없으면 **이름**과 **프로필 이미지 URL**에 적은 값으로 user도 함께 만든다. 이미 있는 user의 값은 바뀌지 않는다.
-4. 두 사용자의 대화를 확인하려면 새 탭을 열고, 같은 Tenant ID와 다른 User ID로 token을 발급받는다. 로그인은 탭마다 따로 유지된다. 한쪽에서 상대의 User ID로 새 대화를 열고 메시지를 보낸다. 대화방은 첫 메시지를 보낼 때 만들어지므로, 그 전에는 상대에게 보이지 않는다.
+4. 새 탭에서 같은 Tenant ID와 다른 User ID로 token을 발급받는다. 로그인은 탭마다 따로 유지된다.
+5. 한쪽 탭의 **메시지** 화면에서 **다이렉트 메시지** 옆의 **새 대화**를 누른다. 상대의 User ID를 넣고 **대화 열기**를 누른다. 첫 메시지를 보내면 상대의 목록에도 방이 나타난다.
+6. 상대 탭에서 [사진을 넣은 답글](../../frontend/README.md#사진과-첨부파일)을 보낸다. 첫 탭에서 새로고침 없이 원문과 사진이 함께 보이는지 확인한다.
 
 `local` profile은 WebSocket 연결을 `localhost`와 `127.0.0.1`의 5173, 3000 포트에서 허용한다. 개발 서버가 다른 포트로 실행되면 이 설정도 맞춰야 한다.
 

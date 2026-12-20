@@ -45,7 +45,7 @@ DDD, 헥사고날 아키텍처, CQRS를 바탕으로 구성했습니다. 각 도
 | `pabal-workspace-*` | workspace와 멤버 역할 |
 | `pabal-messenger-*` | 대화방, 메시지, 실시간 전달 |
 | `pabal-security`, `pabal-authorization` | 인증과 권한 |
-| `pabal-integration-contract` | 도메인 간 조회 계약 |
+| `pabal-integration-contract` | 도메인 간 조회와 [workspace 멤버의 채널 탈퇴](../docs/adr/0018-leave-channels-synchronously-when-workspace-member-is-removed.md) 계약 |
 | `pabal-common`, `pabal-web`, `pabal-persistence-support`, `pabal-infra-redis` | 공통 타입과 기술 기반 |
 | `scripts`, `docker` | 로컬·테스트 실행 스크립트와 컨테이너 설정 |
 

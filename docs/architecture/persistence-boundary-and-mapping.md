@@ -19,7 +19,11 @@ domain    domain            contract                          infrastructure
 
 모든 aggregate가 이 이름 규칙을 따른다. `User`의 Entity만 table 이름에 맞춰 `TenantUserEntity`다.
 
-메시지 반응은 aggregate가 아니며 행이 있는지 없는지로만 표현한다. Entity와 version 없이 `MessageReactionRepositoryImpl`이 SQL로 추가하고 지운다. 조회 결과만 contract의 `MessageReactionState`로 읽는다.
+메시지 반응, 본문 이미지, 첨부파일은 JPA Entity와 version 없이 SQL로 저장한다.
+
+- `MessageReactionRepositoryImpl`은 행의 유무로 반응을 표현한다. 조회 결과는 `MessageReactionState`로 읽는다.
+- 메시지 목록이나 메시지 하나를 조회하면 `MessageFileRepositoryImpl`이 첨부 순서대로 파일 정보(`MessageFileState`)만 반환한다. 원본은 내려받을 때 `MessageFileData`로 읽는다.
+- 본문 이미지는 본문의 표기로 알 수 있어 목록에서 조회하지 않는다. `MessageImageRepositoryImpl`은 원본(`MessageImageData`)만 읽는다.
 
 ## 수정과 version 검증
 

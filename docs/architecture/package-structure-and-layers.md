@@ -30,7 +30,7 @@ tenant, user, workspace, messenger는 각각 같은 구성의 다섯 모듈로 �
 `pabal-common`에는 여러 context가 함께 쓰고 특정 도메인의 의미가 없는 타입만 둔다. 다음은 넣지 않는다.
 
 - Spring, JPA, Hibernate 구현. `pabal-web`이나 `pabal-persistence-support`에 둔다.
-- context 간 조회 계약. `pabal-integration-contract`에 둔다.
+- context 간 계약. `pabal-integration-contract`에 둔다.
 - 특정 context의 permission, DTO, 정책.
 
 분리한 이유는 [ADR-0012](../adr/0012-split-jpa-persistence-support-from-common.md)와 [ADR-0015](../adr/0015-split-integration-contract-from-common.md)에 있다.
@@ -84,7 +84,8 @@ Java toolchain, Spring Boot BOM, Lombok, 테스트 설정은 `buildSrc`의 conve
 
 | 찾는 것 | 시작할 위치 |
 | --- | --- |
-| 메시지 전송 | `MessageCommandController`, `SendMessageCommandHandler`, `MessageSendSupport` |
+| 메시지와 답장 전송 | `MessageCommandController`, `MessageSender`, `MessageSendSupport` |
+| 본문 이미지와 첨부파일 | 올리기는 `MessageUploadController`, 메시지에 연결하기는 `MessageAttachmentSupport`, 읽기는 `ReadMessageImageHandler`와 `ReadMessageFileHandler` |
 | 대화방 접근 검증 | `ChatRoomAccessSupport`, `ChatRoomReadAccessSupport` |
 | 초대 대상 검증 | `RoomParticipantPolicy`, `ContractRoomParticipantDirectoryAdapter` |
 | 권한 판정 | `ChatRoomAuthorizationService`, `RbacPermissionAdapter`, `WorkspaceAuthorizationService`, `WorkspacePermissionAdapter` |

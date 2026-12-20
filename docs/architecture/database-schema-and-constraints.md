@@ -18,6 +18,8 @@ schema의 기준은 `backend/pabal-app/src/main/resources/db/migration`의 Flywa
 | `V14` | 사용자 프로필 이미지 주소 |
 | `V15` | 메시지 반응 |
 | `V16` | `workspace:member:admin:remove` permission |
+| `V17` | 메시지에 첨부한 이미지 |
+| `V18` | 첨부파일 추가. `V17`에서 메시지에 첨부한 이미지를 첨부파일로 옮기고, `message_image`는 본문 이미지에 쓴다 |
 
 ## 관리 원칙
 
@@ -43,6 +45,10 @@ flowchart LR
     mapping["direct_chat_mapping"] --> room
     message["message"] --> room
     reaction["message_reaction"] --> message
+    image["message_image"] --> message
+    file["message_file"] --> message
+    image -.-> user
+    file -.-> user
     reaction -.-> user
     member -.-> user
     message -.-> user
@@ -94,6 +100,14 @@ flowchart LR
 - `pk_message_reaction`: 한 사용자는 한 메시지에 같은 이모지를 한 번만 남긴다. 같은 요청을 다시 보내도 행이 늘지 않는다.
 - `fk_message_reaction_message`: `(tenant_id, chat_room_id, message_id)`로 `message`를 참조한다.
 
+### message_image와 message_file
+
+- 본문 이미지와 첨부파일의 원본을 `data`에 저장한다. 본문에는 이미지의 ID만 있고, 메시지 목록을 조회할 때는 `data`를 읽지 않는다.
+- 메시지보다 먼저 올리므로 보내기 전에는 `chat_room_id`와 `message_id`가 비어 있다. `chk_message_image_sent_consistency`와 `chk_message_file_sent_consistency`가 둘 중 하나만 채워지는 것을 막는다.
+- `idx_message_image_unsent`와 `idx_message_file_unsent`는 보내지 않은 행만 담는다. `UnsentUploadScheduler`가 오래된 행을 찾을 때 쓴다.
+- `uq_message_file_position`은 `(message_id, position)`의 중복을 막는다. 첨부 순서는 0부터 시작한다. 본문 이미지의 순서는 본문이 정한다.
+- `fk_message_image_message`와 `fk_message_file_message`는 `(tenant_id, chat_room_id, message_id)`로 `message`를 참조한다. 메시지를 삭제하면 `DeleteMessageCommandHandler`가 같은 transaction에서 메시지 상태를 `DELETED`로 바꾸고 두 table의 행을 지운다. FK는 `ON DELETE RESTRICT`다.
+
 ### chat_room_member와 direct_chat_mapping
 
 - `uq_chat_room_member`: 한 방에서 사용자의 membership은 하나다. 다시 참여하면 기존 행을 활성화한다.
@@ -103,7 +117,7 @@ flowchart LR
 
 - `uq_message_client_id`: tenant, room, sender, `clientMessageId`가 같은 메시지는 하나다.
 - `uq_message_room_sequence`: sequence는 방 안에서 유일하다.
-- `chk_message_content_length`: 본문은 1자 이상 5000자 이하다. API의 `@Size(max = 5000)`과 `MessageContent.MAX_LENGTH`도 같은 값을 쓴다. 바꿀 때는 세 곳을 함께 바꾼다.
+- `chk_message_content_length`: 이미지 표기를 포함한 본문은 50,000자 이하다. 표기를 뺀 글자 수(5000자)와 본문이나 첨부파일이 있는지는 application이 확인한다. 제한을 바꿀 때는 `MessageContent`의 두 상수와 이 제약을 함께 본다.
 - `fk_message_reply_to`, `fk_chat_room_last_message`, `fk_chat_room_member_last_read_message`: 같은 tenant, 같은 방의 메시지만 참조한다. `fk_chat_room_last_message`는 커밋할 때 검사한다([이유](runtime-flow.md#같은-방에-전송이-몰릴-때)).
 
 ### realtime_outbox
@@ -119,7 +133,7 @@ flowchart LR
 ## schema를 변경할 때
 
 1. 새 migration 파일을 추가한다. 이미 적용한 파일을 수정하면 Flyway checksum 검증이 실패한다.
-2. JPA Entity와 contract의 `State`를 함께 바꾼다.
+2. 해당 테이블을 매핑하는 JPA Entity 또는 SQL과 contract의 `State`를 함께 바꾼다.
 3. 같은 규칙을 검사하는 API validation과 domain value object를 맞춘다.
 4. 새 unique 제약의 위반을 domain 예외로 바꿔야 하는지 확인한다.
 5. 실제 PostgreSQL을 쓰는 repository 테스트를 실행한다.

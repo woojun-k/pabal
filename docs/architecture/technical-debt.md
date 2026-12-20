@@ -10,7 +10,9 @@
 | P1 | [WebSocket 보안 테스트](#websocket-보안-테스트) |
 | P2 | [저장소 테스트](#저장소-테스트) |
 | P2 | [Realtime event 전달](#realtime-event-전달) |
+| 미정 | [본문 이미지와 첨부파일](#본문-이미지와-첨부파일) |
 | P2 | [프로필과 멘션](#프로필과-멘션) |
+| 미정 | [메시지 검색](#메시지-검색) |
 | P3 | [운영 관측](#운영-관측) |
 | P3 | [프론트엔드 자동 테스트](#프론트엔드-자동-테스트) |
 | P3 | [코드 일관성](#코드-일관성) |
@@ -49,7 +51,6 @@
 
 다음 경우를 검증하는 테스트가 없다.
 
-- 같은 두 사용자의 1:1 대화방 동시 생성
 - messenger table의 version 충돌
 - 삭제한 채널과 같은 이름의 채널 생성
 - 본문 길이 제약 `chk_message_content_length`
@@ -62,9 +63,17 @@
 - 채널 삭제를 예약할 때는 event를 보내지 않는다. 멤버는 전송이나 조회가 거부된 뒤에야 알 수 있다.
 - 알림, 감사, 검색처럼 realtime이 아닌 소비자에게는 event를 전달하지 않는다.
 
+## 본문 이미지와 첨부파일
+
+- 원본을 PostgreSQL에 저장하므로 DB와 백업이 그만큼 커진다. 많이 쌓이면 object storage로 옮겨야 한다.
+- 개수와 사용자나 tenant마다 저장할 수 있는 총량에 제한이 없다.
+- 내려받을 때는 파일 하나를 통째로 메모리에 올린다. 25 MiB 파일을 동시에 많이 받으면 heap이 부족할 수 있다.
+- 첨부파일에 악성 코드가 있는지 검사하지 않는다.
+- 작은 크기로 줄인 이미지를 만들지 않아 목록에서도 원본을 내려받는다.
+
 ## 프로필과 멘션
 
-- user를 만든 뒤 이름이나 프로필 이미지를 바꾸는 API가 없다. 이미지 업로드도 없어 외부 URL만 쓸 수 있다.
+- user를 만든 뒤 이름이나 프로필 이미지를 바꾸는 API가 없다. 프로필 사진은 사용자 생성 시 외부 URL로만 지정할 수 있다.
 - 사용자를 검색하거나 여러 명을 한 번에 조회하는 API가 없다. 화면은 보낸 사람마다 `GET /api/v1/users/{userId}`를 호출한다.
 - 멘션 여부는 읽지 않은 메시지 본문을 검색해 계산한다. 읽지 않은 메시지가 많으면 대화방 목록 조회가 느려질 수 있다.
 - `GET /api/v1/chat-rooms/{chatRoomId}/members`는 결과를 page로 나누지 않아 멤버가 많은 채널에서는 응답이 커진다.
@@ -83,12 +92,11 @@
 
 ## 프론트엔드 자동 테스트
 
-프론트엔드에는 단위 테스트가 없다. 통합 테스트는 메시지, 멘션, 반응, 재연결, 이전 메시지 조회, 검색의 주요 흐름만 확인하고, 계약 경로를 바꾸지 않은 PR에서는 실행하지 않는다. 화면 안의 동작이 깨지면 `dev`에 합친 뒤에야 알 수 있다.
+프론트엔드에는 단위 테스트가 없다. 화면 컴포넌트만 바꾼 PR에서는 [통합 테스트를 자동으로 실행하지 않는다](../testing/testing-strategy.md#ci가-검사하는-시점). 이 경우 화면 동작이 깨져도 `dev`에 합친 뒤에야 CI에서 발견할 수 있다.
 
 ## 코드 일관성
 
 - `clock-skew` 설정은 internal issuer에만 적용된다. external IdP와 `local`은 Spring Security 기본값 60초를 쓴다.
-- 답장은 메시지 전송 metric에 포함되지 않는다.
 - 메시지 전송 응답의 `createdAt`은 나노초까지 나오지만 DB에는 마이크로초까지만 저장한다. 그래서 같은 요청을 다시 보내면 조금 다른 값을 받는다.
 - 요청자의 ID만 넣어 이름 없는 그룹을 만들면 생성 응답의 `roomName`이 빈 문자열이다. 대화방 목록에서는 `null`이다.
 - handler가 없는 `/app` destination으로 보낸 STOMP 명령은 오류 없이 무시된다.
@@ -105,4 +113,5 @@
 - context별 schema와 migration 분리
 - 서비스 간 인증과 권한 확인 방식
 - `TenantContract`, `UserContract`, `WorkspaceContract`를 대신할 조회 방식(동기 API, 복제한 read model, event 기반 projection 중 선택)
+- [`MessengerContract.leaveWorkspaceChannels`](../adr/0018-leave-channels-synchronously-when-workspace-member-is-removed.md)를 서비스 간 event로 바꿀 때 채널 탈퇴를 보장하는 방법
 - 서비스별 계약 테스트와 로컬 실행 방법

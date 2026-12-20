@@ -20,7 +20,7 @@
   "path": "/api/v1/chat-rooms/018f0000-0000-7000-8000-000000000301/messages",
   "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
   "details": [
-    { "field": "content", "reason": "must not be blank" }
+    { "field": "contentOrFilePresent", "reason": "본문이나 첨부파일이 있어야 합니다" }
   ]
 }
 ```
@@ -37,8 +37,10 @@
 
 재시도를 구분하려면 `X-Request-ID` header를 보낸다(선택). 128자를 넘거나 제어 문자가 있으면 무시한다.
 
+아래 token은 예시다. 요청에는 서버가 발급한 43자 refresh token을 넣는다. 개발용 `GET /dev/token`은 access token만 발급한다.
+
 ```json
-{ "refreshToken": "opaque-refresh-token" }
+{ "refreshToken": "example_refresh_token_0123456789abcdefghijk" }
 ```
 
 ```json
@@ -46,7 +48,7 @@
   "tokenType": "Bearer",
   "accessToken": "jwt-access-token",
   "accessTokenExpiresAt": "2026-04-29T01:15:00Z",
-  "refreshToken": "new-opaque-refresh-token",
+  "refreshToken": "example_refresh_token_0123456789abcdefghijl",
   "refreshTokenExpiresAt": "2026-05-06T00:00:00Z"
 }
 ```
@@ -107,9 +109,9 @@ JWT 없이 호출한다. 진행 순서는 다음과 같다.
 | 요청 | 가능한 상태 | 결과 |
 | --- | --- | --- |
 | `GET /api/v1/tenant-registrations/{registrationId}` | 모두 | 등록 응답의 필드(`managementToken` 제외)와 `tenantId`, `verifiedAt`, `activatedAt`, `updatedAt` |
-| `POST .../{registrationId}/verification-token` | `PENDING_VERIFICATION` | 새 TXT 값과 검증 기한. 응답은 등록 응답에서 `managementToken`을 뺀 것과 같다 |
-| `POST .../{registrationId}/activation` | `DOMAIN_VERIFIED` | tenant를 만들고 `ACTIVATED`로 바꾼다 |
-| `POST .../{registrationId}/reverification` | `REVERIFICATION_REQUIRED` | DNS를 바로 확인하고 `DOMAIN_VERIFIED`로 되돌린다 |
+| `POST /api/v1/tenant-registrations/{registrationId}/verification-token` | `PENDING_VERIFICATION` | 새 TXT 값과 검증 기한. 응답은 등록 응답에서 `managementToken`을 뺀 것과 같다 |
+| `POST /api/v1/tenant-registrations/{registrationId}/activation` | `DOMAIN_VERIFIED` | tenant를 만들고 `ACTIVATED`로 바꾼다 |
+| `POST /api/v1/tenant-registrations/{registrationId}/reverification` | `REVERIFICATION_REQUIRED` | DNS를 바로 확인하고 `DOMAIN_VERIFIED`로 되돌린다 |
 
 request body는 없다. 활성화 응답은 다음과 같다.
 
@@ -157,7 +159,7 @@ request body는 없다. 활성화 응답은 다음과 같다.
 
 `profileImageUrl`이 없으면 `null`이다. 생성 응답에는 `updatedAt`이 없다.
 
-주요 오류는 `USR409001`(이미 있는 user), `USR404001`(없는 user), `CMN002`(활성 tenant가 아님)다.
+사용자 ID는 모든 tenant에서 유일하다. 다른 tenant에서 이미 사용한 ID로 생성해도 `USR409001`을 반환한다. 조회할 사용자가 없으면 `USR404001`, 생성할 tenant가 활성 상태가 아니면 `CMN002`를 반환한다.
 
 ## Workspace
 
@@ -231,7 +233,7 @@ request body는 없다. 활성화 응답은 다음과 같다.
 }
 ```
 
-응답은 [메시지 전송](#전송과-답장)과 같다. `chatRoomId`가 메시지를 저장한 방이다.
+첫 메시지에도 [본문 이미지](#본문-이미지)와 [첨부파일](#첨부파일)을 넣을 수 있다. 응답은 [메시지 전송](#전송과-답장)과 같다. `chatRoomId`가 메시지를 저장한 방이다.
 
 1:1 대화방에는 이름을 저장하지 않는다. [대화방 목록](#대화방-목록)에서는 상대 이름을 `name`으로 반환한다.
 
@@ -259,7 +261,7 @@ request body는 없다. 활성화 응답은 다음과 같다.
 
 | 필드 | 규칙 |
 | --- | --- |
-| `workspaceId` | |
+| `workspaceId` | 채널을 만들 workspace의 UUID |
 | `channelName` | 1~50자. 한글, 영문, 숫자, `_`, `-`만 허용하고 소문자로 저장한다 |
 | `isPrivate` | 비공개 채널이면 `true`. 생략하면 `400`을 반환한다 |
 | `description` | 선택, 최대 255자 |
@@ -316,7 +318,9 @@ request body는 없다. 활성화 응답은 다음과 같다.
 }
 ```
 
-`content`는 최대 5000자다.
+`content`는 최대 5000자다. [본문 이미지](#본문-이미지)의 표기는 글자 수에 넣지 않는다. [첨부파일](#첨부파일)이 있으면 `content`를 생략하거나 비울 수 있다. 첨부파일 없이 본문이 없거나 공백뿐이면 `CMN002`를 반환한다.
+
+전송과 답장은 같은 형식으로 응답한다.
 
 ```json
 {
@@ -329,7 +333,74 @@ request body는 없다. 활성화 응답은 다음과 같다.
 }
 ```
 
-`clientMessageId`는 client가 만든다. 응답을 받지 못해 다시 보낼 때는 같은 값을 쓴다. 이미 저장된 메시지라면 그 메시지를 `duplicated: true`로 반환한다.
+`clientMessageId`는 새 메시지마다 client가 만든다. 응답을 받지 못해 다시 보낼 때는 같은 값을 쓴다. 같은 방에서 같은 전송자가 이미 쓴 ID면 서버는 기존 결과를 `duplicated: true`로 반환한다. 본문과 첨부파일은 다시 저장하지 않는다.
+
+### 본문 이미지
+
+이미지를 먼저 한 장씩 올리고, 응답으로 받은 ID를 본문의 원하는 자리에 넣어 메시지를 보낸다.
+
+`POST /api/v1/message-images`
+
+```json
+{
+  "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+}
+```
+
+```json
+{ "imageId": "018f0000-0000-7000-8000-000000000401" }
+```
+
+- `data`는 파일을 base64로 바꾼 값이다. `data:` 접두사는 붙이지 않는다.
+- PNG, JPEG, GIF, WebP를 올릴 수 있다. 한 장의 크기는 디코딩한 파일 기준으로 최대 5 MiB다. 서버는 파일 앞부분의 바이트로 형식을 판별한다.
+
+본문에는 `<image:{imageId}:{가로}x{세로}>`를 넣는다. `imageId`는 소문자 UUID이고, 가로와 세로는 1~99,999다.
+
+```json
+{
+  "clientMessageId": "018f0000-0000-7000-8000-000000000002",
+  "content": "여기예요 <image:018f0000-0000-7000-8000-000000000401:1200x800> 오른쪽 문으로 오세요"
+}
+```
+
+- 전송, 답장, 수정, STOMP 명령에서 같은 표기를 쓴다. 메시지 조회와 실시간 event도 본문을 그대로 준다.
+- 이미지 개수는 따로 제한하지 않는다. 표기를 포함한 본문 전체는 50,000자까지 저장할 수 있다.
+- 화면은 파일을 받기 전에 가로와 세로로 표시할 공간을 확보한다. 서버는 실제 크기와 같은지 확인하지 않는다.
+- 자신이 올렸고 다른 메시지에 쓰지 않은 이미지만 넣을 수 있다. 아니면 `CMN002`를 반환한다.
+
+대화방의 활성 멤버는 access token을 넣어 `GET /api/v1/chat-rooms/{chatRoomId}/images/{imageId}`로 원본을 받는다. 서버는 파일 형식에 맞는 `Content-Type`으로 응답하고 브라우저에 365일간 비공개 캐시를 허용한다. 메시지를 삭제하면 서버에서 이미지도 삭제한다. 이미 내려받은 파일은 브라우저 캐시에 남을 수 있다.
+
+### 첨부파일
+
+파일을 먼저 하나씩 올리고, 응답으로 받은 ID를 메시지에 넣는다. 본문과 관계없이 메시지 아래에 붙는다.
+
+`POST /api/v1/message-files`는 `multipart/form-data`로 `file` 하나를 받는다.
+
+```json
+{
+  "fileId": "018f0000-0000-7000-8000-000000000501",
+  "name": "회의록.pdf",
+  "contentType": "application/pdf",
+  "size": 2048
+}
+```
+
+전송, 답장, [1:1 대화방](#11-대화방)의 HTTP 요청에 보여 줄 순서대로 `fileIds`를 넣는다. STOMP 명령에는 넣을 수 없다.
+
+```json
+{
+  "clientMessageId": "018f0000-0000-7000-8000-000000000003",
+  "fileIds": ["018f0000-0000-7000-8000-000000000501"]
+}
+```
+
+- 형식은 제한하지 않는다. 한 개의 크기는 최대 25 MiB이고, 넘으면 `413`을 반환한다. 개수는 제한하지 않는다.
+- 서버는 파일 이름에서 경로와 제어 문자를 빼고 255자까지 저장한다.
+- 자신이 올렸고 다른 메시지에 첨부하지 않은 파일만 넣을 수 있다. 아니면 `CMN002`를 반환한다.
+
+대화방의 활성 멤버는 `GET /api/v1/chat-rooms/{chatRoomId}/files/{fileId}`로 파일을 받는다. 브라우저가 열지 않고 내려받도록 항상 `Content-Disposition: attachment`로 응답한다. 메시지를 삭제하면 파일도 삭제한다.
+
+올린 뒤 하루가 지나도록 메시지에 넣지 않은 이미지와 파일은 서버가 지운다.
 
 ### 멘션
 
@@ -337,7 +408,7 @@ request body는 없다. 활성화 응답은 다음과 같다.
 
 ```json
 {
-  "clientMessageId": "018f0000-0000-7000-8000-000000000001",
+  "clientMessageId": "018f0000-0000-7000-8000-000000000003",
   "content": "<@018f0000-0000-7000-8000-000000000201> 확인 부탁해요"
 }
 ```
@@ -350,10 +421,10 @@ request body는 없다. 활성화 응답은 다음과 같다.
 
 | 요청 | Request | Response |
 | --- | --- | --- |
-| `PATCH /api/v1/chat-rooms/{chatRoomId}/messages/{messageId}` | `newContent`(최대 5000자) | `messageId`, `sequence`, `content`, `updatedAt` |
+| `PATCH /api/v1/chat-rooms/{chatRoomId}/messages/{messageId}` | `newContent`. 전송할 때의 `content`와 길이 제한이 같다 | `messageId`, `sequence`, `content`, `updatedAt` |
 | `DELETE /api/v1/chat-rooms/{chatRoomId}/messages/{messageId}` | 없음 | `messageId`, `sequence`, `deletedAt` |
 
-전송자만 수정하고 삭제할 수 있다.
+전송자만 수정하고 삭제할 수 있다. `newContent`는 비울 수 없다. 본문 이미지는 표기를 더하거나 빼서 바꾸며, 본문에서 뺀 이미지는 서버에서 지운다. 첨부파일은 바꿀 수 없다.
 
 ### 반응
 
@@ -389,7 +460,8 @@ request body는 없다. 활성화 응답은 다음과 같다.
       "createdAt": "2026-04-29T00:00:00Z",
       "updatedAt": "2026-04-29T00:02:00Z",
       "deletedAt": "2026-04-29T00:02:00Z",
-      "reactions": []
+      "reactions": [],
+      "files": []
     }
   ],
   "nextCursor": 42,
@@ -400,7 +472,9 @@ request body는 없다. 활성화 응답은 다음과 같다.
 - `size`는 1~100이고 기본값은 50이다.
 - `cursor`가 없으면 최신 메시지부터 조회한다. 더 오래된 메시지는 `nextCursor`를 `cursor`로 보내 조회한다.
 - 한 page 안에서는 오래된 메시지가 먼저 온다.
+- `replyToMessageId`는 원문 ID다. 답장이 아니면 `null`이다. 원문이 현재 목록에 없으면 해당 ID로 메시지 하나를 조회한다.
 - `reactions`는 `{ "emoji": "👍", "userIds": ["..."] }`의 배열이다. 이모지와 사용자 모두 먼저 남긴 순서다. 삭제된 메시지는 빈 배열이다.
+- `files`는 `{ "fileId": "...", "name": "회의록.pdf", "contentType": "application/pdf", "size": 2048 }`의 배열이다. `size`는 byte 수다. 첨부한 순서이고, 삭제된 메시지는 빈 배열이다.
 - 삭제된 메시지도 목록에 포함되고 본문은 `[deleted]`다.
 - 읽지 않은 메시지 수에는 자신이 보낸 메시지와 삭제된 메시지를 넣지 않는다.
 
@@ -430,7 +504,7 @@ request body는 없다. 활성화 응답은 다음과 같다.
 - `chatRoomId`가 없으면 지금 메시지를 읽을 수 있는 모든 방에서 찾는다. 나간 방, 참여 자격을 잃은 채널, 삭제를 예약한 채널은 뺀다.
 - 최신 메시지가 먼저 온다. `size`는 1~50이고 기본값은 20이다. 다음 page는 `nextCursor`를 `cursor`로 보내 조회한다. 없는 메시지를 `cursor`로 보내면 `MSG404002`를 반환한다.
 - 삭제된 메시지는 나오지 않고, 수정한 메시지는 현재 본문으로 찾는다.
-- 멘션은 검색하지 않는다. 본문에 저장된 `<@userId>`의 ID로도, 화면에 보이는 이름으로도 찾을 수 없다. `preview`에서는 멘션을 현재 이름으로 바꾼다.
+- 멘션은 검색하지 않는다. 본문에 저장된 `<@userId>`의 ID로도, 화면에 보이는 이름으로도 찾을 수 없다. `preview`에서는 멘션을 현재 이름으로, 본문 이미지를 `[사진]`으로 바꾼다.
 - 본문이 160자보다 길면 `preview`에 검색어 앞뒤만 남기고 자른 쪽에 `…`를 붙인다.
 
 ### 메시지 오류
@@ -439,6 +513,8 @@ request body는 없다. 활성화 응답은 다음과 같다.
 | --- | --- |
 | `MSG404001` | 대화방이 없다 |
 | `MSG404002` | 메시지가 없다 |
+| `MSG404005` | 본문 이미지가 없거나 다른 대화방의 이미지다 |
+| `MSG404006` | 첨부파일이 없거나 다른 대화방의 파일이다 |
 | `MSG403001` | 대화방 멤버가 아니다 |
 | `MSG403002` | 대화방에서 나갔거나 참여 자격을 잃었다 |
 | `MSG403006` | 대화방이 활성 상태가 아니다 |
@@ -472,7 +548,7 @@ request body는 없다. 활성화 응답은 다음과 같다.
 - `name`은 저장한 이름이다. 이름이 없으면 조회하는 사용자를 뺀 멤버의 이름으로 채운다. 1:1 대화방은 상대 이름이고, 그룹은 `가온, 나래, 다솜 외 2명`처럼 세 명까지 이어 쓴다. 표시할 멤버가 없으면 `null`이다.
 - `directPartnerId`는 1:1 대화방 상대의 user ID다. 그룹과 채널은 `null`이다.
 - `lastMessageSequence`는 마지막 메시지의 순번이고, 메시지가 없으면 `0`이다. 이 값보다 크지 않은 `MESSAGE_SENT` event는 이미 목록에 반영돼 있다.
-- `lastMessagePreview`는 마지막 메시지 본문의 앞 100자다. 멘션은 `@이름`으로 바꿔 준다. 메시지가 없거나 마지막 메시지를 삭제했으면 `null`이다. 삭제한 경우에는 `lastMessageId`가 남아 있다.
+- `lastMessagePreview`는 마지막 메시지 본문의 앞 100자다. 멘션은 `@이름`으로 바꿔 준다. 본문 이미지는 `[사진]`으로 바꿔 준다. 파일만 보냈으면 빈 문자열이다. 메시지가 없거나 마지막 메시지를 삭제했으면 `null`이다. 삭제한 경우에는 `lastMessageId`가 남아 있다.
 - `hasUnreadMention`은 읽지 않은 메시지 중에 자신을 멘션한 메시지가 있는지를 나타낸다.
 
 마지막 메시지가 최신인 방부터 정렬한다. 메시지가 없는 방은 그 뒤에 참여 시각이 최신인 순서로 둔다. workspace에서 나간 사용자에게는 그 workspace의 채널을 보여 주지 않는다. 삭제한 채널도 보여 주지 않는다. 삭제를 예약한 채널은 삭제될 때까지 목록에 남으므로 `status`로 구분한다.

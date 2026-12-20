@@ -29,7 +29,7 @@ Open work for the Pabal chat frontend. Update this file when a listed item is do
 - [x] Add room API module.
 - [x] Add room store.
 - [x] Render room list.
-- [x] Add direct room creation with known participant UUID.
+- [x] Start a direct chat by participant UUID and create the room on the first send.
 - [x] Add active room selection.
 - [ ] Add group/channel creation UI.
 
@@ -43,7 +43,9 @@ Open work for the Pabal chat frontend. Update this file when a listed item is do
 - [x] Support edit, delete, and mark-read.
 - [x] Show sender names and profile images.
 - [x] Add mentions, emoji picker, and reactions.
-- [ ] Add reply UI.
+- [x] Quote the original message in replies and jump to it on click.
+- [x] Insert photos anywhere in the text by file picker, paste, or drag and drop. Support first messages, replies, and edits.
+- [x] Attach files below the message.
 - [x] Add paged "load older" UI.
 
 ## Phase 4: Realtime
@@ -73,13 +75,13 @@ Open work for the Pabal chat frontend. Update this file when a listed item is do
 - [x] Add loading, empty, and error states.
 - [ ] Replace placeholder values: workspace names, profile name, and the fixed "오늘" day marker.
 - [x] Add message search and jump to a room or message.
-- [ ] Implement the controls marked "준비 중": attachments, room menu.
+- [ ] Implement the disabled "새 메시지", "워크스페이스 추가", and "더보기" controls.
 - [ ] Add Tauri packaging only after web MVP is usable.
 
 ## Known Backend Gaps
 
 - User directory/search is not available yet. Users are read one at a time with `GET /api/v1/users/{userId}`.
-- Names and profile images can be set only when a user is created. There is no update or upload API.
+- Names and profile image URLs can be set only when a user is created. There is no profile update or avatar upload API.
 - Workspace/channel discovery is not available yet.
 - Production login flow is not part of the current local API.
 
@@ -91,7 +93,7 @@ Open work for the Pabal chat frontend. Update this file when a listed item is do
 - [x] Add a current-user endpoint. `GET /api/v1/users/me` returns `userId`, `tenantId`, name, and profile image URL.
 - [ ] Include roles and effective permissions in the current-user response.
 - [ ] Define token refresh behavior for web and future Tauri clients.
-- [ ] Define 401/403 error response shape for expired token vs insufficient permission.
+- [x] Document [authentication and permission errors](../docs/use-cases/error-code-exception-mapping.md#공통).
 
 ### Users / Profiles
 
@@ -127,7 +129,8 @@ Open work for the Pabal chat frontend. Update this file when a listed item is do
 
 - [ ] Add `createdBy` to room responses if creator-specific permissions remain relevant.
 - [ ] Add `memberCount` to room list responses.
-- [ ] Add `myMemberState` or equivalent, including `joinedAt`, `lastReadMessageId`, and role/permission flags.
+- [x] Return `joinedAt` in the room list.
+- [ ] Expose `lastReadMessageId` and the current member's role or permissions.
 - [x] Add `lastMessagePreview` to room list responses.
 - [x] Define stable enum values for room `type` and `status`.
 - [x] Define room name rules for direct/group/channel rooms.
@@ -135,16 +138,19 @@ Open work for the Pabal chat frontend. Update this file when a listed item is do
 ### Messages
 
 - [x] Add a sender display-name lookup strategy.
-- [ ] Add message type contract beyond plain text if files/images/system messages are planned.
-- [ ] Add attachment upload/download contract.
-- [ ] Add reply UI support in API response by including enough parent message preview data.
-- [ ] Define edit/delete permission response behavior.
+- [x] Upload [inline images](../docs/use-cases/http-api-and-error-mapping.md#본문-이미지) and [files](../docs/use-cases/http-api-and-error-mapping.md#첨부파일) separately and refer to them by ID.
+- [ ] Define a contract for system messages.
+- [x] Resolve `replyToMessageId` with a single-message request when the original is outside the loaded page.
+- [ ] Include the original message preview in the reply response to avoid a separate request.
+- [x] Document [edit and delete permission errors](../docs/use-cases/http-api-and-error-mapping.md#메시지-오류).
 - [x] Return `[deleted]` as the content of deleted messages.
 - [x] Add reaction API.
 - [ ] Add pinned message API if needed.
 
 ### Realtime / Notifications
 
+- [x] Show in-app and system notifications, play a sound, and mute individual rooms.
+- [x] Coordinate sound and system notifications across tabs with Web Locks.
 - [ ] Add user-level notification stream if all-room notifications should work without subscribing to every room.
 - [x] Subscribe to events for all active rooms and typing for the open room.
 - [x] Handle subscription grants/revocations on `chat.control` and room deletion through `ROOM_DELETED`. Member invitation APIs remain open work.
@@ -158,7 +164,8 @@ Open work for the Pabal chat frontend. Update this file when a listed item is do
 - [x] Define message pagination direction and cursor semantics precisely.
 - [ ] Add "load newer since sequence" or sync endpoint for reconnect recovery.
 - [x] Reconcile REST send responses and STOMP events by message ID or sender plus `clientMessageId`, preserving later edits and deletions.
-- [x] Define `clientMessageId` retry behavior in the [HTTP API](../docs/use-cases/http-api-and-error-mapping.md#전송과-답장). The client must keep the same ID when retrying, including after a restart.
+- [x] Define `clientMessageId` retry behavior in the [HTTP API](../docs/use-cases/http-api-and-error-mapping.md#전송과-답장).
+- [ ] Keep the same `clientMessageId` when retrying a send after a restart.
 
 ### Errors
 

@@ -7,6 +7,8 @@
 
 Accepted
 
+> 이후 [ADR-0018](0018-leave-channels-synchronously-when-workspace-member-is-removed.md)에서 `pabal-integration-contract`에 채널 멤버십을 변경하는 `MessengerContract`를 추가했다.
+
 ## Context
 
 `TenantContract`, `WorkspaceContract`, `UserContract`와 이들이 노출하는 `UserInfo`, `WorkspaceMemberRole`은 bounded context가 다른 context의 내부 repository나 JPA entity에 직접 의존하지 않고 필요한 최소 조회를 수행하기 위한 cross-context integration port다([ADR-0010](0010-own-tenant-workspace-membership-in-separate-contexts.md) 참고). 이전 구조에서는 이 5개 타입이 `pabal-common`의 `com.polarishb.pabal.common.contract[.dto]` 패키지에 있었다.
