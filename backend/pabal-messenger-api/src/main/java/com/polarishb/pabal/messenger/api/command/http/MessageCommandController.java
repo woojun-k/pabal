@@ -2,7 +2,7 @@ package com.polarishb.pabal.messenger.api.command.http;
 
 import com.polarishb.pabal.messenger.api.command.http.request.*;
 import com.polarishb.pabal.messenger.api.command.http.response.*;
-import com.polarishb.pabal.messenger.api.command.mapper.ChatCommandMapper;
+import com.polarishb.pabal.messenger.api.command.mapper.MessageCommandMapper;
 import com.polarishb.pabal.messenger.application.command.handler.*;
 import com.polarishb.pabal.messenger.application.facade.DirectMessageFacade;
 import jakarta.validation.Valid;
@@ -16,9 +16,9 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1")
 @RequiredArgsConstructor
-public class ChatCommandController {
+public class MessageCommandController {
 
-    private final ChatCommandMapper chatCommandMapper;
+    private final MessageCommandMapper messageCommandMapper;
     private final SendMessageCommandHandler sendMessageCommandHandler;
     private final DirectMessageFacade directMessageFacade;
     private final SendReplyCommandHandler sendReplyCommandHandler;
@@ -26,13 +26,6 @@ public class ChatCommandController {
     private final DeleteMessageCommandHandler deleteMessageCommandHandler;
     private final SetMessageReactionCommandHandler setMessageReactionCommandHandler;
     private final MarkReadCommandHandler markReadCommandHandler;
-    private final JoinRoomCommandHandler joinRoomCommandHandler;
-    private final LeaveRoomCommandHandler leaveRoomCommandHandler;
-    private final CreateGroupRoomCommandHandler createGroupRoomCommandHandler;
-    private final CreateChannelRoomCommandHandler createChannelRoomCommandHandler;
-    private final ScheduleRoomDeletionCommandHandler scheduleRoomDeletionCommandHandler;
-    private final DeleteRoomImmediatelyCommandHandler deleteRoomImmediatelyCommandHandler;
-
 
     @PostMapping("/chat-rooms/{chatRoomId}/messages")
     public SendMessageResponse sendMessage(
@@ -40,9 +33,9 @@ public class ChatCommandController {
             @Valid @RequestBody SendMessageRequest request,
             Authentication authentication
     ) {
-        return chatCommandMapper.toSendMessageResponse(
+        return messageCommandMapper.toSendMessageResponse(
                 sendMessageCommandHandler.handle(
-                        chatCommandMapper.toSendMessageCommand(chatRoomId, request, authentication)
+                        messageCommandMapper.toSendMessageCommand(chatRoomId, request, authentication)
                 )
         );
     }
@@ -53,9 +46,9 @@ public class ChatCommandController {
             @Valid @RequestBody SendDirectMessageRequest request,
             Authentication authentication
     ) {
-        return chatCommandMapper.toSendMessageResponse(
+        return messageCommandMapper.toSendMessageResponse(
                 directMessageFacade.send(
-                        chatCommandMapper.toGetOrCreateDirectRoomCommand(request, authentication),
+                        messageCommandMapper.toGetOrCreateDirectRoomCommand(request, authentication),
                         request.clientMessageId(),
                         request.content()
                 )
@@ -69,9 +62,9 @@ public class ChatCommandController {
             @Valid @RequestBody SendReplyRequest request,
             Authentication authentication
     ) {
-        return chatCommandMapper.toSendMessageResponse(
+        return messageCommandMapper.toSendMessageResponse(
                 sendReplyCommandHandler.handle(
-                        chatCommandMapper.toSendReplyCommand(chatRoomId, replyToMessageId, request, authentication)
+                        messageCommandMapper.toSendReplyCommand(chatRoomId, replyToMessageId, request, authentication)
                 )
         );
     }
@@ -83,9 +76,9 @@ public class ChatCommandController {
             @Valid @RequestBody EditMessageRequest request,
             Authentication authentication
     ) {
-        return chatCommandMapper.toEditMessageResponse(
+        return messageCommandMapper.toEditMessageResponse(
                 editMessageCommandHandler.handle(
-                        chatCommandMapper.toEditMessageCommand(chatRoomId, messageId, request, authentication)
+                        messageCommandMapper.toEditMessageCommand(chatRoomId, messageId, request, authentication)
                 )
         );
     }
@@ -96,9 +89,9 @@ public class ChatCommandController {
             @PathVariable UUID messageId,
             Authentication authentication
     ) {
-        return chatCommandMapper.toDeleteMessageResponse(
+        return messageCommandMapper.toDeleteMessageResponse(
                 deleteMessageCommandHandler.handle(
-                        chatCommandMapper.toDeleteMessageCommand(chatRoomId, messageId, authentication)
+                        messageCommandMapper.toDeleteMessageCommand(chatRoomId, messageId, authentication)
                 )
         );
     }
@@ -111,7 +104,7 @@ public class ChatCommandController {
             Authentication authentication
     ) {
         setMessageReactionCommandHandler.handle(
-                chatCommandMapper.toSetMessageReactionCommand(chatRoomId, messageId, emoji, true, authentication)
+                messageCommandMapper.toSetMessageReactionCommand(chatRoomId, messageId, emoji, true, authentication)
         );
         return ResponseEntity.noContent().build();
     }
@@ -124,7 +117,7 @@ public class ChatCommandController {
             Authentication authentication
     ) {
         setMessageReactionCommandHandler.handle(
-                chatCommandMapper.toSetMessageReactionCommand(chatRoomId, messageId, emoji, false, authentication)
+                messageCommandMapper.toSetMessageReactionCommand(chatRoomId, messageId, emoji, false, authentication)
         );
         return ResponseEntity.noContent().build();
     }
@@ -136,75 +129,7 @@ public class ChatCommandController {
             Authentication authentication
     ) {
         markReadCommandHandler.handle(
-                chatCommandMapper.toMarkReadCommand(chatRoomId, request, authentication)
-        );
-        return ResponseEntity.noContent().build();
-    }
-
-    @PutMapping("/chat-rooms/{chatRoomId}/members/me")
-    public ResponseEntity<Void> joinRoom(
-            @PathVariable UUID chatRoomId,
-            Authentication authentication
-    ) {
-        joinRoomCommandHandler.handle(
-                chatCommandMapper.toJoinRoomCommand(chatRoomId, authentication)
-        );
-        return ResponseEntity.noContent().build();
-    }
-
-    @DeleteMapping("/chat-rooms/{chatRoomId}/members/me")
-    public ResponseEntity<Void> leaveRoom(
-            @PathVariable UUID chatRoomId,
-            Authentication authentication
-    ) {
-        leaveRoomCommandHandler.handle(
-                chatCommandMapper.toLeaveRoomCommand(chatRoomId, authentication)
-        );
-        return ResponseEntity.noContent().build();
-    }
-
-    @PostMapping("/chat-rooms/groups")
-    public CreateRoomResponse createGroupRoom(
-            @Valid @RequestBody CreateGroupRoomRequest request,
-            Authentication authentication
-    ) {
-        return chatCommandMapper.toCreateRoomResponse(
-                createGroupRoomCommandHandler.handle(
-                        chatCommandMapper.toCreateGroupRoomCommand(request, authentication)
-                )
-        );
-    }
-
-    @PostMapping("/chat-rooms/channels")
-    public CreateRoomResponse createChannelRoom(
-            @Valid @RequestBody CreateChannelRoomRequest request,
-            Authentication authentication
-    ) {
-        return chatCommandMapper.toCreateRoomResponse(
-                createChannelRoomCommandHandler.handle(
-                        chatCommandMapper.toCreateChannelRoomCommand(request, authentication)
-                )
-        );
-    }
-
-    @PutMapping("/chat-rooms/{chatRoomId}/deletion-schedule")
-    public ResponseEntity<Void> scheduleRoomDeletion(
-            @PathVariable UUID chatRoomId,
-            Authentication authentication
-    ) {
-        scheduleRoomDeletionCommandHandler.handle(
-                chatCommandMapper.toScheduleRoomDeletionCommand(chatRoomId, authentication)
-        );
-        return ResponseEntity.noContent().build();
-    }
-
-    @DeleteMapping("/chat-rooms/{chatRoomId}")
-    public ResponseEntity<Void> deleteRoomImmediately(
-            @PathVariable UUID chatRoomId,
-            Authentication authentication
-    ) {
-        deleteRoomImmediatelyCommandHandler.handle(
-                chatCommandMapper.toDeleteRoomImmediatelyCommand(chatRoomId, authentication)
+                messageCommandMapper.toMarkReadCommand(chatRoomId, request, authentication)
         );
         return ResponseEntity.noContent().build();
     }
