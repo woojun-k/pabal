@@ -1604,3 +1604,55 @@ test('원문을 읽는 동안 연결이 끊겼다 이어지면, 그사이 바뀐
   await bob.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve))))
   await expect(replyQuote(bob)).toContainText('고친 첫인사')
 })
+
+test('원문을 읽는 동안 다른 방으로 옮겨 다시 연결해도, 돌아오면 답글의 원문을 보여 준다', async ({ context }) => {
+  test.slow()
+  const { alice, bob, roomPath, tenantId } = await openDirectRoom(context)
+  const messagesPath = `/chat-${roomPath.slice(1)}/messages`
+  const { messages } = await callApi(alice, 'GET', `${messagesPath}?size=1`, undefined)
+  const originalId = messages[0].messageId
+  await sendMany(alice, roomPath, 1, 60)
+  await callApi(alice, 'POST', `${messagesPath}/${originalId}/replies`, {
+    clientMessageId: crypto.randomUUID(),
+    content: '처음 인사에 답합니다',
+  })
+  const carol = await signIn(context, '다솜', tenantId)
+  const other = await callApi(bob, 'POST', '/chat-rooms/direct', {
+    participantId: carol.userId,
+    clientMessageId: crypto.randomUUID(),
+    content: '다른 방',
+  })
+  let finish = () => {}
+  const canRespond = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  /* 끊기기 전의 요청과 다른 방으로 잘못 보낸 요청은 끝나지 않게 한다 */
+  const requested: string[] = []
+  await bob.route(`**/messages/${originalId}`, async (route) => {
+    const { pathname } = new URL(route.request().url())
+    requested.push(pathname)
+    if (requested.length === 1 || !pathname.includes(messagesPath)) {
+      await canRespond
+    }
+    await route.continue()
+  })
+  const connection = await controlConnection(bob)
+
+  await bob.goto(roomPath)
+  await expect(replyQuote(bob)).toContainText('원문을 불러오는 중')
+  await expect.poll(() => requested.length).toBe(1)
+  await roomRow(bob, '다솜').click()
+  await expect(message(bob, '다른 방')).toBeVisible()
+  await connection.drop()
+  await callApi(carol.page, 'POST', `/chat-rooms/${other.chatRoomId}/messages`, {
+    clientMessageId: crypto.randomUUID(),
+    content: '끊긴 동안 보낸 글',
+  })
+  connection.restore()
+  await expect(message(bob, '끊긴 동안 보낸 글')).toBeVisible({ timeout: 15_000 })
+
+  await roomRow(bob, '가온').click()
+  await expect(replyQuote(bob)).toContainText(`가온${firstMessage}`)
+  expect(requested.filter((path) => !path.includes(messagesPath))).toEqual([])
+  finish()
+})
