@@ -10,13 +10,15 @@ type UserState = {
   users: Record<UUID, UserResponse | null>
   /* 이미 요청했으면 그 요청이 끝날 때까지 기다린다 */
   loadUser: (userId: UUID) => Promise<void>
+  /* 사용자가 직접 찾을 때 쓴다. 전에 없던 사용자도 그사이 생겼을 수 있으므로 다시 요청한다 */
+  lookUpUser: (userId: UUID) => Promise<'found' | 'missing' | 'failed'>
   resetUsers: () => void
 }
 
 /* 세션마다 새 Map으로 바꾼다. 이전 세션에서 보낸 요청의 응답은 반영하지 않는다 */
 let requests = new Map<UUID, Promise<void>>()
 
-export const useUserStore = create<UserState>((set) => ({
+export const useUserStore = create<UserState>((set, get) => ({
   users: {},
 
   loadUser: (userId) => {
@@ -49,6 +51,19 @@ export const useUserStore = create<UserState>((set) => ({
     const request = load()
     session.set(userId, request)
     return request
+  },
+
+  lookUpUser: async (userId) => {
+    if (get().users[userId] === null) {
+      requests.delete(userId)
+    }
+    await get().loadUser(userId)
+
+    const user = get().users[userId]
+    if (user === undefined) {
+      return 'failed'
+    }
+    return user ? 'found' : 'missing'
   },
 
   resetUsers: () => {

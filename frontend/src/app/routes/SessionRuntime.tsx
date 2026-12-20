@@ -24,8 +24,11 @@ export function SessionRuntime() {
     resetRooms()
     resetMessages()
     closeSearch()
-    resetUsers()
-  }, [accessToken, closeSearch, resetMessages, resetRooms, resetUsers])
+  }, [accessToken, closeSearch, resetMessages, resetRooms])
+
+  /* 안쪽 화면의 effect가 먼저 실행되므로, 시작할 때 비우면 그 화면이 요청한 사용자를 버리게 된다.
+     로그인 정보가 바뀌어 다음 effect가 실행되기 전에 비운다 */
+  useEffect(() => () => resetUsers(), [accessToken, resetUsers])
 
   return (
     <>

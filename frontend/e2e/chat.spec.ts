@@ -1400,3 +1400,56 @@ test('새 1:1 대화의 첫 메시지도 한 번만 알리고, 누르면 그 방
   )
   await expect(bob).toHaveURL(`/rooms/${chatRoomId}`)
 })
+
+test('다이렉트 메시지 목록을 접어 두어도 새 대화를 누르면 입력란이 보인다', async ({ context }) => {
+  const { page } = await signIn(context, '가온')
+  await page.getByRole('button', { name: '메시지', exact: true }).click()
+  const participantInput = page.getByLabel('상대방 사용자 ID')
+  const newDirect = page.getByRole('button', { name: '새 대화' })
+  const group = page.getByRole('button', { name: '다이렉트 메시지' })
+
+  await group.click()
+  await newDirect.click()
+  await expect(participantInput).toBeVisible()
+
+  /* 입력란을 연 채로 접었다가 눌러도 닫히지 않고 다시 보인다 */
+  await group.click()
+  await expect(participantInput).toBeHidden()
+  await newDirect.click()
+  await expect(participantInput).toBeVisible()
+  await newDirect.click()
+  await expect(participantInput).toBeHidden()
+})
+
+test('없는 사용자나 자신과는 대화 화면을 열지 않는다', async ({ context }) => {
+  const { page, userId, tenantId } = await signIn(context, '가온')
+  const laterUserId = crypto.randomUUID()
+  await page.getByRole('button', { name: '메시지', exact: true }).click()
+  await expect(page).toHaveURL('/rooms')
+  await page.getByRole('button', { name: '새 대화' }).click()
+  const participantInput = page.getByLabel('상대방 사용자 ID')
+  const open = page.getByRole('button', { name: '대화 열기' })
+
+  await participantInput.fill(userId)
+  await open.click()
+  await expect(page.getByRole('alert')).toHaveText('자신에게는 메시지를 보낼 수 없습니다.')
+  await participantInput.fill(laterUserId)
+  await open.click()
+  await expect(page.getByRole('alert')).toHaveText('사용자를 찾을 수 없습니다. ID를 확인하세요.')
+  await expect(page).toHaveURL('/rooms')
+
+  /* 주소로 바로 열어도 대화가 시작된 것처럼 보이지 않는다 */
+  await page.goto(`/rooms/new/${laterUserId}`)
+  await expect(page.getByText('사용자를 찾을 수 없습니다', { exact: true })).toBeVisible()
+  await expect(page.getByText('대화의 시작입니다')).toHaveCount(0)
+
+  /* 그사이 생긴 사용자는 새로고침하지 않아도 찾는다 */
+  await signIn(context, '나래', tenantId, laterUserId)
+  await page.getByRole('button', { name: '새 대화' }).click()
+  await participantInput.fill(laterUserId)
+  await open.click()
+  await expect(composer(page)).toBeVisible()
+  await expect(page.getByRole('heading', { name: '나래' }).first()).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: '나래' }).first()).toBeVisible()
+})
