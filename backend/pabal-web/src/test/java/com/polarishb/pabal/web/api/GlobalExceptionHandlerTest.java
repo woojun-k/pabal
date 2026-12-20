@@ -9,19 +9,33 @@ import io.opentelemetry.api.trace.TraceState;
 import io.opentelemetry.context.Scope;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.Path;
 import jakarta.validation.Valid;
 import jakarta.validation.Validator;
 import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.context.MessageSourceResolvable;
+import org.springframework.context.support.DefaultMessageSourceResolvable;
+import org.springframework.core.MethodParameter;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.validation.BeanPropertyBindingResult;
+import org.springframework.validation.BindException;
+import org.springframework.validation.FieldError;
+import org.springframework.validation.ObjectError;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
+import org.springframework.validation.method.MethodValidationResult;
+import org.springframework.validation.method.ParameterErrors;
+import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,12 +44,18 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.lang.reflect.Method;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -197,6 +217,99 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.code").value("CMN500001"))
                 .andExpect(jsonPath("$.message").value("내부 서버 오류가 발생했습니다"))
                 .andExpect(jsonPath("$.path").value("/unexpected"));
+    }
+
+    @Test
+    void bindException_maps_field_and_global_errors_and_defaults_blank_reason() {
+        BeanPropertyBindingResult errors = new BeanPropertyBindingResult(new TestForm(), "testForm");
+        errors.addError(new FieldError("testForm", "name", "name is required"));
+        errors.addError(new ObjectError("testForm", "form is invalid"));
+        errors.addError(new FieldError("testForm", "name", " "));
+        errors.addError(new ObjectError("testForm", null));
+
+        assertThat(handledDetails(new BindException(errors))).containsExactly(
+                new ApiErrorDetail("name", "name is required"),
+                new ApiErrorDetail("testForm", "form is invalid"),
+                new ApiErrorDetail("name", "Invalid value"),
+                new ApiErrorDetail("testForm", "Invalid value")
+        );
+    }
+
+    @Test
+    void handlerMethodValidationException_maps_bean_value_and_cross_parameter_errors_in_order() throws Exception {
+        Method method = TestController.class.getDeclaredMethod("methodValidation", String.class);
+        MethodParameter namedParameter = new MethodParameter(method, 0);
+        MethodParameter unnamedParameter = new MethodParameter(method, 0);
+        unnamedParameter.initParameterNameDiscovery(null);
+
+        BeanPropertyBindingResult beanErrors = new BeanPropertyBindingResult(new TestForm(), "testForm");
+        beanErrors.addError(new ObjectError("testForm", "form is invalid"));
+        beanErrors.addError(new FieldError("testForm", "name", "name is required"));
+
+        MethodValidationResult result = MethodValidationResult.create(
+                new Object(),
+                method,
+                List.of(
+                        valueResult(namedParameter, "value is invalid"),
+                        valueResult(unnamedParameter, ""),
+                        new ParameterErrors(namedParameter, new TestForm(), beanErrors, null, null, null)
+                ),
+                List.of(resolvable("parameters do not match"))
+        );
+
+        assertThat(handledDetails(new HandlerMethodValidationException(result))).containsExactly(
+                new ApiErrorDetail("name", "name is required"),
+                new ApiErrorDetail("testForm", "form is invalid"),
+                new ApiErrorDetail("name", "value is invalid"),
+                new ApiErrorDetail("request", "Invalid value"),
+                new ApiErrorDetail("request", "parameters do not match")
+        );
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+            "name,                 is required, name,              is required",
+            "create.request.name,  is required, name,              is required",
+            "create.request.,      is required, create.request.,   is required",
+            "' ',                  is required, request,           is required",
+            "NULL,                 is required, request,           is required",
+            "name,                 ' ',         name,              Invalid value",
+            "name,                 NULL,        name,              Invalid value"
+    })
+    void constraintViolationException_maps_path_and_reason(
+            String propertyPath,
+            String message,
+            String expectedField,
+            String expectedReason
+    ) {
+        Path path = mock(Path.class);
+        when(path.toString()).thenReturn(propertyPath);
+        ConstraintViolation<?> violation = mock(ConstraintViolation.class);
+        when(violation.getPropertyPath()).thenReturn(path);
+        when(violation.getMessage()).thenReturn(message);
+
+        assertThat(handledDetails(new ConstraintViolationException("invalid", Set.of(violation))))
+                .containsExactly(new ApiErrorDetail(expectedField, expectedReason));
+    }
+
+    private static List<ApiErrorDetail> handledDetails(Exception e) {
+        GlobalExceptionHandler handler = new GlobalExceptionHandler();
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        return (e instanceof HandlerMethodValidationException
+                ? handler.handleException(e, request)
+                : handler.handleValidationException(e, request))
+                .getBody()
+                .details();
+    }
+
+    private static ParameterValidationResult valueResult(MethodParameter parameter, String message) {
+        return new ParameterValidationResult(
+                parameter, "", List.of(resolvable(message)), null, null, null, (error, type) -> null
+        );
+    }
+
+    private static MessageSourceResolvable resolvable(String message) {
+        return new DefaultMessageSourceResolvable(new String[]{"invalid"}, message);
     }
 
     @RestController
