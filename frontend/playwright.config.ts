@@ -11,7 +11,8 @@ export default defineConfig({
     ...devices['Desktop Chrome'],
     /* 따로 내려받지 않고 설치된 Chrome을 쓴다. CI의 ubuntu runner에도 들어 있다 */
     channel: 'chrome',
-    baseURL: 'http://localhost:5173',
+    /* localhost를 쓰면 route.fetch()가 IPv6 주소까지 조회한다. DNS 설정에 따라 몇 초씩 걸려 테스트가 실패한다 */
+    baseURL: 'http://127.0.0.1:5173',
     trace: 'retain-on-failure',
   },
   webServer: [
@@ -25,9 +26,9 @@ export default defineConfig({
       gracefulShutdown: { signal: 'SIGTERM', timeout: 20_000 },
     },
     {
-      command: 'npm run dev -- --strictPort',
+      command: 'npm run dev -- --host 127.0.0.1 --strictPort',
       env: { VITE_BACKEND_MODE: 'real' },
-      url: 'http://localhost:5173',
+      url: 'http://127.0.0.1:5173',
       reuseExistingServer: !isCi,
     },
   ],
