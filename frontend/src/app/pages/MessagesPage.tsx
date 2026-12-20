@@ -4,22 +4,32 @@ import type { MessageTarget } from '@/features/messages/components/MessageList'
 import { MessagePanel } from '@/features/messages/components/MessagePanel'
 import { RoomPlaceholder } from '@/features/rooms/components/RoomPlaceholder'
 import { useRoomStore } from '@/features/rooms/roomStore'
+import type { UUID } from '@/shared/types/api'
 import { Button } from '@/shared/ui/button'
 import { useSidebar } from '@/shared/ui/sidebar'
 import { Spinner } from '@/shared/ui/spinner'
 
 type MessagesPageProps = {
   target: MessageTarget | null
+  onOpenMessage: (roomId: UUID, sequence: number) => void
 }
 
-export function MessagesPage({ target }: MessagesPageProps) {
+export function MessagesPage({ target, onOpenMessage }: MessagesPageProps) {
   const { isMobile, setOpenMobile } = useSidebar()
   const currentUserId = useAuthStore((state) => state.userId)
   const { rooms, activeRoomId, loadStatus, error, loadRooms } = useRoomStore()
   const activeRoom = rooms.find((room) => room.roomId === activeRoomId)
 
   if (activeRoom) {
-    return <MessagePanel key={activeRoom.roomId} room={activeRoom} currentUserId={currentUserId} target={target} />
+    return (
+      <MessagePanel
+        key={activeRoom.roomId}
+        room={activeRoom}
+        currentUserId={currentUserId}
+        target={target}
+        onOpenMessage={onOpenMessage}
+      />
+    )
   }
 
   switch (loadStatus) {

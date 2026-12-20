@@ -1,7 +1,7 @@
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { AtSignIcon, PlusIcon, SmileIcon } from 'lucide-react'
+import { AtSignIcon, PlusIcon, ReplyIcon, SmileIcon, XIcon } from 'lucide-react'
 import { IconButton } from '@/shared/components/IconButton'
 import { apiContract } from '@/shared/constants/apiContract'
 import type { RoomMemberResponse, UUID } from '@/shared/types/api'
@@ -13,10 +13,12 @@ import {
 } from '@/shared/ui/input-group'
 import { addedEmojis, recordEmojiUsage } from '../emojiUsage'
 import { contentFromDraft, editDraft, insertMention, type MessageDraft } from '../messageDraft'
+import type { MessageView } from '../messageStore'
 import { mentionOptionId, useMentionPicker } from '../useMentionPicker'
 import { DraftHighlight } from './DraftHighlight'
 import { EmojiPicker } from './EmojiPicker'
 import { MentionList } from './MentionList'
+import { ReplySummary } from './ReplyQuote'
 
 type MessageComposerProps = {
   /* 멘션할 수 있는 멤버를 불러온다 */
@@ -25,12 +27,15 @@ type MessageComposerProps = {
   draft: MessageDraft
   placeholder: string
   isEditing: boolean
+  /* 답글을 쓰는 중이면 원문 */
+  replyTo?: MessageView | null
   isSending: boolean
   /* 보내고 나면 입력창이 사라지는 화면에서, 보내는 동안 쓴 글을 잃지 않도록 입력을 막는다 */
   isReadOnly?: boolean
   onChange: (draft: MessageDraft) => void
   onSubmit: () => void
   onCancelEdit: () => void
+  onCancelReply?: () => void
 }
 
 export function MessageComposer({
@@ -39,11 +44,13 @@ export function MessageComposer({
   draft,
   placeholder,
   isEditing,
+  replyTo = null,
   isSending,
   isReadOnly = false,
   onChange,
   onSubmit,
   onCancelEdit,
+  onCancelReply,
 }: MessageComposerProps) {
   const label = isEditing ? '메시지 수정' : placeholder
   const listId = useId()
@@ -54,6 +61,14 @@ export function MessageComposer({
   const contentLength = contentFromDraft(draft).length
   const canSubmit =
     !isSending && contentLength > 0 && contentLength <= apiContract.message.contentMaxLength
+
+  /* 답글을 누른 뒤 바로 입력할 수 있게 한다 */
+  const replyToId = replyTo?.messageId
+  useEffect(() => {
+    if (replyToId) {
+      textareaRef.current?.focus()
+    }
+  }, [replyToId])
 
   const applyDraft = (next: MessageDraft, nextCaret: number) => {
     if (isReadOnly) {
@@ -112,6 +127,12 @@ export function MessageComposer({
       return
     }
 
+    if (event.key === 'Escape' && replyTo && !event.nativeEvent.isComposing) {
+      event.preventDefault()
+      onCancelReply?.()
+      return
+    }
+
     /* 한글을 조합하는 중의 Enter는 글자를 확정하는 키이므로 전송하지 않는다 */
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) {
       return
@@ -137,6 +158,15 @@ export function MessageComposer({
       )}
       {/* InputGroup은 안에 비활성 버튼이 하나라도 있으면 전체를 흐리게 한다. 입력은 항상 가능하므로 되돌린다 */}
       <InputGroup className="bg-background! opacity-100!">
+        {replyTo && (
+          <InputGroupAddon align="block-start" aria-label="답글 원문" className="border-b pb-1 text-xs font-normal">
+            <ReplyIcon aria-hidden="true" className="size-3.5 shrink-0" />
+            <ReplySummary message={replyTo} currentUserId={currentUserId} />
+            <IconButton label="답글 취소" size="icon-sm" className="ml-auto shrink-0" onClick={onCancelReply}>
+              <XIcon />
+            </IconButton>
+          </InputGroupAddon>
+        )}
         <div className="relative w-full">
           <DraftHighlight ref={highlightRef} draft={draft} />
           <InputGroupTextarea

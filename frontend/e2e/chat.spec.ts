@@ -1453,3 +1453,206 @@ test('없는 사용자나 자신과는 대화 화면을 열지 않는다', async
   await page.reload()
   await expect(page.getByRole('heading', { name: '나래' }).first()).toBeVisible()
 })
+
+const replyQuote = (page: Page) => page.locator('[data-slot="reply-quote"]')
+
+test('답글을 쓰면 원문과 함께 보이고, 원문의 수정과 삭제가 반영된다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await bob.goto(roomPath)
+  await sendAndStore(alice, '점심 먹을까요?')
+  const replyingTo = bob.getByRole('group', { name: '답글 원문' })
+  const reply = bob.getByRole('button', { name: '답글', exact: true }).last()
+
+  await message(bob, '점심 먹을까요?').hover()
+  await reply.click()
+  await expect(replyingTo).toContainText('가온점심 먹을까요?')
+  await expect(composer(bob)).toBeFocused()
+  await composer(bob).press('Escape')
+  await expect(replyingTo).toHaveCount(0)
+
+  await message(bob, '점심 먹을까요?').hover()
+  await reply.click()
+  await composer(bob).fill('좋아요')
+  await composer(bob).press('Enter')
+  await expect(replyingTo).toHaveCount(0)
+  await expect(message(bob, '좋아요').locator(replyQuote(bob))).toContainText('가온점심 먹을까요?')
+  await expect(message(alice, '좋아요').locator(replyQuote(alice))).toContainText('나점심 먹을까요?')
+
+  /* 답글 다음에 보내는 메시지는 답글이 아니다 */
+  await sendAndStore(bob, '열두 시에 봐요')
+  await expect(message(bob, '열두 시에 봐요').locator(replyQuote(bob))).toHaveCount(0)
+
+  const original = alice.getByRole('article').filter({ hasText: '점심 먹을까요?' }).first()
+  await original.hover()
+  await original.getByRole('button', { name: '수정' }).click()
+  await alice.getByRole('textbox', { name: '메시지 수정' }).fill('저녁 먹을까요?')
+  await alice.getByRole('button', { name: '저장' }).click()
+  await expect(replyQuote(bob)).toContainText('저녁 먹을까요?')
+
+  const edited = alice.getByRole('article').filter({ hasText: '저녁 먹을까요?' }).first()
+  await edited.hover()
+  await edited.getByRole('button', { name: '삭제' }).click()
+  await expect(replyQuote(bob)).toContainText('삭제된 메시지입니다')
+})
+
+test('아직 읽지 않은 원문도 답글에 보여 주고, 누르면 원문으로 이동한다', async ({ context }) => {
+  /* 한 페이지보다 많은 메시지를 만드느라 오래 걸린다 */
+  test.slow()
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  const messagesPath = `/chat-${roomPath.slice(1)}/messages`
+  const { messages } = await callApi(alice, 'GET', `${messagesPath}?size=1`, undefined)
+  await sendMany(alice, roomPath, 1, 160)
+  await callApi(alice, 'POST', `${messagesPath}/${messages[0].messageId}/replies`, {
+    clientMessageId: crypto.randomUUID(),
+    content: '처음 인사에 답합니다',
+  })
+
+  await bob.bringToFront()
+  await bob.goto(roomPath)
+  await expect(message(bob, '처음 인사에 답합니다')).toBeInViewport()
+  await expect(replyQuote(bob)).toContainText(`가온${firstMessage}`)
+  await expect(message(bob, '메시지 1번')).toHaveCount(0)
+
+  await replyQuote(bob).click()
+  await expect(message(bob, '메시지 1번').first()).toBeInViewport()
+  await expect(bob.getByRole('article').first()).toContainText(firstMessage)
+  await expect(bob.getByRole('article').first()).toBeInViewport()
+})
+
+test('원문을 읽는 동안 로그인 정보가 바뀌어도 답글의 원문을 다시 읽는다', async ({ context }) => {
+  test.slow()
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  const messagesPath = `/chat-${roomPath.slice(1)}/messages`
+  const { messages } = await callApi(alice, 'GET', `${messagesPath}?size=1`, undefined)
+  await sendMany(alice, roomPath, 1, 60)
+  await callApi(alice, 'POST', `${messagesPath}/${messages[0].messageId}/replies`, {
+    clientMessageId: crypto.randomUUID(),
+    content: '처음 인사에 답합니다',
+  })
+  let finish = () => {}
+  const canRespond = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  /* 로그인 정보가 바뀌기 전의 요청만 붙잡아 둔다 */
+  await bob.route(
+    `**/messages/${messages[0].messageId}`,
+    async (route) => {
+      await canRespond
+      await route.continue()
+    },
+    { times: 1 },
+  )
+
+  await bob.goto(roomPath)
+  await expect(replyQuote(bob)).toContainText('원문을 불러오는 중')
+  await bob.getByRole('button', { name: '설정', exact: true }).click()
+  const issued = bob.waitForResponse((response) => response.url().includes('token') && response.ok())
+  await bob.getByRole('button', { name: 'Issue local token' }).click()
+  await issued
+  await expect(bob.getByText('Token ready')).toBeVisible()
+  await bob.getByRole('button', { name: '메시지', exact: true }).click()
+  await roomRow(bob, '가온').click()
+
+  await expect(replyQuote(bob)).toContainText(`가온${firstMessage}`)
+  finish()
+})
+
+test('원문을 읽는 동안 연결이 끊겼다 이어지면, 그사이 바뀐 원문을 답글에 보여 준다', async ({ context }) => {
+  test.slow()
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  const messagesPath = `/chat-${roomPath.slice(1)}/messages`
+  const { messages } = await callApi(alice, 'GET', `${messagesPath}?size=1`, undefined)
+  const originalPath = `${messagesPath}/${messages[0].messageId}`
+  /* 다시 연결하면 최근 100개를 읽으므로, 원문이 그보다 앞에 있게 한다 */
+  await sendMany(alice, roomPath, 1, 120)
+  await callApi(alice, 'POST', `${originalPath}/replies`, {
+    clientMessageId: crypto.randomUUID(),
+    content: '처음 인사에 답합니다',
+  })
+  let respond = () => {}
+  const canRespond = new Promise<void>((resolve) => {
+    respond = resolve
+  })
+  let hasRead = false
+  /* 끊기기 전에 읽은 응답을 다시 연결한 뒤에 돌려준다 */
+  await bob.route(
+    `**${originalPath}`,
+    async (route) => {
+      const response = await route.fetch()
+      hasRead = true
+      await canRespond
+      await route.fulfill({ response })
+    },
+    { times: 1 },
+  )
+  const connection = await controlConnection(bob)
+
+  await bob.goto(roomPath)
+  await expect(replyQuote(bob)).toContainText('원문을 불러오는 중')
+  await expect.poll(() => hasRead).toBe(true)
+  await connection.drop()
+  await callApi(alice, 'PATCH', originalPath, { newContent: '고친 첫인사' })
+  await sendAndStore(alice, '끊긴 동안 보낸 글')
+  connection.restore()
+  await expect(message(bob, '끊긴 동안 보낸 글')).toBeVisible({ timeout: 15_000 })
+
+  /* 먼저 보낸 요청이 끝나지 않았어도 새로 읽고, 늦게 온 옛 응답은 버린다 */
+  await expect(replyQuote(bob)).toContainText('고친 첫인사')
+  const lateResponse = bob.waitForResponse(`**${originalPath}`)
+  respond()
+  await (await lateResponse).finished()
+  await bob.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve))))
+  await expect(replyQuote(bob)).toContainText('고친 첫인사')
+})
+
+test('원문을 읽는 동안 다른 방으로 옮겨 다시 연결해도, 돌아오면 답글의 원문을 보여 준다', async ({ context }) => {
+  test.slow()
+  const { alice, bob, roomPath, tenantId } = await openDirectRoom(context)
+  const messagesPath = `/chat-${roomPath.slice(1)}/messages`
+  const { messages } = await callApi(alice, 'GET', `${messagesPath}?size=1`, undefined)
+  const originalId = messages[0].messageId
+  await sendMany(alice, roomPath, 1, 60)
+  await callApi(alice, 'POST', `${messagesPath}/${originalId}/replies`, {
+    clientMessageId: crypto.randomUUID(),
+    content: '처음 인사에 답합니다',
+  })
+  const carol = await signIn(context, '다솜', tenantId)
+  const other = await callApi(bob, 'POST', '/chat-rooms/direct', {
+    participantId: carol.userId,
+    clientMessageId: crypto.randomUUID(),
+    content: '다른 방',
+  })
+  let finish = () => {}
+  const canRespond = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  /* 끊기기 전의 요청과 다른 방으로 잘못 보낸 요청은 끝나지 않게 한다 */
+  const requested: string[] = []
+  await bob.route(`**/messages/${originalId}`, async (route) => {
+    const { pathname } = new URL(route.request().url())
+    requested.push(pathname)
+    if (requested.length === 1 || !pathname.includes(messagesPath)) {
+      await canRespond
+    }
+    await route.continue()
+  })
+  const connection = await controlConnection(bob)
+
+  await bob.goto(roomPath)
+  await expect(replyQuote(bob)).toContainText('원문을 불러오는 중')
+  await expect.poll(() => requested.length).toBe(1)
+  await roomRow(bob, '다솜').click()
+  await expect(message(bob, '다른 방')).toBeVisible()
+  await connection.drop()
+  await callApi(carol.page, 'POST', `/chat-rooms/${other.chatRoomId}/messages`, {
+    clientMessageId: crypto.randomUUID(),
+    content: '끊긴 동안 보낸 글',
+  })
+  connection.restore()
+  await expect(message(bob, '끊긴 동안 보낸 글')).toBeVisible({ timeout: 15_000 })
+
+  await roomRow(bob, '가온').click()
+  await expect(replyQuote(bob)).toContainText(`가온${firstMessage}`)
+  expect(requested.filter((path) => !path.includes(messagesPath))).toEqual([])
+  finish()
+})
