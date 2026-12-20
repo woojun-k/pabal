@@ -1,46 +1,34 @@
 package com.polarishb.pabal.messenger.application.query.handler;
 
 import com.polarishb.pabal.common.cqrs.QueryHandler;
-import com.polarishb.pabal.messenger.application.port.out.identity.RoomParticipantDirectoryPort;
 import com.polarishb.pabal.messenger.application.query.input.ListRoomsQuery;
 import com.polarishb.pabal.messenger.application.query.output.RoomDto;
 import com.polarishb.pabal.messenger.application.service.ChatRoomReadAccessSupport;
-import com.polarishb.pabal.messenger.application.service.MentionNameSupport;
+import com.polarishb.pabal.messenger.application.service.LastMessagePreviewSupport;
+import com.polarishb.pabal.messenger.application.service.RoomDisplayIdentitySupport;
 import com.polarishb.pabal.messenger.application.service.context.ChatRoomReadAccess;
+import com.polarishb.pabal.messenger.application.service.context.RoomDisplayIdentity;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.ChatRoomState;
-import com.polarishb.pabal.messenger.contract.persistence.chatroommember.ChatRoomMemberState;
-import com.polarishb.pabal.messenger.contract.persistence.message.MessageState;
-import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMemberReadRepository;
 import com.polarishb.pabal.messenger.application.port.out.persistence.MessageReadRepository;
-import com.polarishb.pabal.messenger.domain.model.type.MessageStatus;
-import com.polarishb.pabal.messenger.domain.model.type.RoomType;
-import com.polarishb.pabal.messenger.domain.policy.MentionToken;
-import com.polarishb.pabal.messenger.domain.policy.RoomNameFormatter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
 public class ListRoomsHandler implements QueryHandler<ListRoomsQuery, List<RoomDto>> {
 
-    private static final int MAX_PREVIEW_LENGTH = 100;
-
     private final ChatRoomReadAccessSupport chatRoomReadAccessSupport;
-    private final ChatRoomMemberReadRepository chatRoomMemberReadRepository;
     private final MessageReadRepository messageReadRepository;
-    private final RoomParticipantDirectoryPort participantDirectoryPort;
-    private final MentionNameSupport mentionNameSupport;
+    private final RoomDisplayIdentitySupport roomDisplayIdentitySupport;
+    private final LastMessagePreviewSupport lastMessagePreviewSupport;
 
     @Override
     @Transactional(readOnly = true)
@@ -78,121 +66,50 @@ public class ListRoomsHandler implements QueryHandler<ListRoomsQuery, List<RoomD
         List<ChatRoomState> visibleRooms = joinedRooms.stream()
                 .map(ChatRoomReadAccess::room)
                 .toList();
-        Map<UUID, List<UUID>> otherMemberIdsByRoomId = findOtherMemberIdsOfUnnamedRooms(query, visibleRooms);
-        Map<UUID, String> memberBasedNames = findMemberBasedNames(query.tenantId(), otherMemberIdsByRoomId);
-        Map<UUID, String> lastMessagePreviews = findLastMessagePreviews(query.tenantId(), visibleRooms);
+        Map<UUID, RoomDisplayIdentity> identitiesByRoomId =
+                roomDisplayIdentitySupport.findIdentities(query.tenantId(), query.userId(), visibleRooms);
+        Map<UUID, String> lastMessagePreviews =
+                lastMessagePreviewSupport.findPreviews(query.tenantId(), visibleRooms);
 
         return joinedRooms.stream()
-                .map(joined -> toRoomDto(
-                        joined.member(),
-                        joined.room(),
-                        unreadCountsByRoomId,
-                        roomIdsWithUnreadMention,
-                        otherMemberIdsByRoomId,
-                        memberBasedNames,
-                        lastMessagePreviews
-                ))
+                .map(joined -> {
+                    UUID roomId = joined.room().id();
+                    return toRoomDto(
+                            joined,
+                            identitiesByRoomId.get(roomId),
+                            lastMessagePreviews.get(roomId),
+                            unreadCountsByRoomId.getOrDefault(roomId, 0L),
+                            roomIdsWithUnreadMention.contains(roomId)
+                    );
+                })
                 .sorted(Comparator
                         .comparing(RoomDto::lastMessageAt, Comparator.nullsLast(Comparator.reverseOrder()))
                         .thenComparing(RoomDto::joinedAt, Comparator.reverseOrder()))
                 .toList();
     }
 
-    /**
-     * 이름이 없는 방은 조회하는 사용자를 뺀 멤버 이름으로 부른다.
-     * 1:1 대화방은 상대가 나가도 상대 이름을 유지하고, 그룹은 남아 있는 멤버만 쓴다.
-     */
-    private Map<UUID, List<UUID>> findOtherMemberIdsOfUnnamedRooms(ListRoomsQuery query, List<ChatRoomState> rooms) {
-        Map<UUID, ChatRoomState> unnamedRoomsById = rooms.stream()
-                .filter(room -> room.name() == null)
-                .collect(Collectors.toMap(ChatRoomState::id, Function.identity()));
-
-        return chatRoomMemberReadRepository
-                .findAllByTenantIdAndChatRoomIds(query.tenantId(), unnamedRoomsById.keySet()).stream()
-                .filter(member -> !member.userId().equals(query.userId()))
-                .filter(member -> member.leftAt() == null
-                        || unnamedRoomsById.get(member.chatRoomId()).type() == RoomType.DIRECT)
-                .collect(Collectors.groupingBy(
-                        ChatRoomMemberState::chatRoomId,
-                        Collectors.mapping(ChatRoomMemberState::userId, Collectors.toList())
-                ));
-    }
-
-    private Map<UUID, String> findMemberBasedNames(UUID tenantId, Map<UUID, List<UUID>> otherMemberIdsByRoomId) {
-        Map<UUID, String> displayNames = participantDirectoryPort.findDisplayNames(
-                tenantId,
-                otherMemberIdsByRoomId.values().stream().flatMap(List::stream).collect(Collectors.toSet())
-        );
-
-        Map<UUID, String> namesByRoomId = new HashMap<>();
-        otherMemberIdsByRoomId.forEach((roomId, memberIds) -> {
-            List<String> names = memberIds.stream()
-                    .map(displayNames::get)
-                    .filter(Objects::nonNull)
-                    .toList();
-            if (!names.isEmpty()) {
-                namesByRoomId.put(roomId, RoomNameFormatter.formatMemberNames(names));
-            }
-        });
-        return namesByRoomId;
-    }
-
-    private Map<UUID, String> findLastMessagePreviews(UUID tenantId, List<ChatRoomState> rooms) {
-        List<UUID> lastMessageIds = rooms.stream()
-                .map(ChatRoomState::lastMessageId)
-                .filter(Objects::nonNull)
-                .toList();
-
-        List<MessageState> lastMessages = messageReadRepository.findAllByTenantIdAndIds(tenantId, lastMessageIds).stream()
-                .filter(message -> message.status() != MessageStatus.DELETED)
-                .toList();
-        Map<UUID, String> mentionedNames = mentionNameSupport.findNames(
-                tenantId,
-                lastMessages.stream().map(MessageState::content).toList()
-        );
-
-        return lastMessages.stream().collect(Collectors.toMap(
-                MessageState::chatRoomId,
-                message -> toPreview(MentionToken.replaceWithNames(message.content(), mentionedNames))
-        ));
-    }
-
-    private static String toPreview(String content) {
-        if (content.codePointCount(0, content.length()) <= MAX_PREVIEW_LENGTH) {
-            return content;
-        }
-        return content.substring(0, content.offsetByCodePoints(0, MAX_PREVIEW_LENGTH));
-    }
-
-    private RoomDto toRoomDto(
-            ChatRoomMemberState member,
-            ChatRoomState room,
-            Map<UUID, Long> unreadCountsByRoomId,
-            Set<UUID> roomIdsWithUnreadMention,
-            Map<UUID, List<UUID>> otherMemberIdsByRoomId,
-            Map<UUID, String> memberBasedNames,
-            Map<UUID, String> lastMessagePreviews
+    private static RoomDto toRoomDto(
+            ChatRoomReadAccess joined,
+            RoomDisplayIdentity identity,
+            String lastMessagePreview,
+            long unreadCount,
+            boolean hasUnreadMention
     ) {
-        UUID chatRoomId = room.id();
-        long unreadCount = unreadCountsByRoomId.getOrDefault(chatRoomId, 0L);
-
-        UUID directPartnerId = room.type() == RoomType.DIRECT
-                ? otherMemberIdsByRoomId.getOrDefault(chatRoomId, List.of()).stream().findFirst().orElse(null)
-                : null;
+        ChatRoomState room = joined.room();
 
         return new RoomDto(
                 room.id(),
-                room.name() != null ? room.name() : memberBasedNames.get(chatRoomId),
+                identity.name(),
                 room.type().name(),
-                directPartnerId,
+                identity.directPartnerId(),
                 room.status().name(),
                 room.lastMessageId(),
                 room.lastMessageSequenceOrZero(),
                 room.lastMessageAt(),
-                lastMessagePreviews.get(chatRoomId),
+                lastMessagePreview,
                 unreadCount,
-                roomIdsWithUnreadMention.contains(chatRoomId),
-                member.joinedAt()
+                hasUnreadMention,
+                joined.member().joinedAt()
         );
     }
 }

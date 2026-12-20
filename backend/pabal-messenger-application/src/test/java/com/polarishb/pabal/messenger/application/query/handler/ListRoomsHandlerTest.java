@@ -14,7 +14,9 @@ import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomMe
 import com.polarishb.pabal.messenger.application.port.out.persistence.ChatRoomReadRepository;
 import com.polarishb.pabal.messenger.application.port.out.persistence.MessageReadRepository;
 import com.polarishb.pabal.messenger.application.service.ChatRoomReadAccessSupport;
+import com.polarishb.pabal.messenger.application.service.LastMessagePreviewSupport;
 import com.polarishb.pabal.messenger.application.service.MentionNameSupport;
+import com.polarishb.pabal.messenger.application.service.RoomDisplayIdentitySupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -30,6 +32,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -57,10 +62,12 @@ class ListRoomsHandlerTest {
                         chatRoomMemberReadRepository,
                         participantDirectoryPort
                 ),
-                chatRoomMemberReadRepository,
                 messageReadRepository,
-                participantDirectoryPort,
-                new MentionNameSupport(participantDirectoryPort)
+                new RoomDisplayIdentitySupport(chatRoomMemberReadRepository, participantDirectoryPort),
+                new LastMessagePreviewSupport(
+                        messageReadRepository,
+                        new MentionNameSupport(participantDirectoryPort)
+                )
         );
     }
 
@@ -169,6 +176,60 @@ class ListRoomsHandlerTest {
         assertThat(rooms.get(longRoom.id()).lastMessagePreview()).isEqualTo("😀".repeat(100));
         assertThat(rooms.get(deletedRoom.id()).lastMessageId()).isNotNull();
         assertThat(rooms.get(deletedRoom.id()).lastMessagePreview()).isNull();
+    }
+
+    @Test
+    void handle_replaces_mentions_in_preview_with_names() {
+        UUID tenantId = UUID.randomUUID();
+        UUID viewerId = UUID.randomUUID();
+        UUID mentionedId = UUID.randomUUID();
+        Instant base = Instant.parse("2026-04-02T12:00:00Z");
+        ChatRoomState room = room(tenantId, UUID.randomUUID(), RoomType.GROUP, "team", base);
+        givenRooms(tenantId, viewerId, base, List.of(room));
+        when(messageReadRepository.findAllByTenantIdAndIds(tenantId, List.of(room.lastMessageId())))
+                .thenReturn(List.of(lastMessage(room, "<@" + mentionedId + "> hello", MessageStatus.ACTIVE)));
+        // 이름 없는 방이 없어도 빈 집합으로 조회하므로 멘션 조회만 골라 stub한다.
+        lenient().when(participantDirectoryPort.findDisplayNames(tenantId, Set.of(mentionedId)))
+                .thenReturn(Map.of(mentionedId, "나래"));
+
+        List<RoomDto> rooms = listRoomsHandler.handle(new ListRoomsQuery(tenantId, viewerId));
+
+        assertThat(rooms).singleElement()
+                .extracting(RoomDto::lastMessagePreview)
+                .isEqualTo("@나래 hello");
+    }
+
+    @Test
+    void handle_keeps_direct_partner_id_when_partner_name_is_unknown() {
+        UUID tenantId = UUID.randomUUID();
+        UUID viewerId = UUID.randomUUID();
+        UUID partnerId = UUID.randomUUID();
+        Instant base = Instant.parse("2026-04-02T12:00:00Z");
+        ChatRoomState direct = room(tenantId, UUID.randomUUID(), RoomType.DIRECT, null, base);
+        givenRooms(tenantId, viewerId, base, List.of(direct));
+        when(chatRoomMemberReadRepository.findAllByTenantIdAndChatRoomIds(tenantId, Set.of(direct.id())))
+                .thenReturn(List.of(membership(tenantId, direct.id(), partnerId, base)));
+        when(participantDirectoryPort.findDisplayNames(tenantId, Set.of(partnerId))).thenReturn(Map.of());
+
+        List<RoomDto> rooms = listRoomsHandler.handle(new ListRoomsQuery(tenantId, viewerId));
+
+        assertThat(rooms).singleElement().satisfies(room -> {
+            assertThat(room.name()).isNull();
+            assertThat(room.directPartnerId()).isEqualTo(partnerId);
+        });
+    }
+
+    @Test
+    void handle_returns_early_without_rooms() {
+        UUID tenantId = UUID.randomUUID();
+        UUID viewerId = UUID.randomUUID();
+        when(participantDirectoryPort.existsActiveTenantMember(tenantId, viewerId)).thenReturn(true);
+        when(chatRoomMemberReadRepository.findAllActiveByTenantIdAndUserId(tenantId, viewerId)).thenReturn(List.of());
+
+        assertThat(listRoomsHandler.handle(new ListRoomsQuery(tenantId, viewerId))).isEmpty();
+
+        verifyNoInteractions(messageReadRepository);
+        verifyNoMoreInteractions(chatRoomMemberReadRepository, participantDirectoryPort);
     }
 
     private void givenRooms(UUID tenantId, UUID viewerId, Instant joinedAt, List<ChatRoomState> rooms) {
