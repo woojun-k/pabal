@@ -7,6 +7,7 @@ import { useRealtimeStore } from './realtimeStore'
 import { RoomEventSubscription } from './RoomEventSubscription'
 import { useRealtimeConnection } from './useRealtimeConnection'
 import { useUserControlSubscription } from './useUserControlSubscription'
+import type { UUID } from '../../shared/types/api'
 
 /* 보고 있는 방의 읽지 않은 메시지는 본문을 받은 뒤에 읽음 처리한다.
    서버의 읽은 위치는 되돌릴 수 없어, 받지 못한 메시지를 지나치면 읽지 않았다는 표시를 잃는다 */
@@ -63,7 +64,7 @@ function useTypingSubscription() {
   ])
 }
 
-export function RealtimeBridge() {
+export function RealtimeBridge({ onOpenRoom }: { onOpenRoom: (roomId: UUID) => void }) {
   const accessToken = useAuthStore((state) => state.accessToken)
   const userId = useAuthStore((state) => state.userId)
   const tenantId = useAuthStore((state) => state.tenantId)
@@ -72,7 +73,7 @@ export function RealtimeBridge() {
   /* effect는 hook을 호출한 순서대로 실행된다 */
   useReadActiveRoom()
   useRealtimeConnection()
-  const grantedRoomIds = useUserControlSubscription()
+  const grantedRoomIds = useUserControlSubscription(onOpenRoom)
   useTypingSubscription()
 
   const roomIds = new Set([...rooms.map((room) => room.roomId), ...grantedRoomIds])
@@ -82,6 +83,12 @@ export function RealtimeBridge() {
   }
 
   return [...roomIds].map((roomId) => (
-    <RoomEventSubscription key={roomId} tenantId={tenantId} roomId={roomId} userId={userId} />
+    <RoomEventSubscription
+      key={roomId}
+      tenantId={tenantId}
+      roomId={roomId}
+      userId={userId}
+      onOpenRoom={onOpenRoom}
+    />
   ))
 }

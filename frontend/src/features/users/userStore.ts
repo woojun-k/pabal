@@ -8,45 +8,51 @@ import type { UserResponse, UUID } from '@/shared/types/api'
 type UserState = {
   /* 조회할 수 없는 사용자는 null로 남겨 다시 요청하지 않는다 */
   users: Record<UUID, UserResponse | null>
+  /* 이미 요청했으면 그 요청이 끝날 때까지 기다린다 */
   loadUser: (userId: UUID) => Promise<void>
   resetUsers: () => void
 }
 
-/* 세션마다 새 Set으로 바꾼다. 이전 세션에서 보낸 요청의 응답은 반영하지 않는다 */
-let requestedIds = new Set<UUID>()
+/* 세션마다 새 Map으로 바꾼다. 이전 세션에서 보낸 요청의 응답은 반영하지 않는다 */
+let requests = new Map<UUID, Promise<void>>()
 
 export const useUserStore = create<UserState>((set) => ({
   users: {},
 
-  loadUser: async (userId) => {
-    const session = requestedIds
+  loadUser: (userId) => {
+    const session = requests
+    const requested = session.get(userId)
 
-    if (session.has(userId)) {
-      return
+    if (requested) {
+      return requested
     }
 
-    session.add(userId)
-
     const store = (user: UserResponse | null) => {
-      if (session === requestedIds) {
+      if (session === requests) {
         set((state) => ({ users: { ...state.users, [userId]: user } }))
       }
     }
 
-    try {
-      const response = await httpClient.get<UserResponse>(apiPaths.user(userId))
-      store(response.data)
-    } catch (error) {
-      if (toApiError(error).status === 404) {
-        store(null)
-      } else {
-        session.delete(userId)
+    const load = async () => {
+      try {
+        const response = await httpClient.get<UserResponse>(apiPaths.user(userId))
+        store(response.data)
+      } catch (error) {
+        if (toApiError(error).status === 404) {
+          store(null)
+        } else {
+          session.delete(userId)
+        }
       }
     }
+
+    const request = load()
+    session.set(userId, request)
+    return request
   },
 
   resetUsers: () => {
-    requestedIds = new Set()
+    requests = new Map()
     set({ users: {} })
   },
 }))

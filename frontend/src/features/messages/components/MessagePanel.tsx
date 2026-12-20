@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BellIcon, EllipsisIcon, SearchIcon } from 'lucide-react'
+import { BellIcon, BellOffIcon, EllipsisIcon, SearchIcon } from 'lucide-react'
+import { isRoomMuted, useNotificationSettingsStore } from '@/features/notifications/notificationSettingsStore'
 import { RoomTypeIcon } from '@/features/rooms/components/RoomTypeIcon'
 import { roomDisplayName } from '@/features/rooms/roomName'
 import { listRoomMembers } from '@/features/rooms/roomsApi'
@@ -43,6 +44,8 @@ export function MessagePanel({ room, currentUserId, target }: MessagePanelProps)
     toggleReaction,
   } = useMessageStore()
   const openSearch = useSearchStore((state) => state.openSearch)
+  const isMuted = useNotificationSettingsStore((state) => isRoomMuted(state, currentUserId, roomId))
+  const setRoomMuted = useNotificationSettingsStore((state) => state.setRoomMuted)
   const [draft, setDraft] = useState(emptyDraft)
   const [editingMessage, setEditingMessage] = useState<MessageView | null>(null)
   const { keepTyping, stopTyping } = useTypingSender(roomId)
@@ -134,8 +137,21 @@ export function MessagePanel({ room, currentUserId, target }: MessagePanelProps)
             <IconButton label="메시지 검색" onClick={() => openSearch(roomId)}>
               <SearchIcon />
             </IconButton>
-            <IconButton label="알림 설정 (준비 중)" disabled>
-              <BellIcon />
+            <IconButton
+              label={isMuted ? '이 대화방 알림 켜기' : '이 대화방 알림 끄기'}
+              variant={isMuted ? 'secondary' : 'ghost'}
+              size={isMuted ? 'sm' : 'icon'}
+              disabled={!currentUserId}
+              onClick={() => currentUserId && setRoomMuted(currentUserId, roomId, !isMuted)}
+            >
+              {isMuted ? (
+                <>
+                  <BellOffIcon />
+                  알림 꺼짐
+                </>
+              ) : (
+                <BellIcon />
+              )}
             </IconButton>
             <IconButton label="더보기 (준비 중)" disabled>
               <EllipsisIcon />
