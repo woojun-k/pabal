@@ -3,8 +3,13 @@ package com.polarishb.pabal.messenger.integration;
 import com.polarishb.pabal.messenger.application.command.handler.LeaveRoomCommandHandler;
 import com.polarishb.pabal.messenger.application.command.input.GetOrCreateDirectRoomCommand;
 import com.polarishb.pabal.messenger.application.command.input.LeaveRoomCommand;
+import com.polarishb.pabal.messenger.application.command.input.SendMessageCommand;
+import com.polarishb.pabal.messenger.application.command.input.SendReplyCommand;
 import com.polarishb.pabal.messenger.application.command.output.SendMessageResult;
 import com.polarishb.pabal.messenger.application.facade.DirectMessageFacade;
+import com.polarishb.pabal.messenger.application.facade.RoomMessageFacade;
+import com.polarishb.pabal.messenger.application.service.ChatRoomCreationSupport;
+import com.polarishb.pabal.messenger.domain.model.ChatRoom;
 import com.polarishb.pabal.support.PabalSpringBootIntegrationTest;
 import com.polarishb.pabal.tenant.application.command.handler.CreateTenantCommandHandler;
 import com.polarishb.pabal.tenant.application.command.input.CreateTenantCommand;
@@ -17,6 +22,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -31,6 +37,10 @@ class DirectMessageIntegrationTest {
 
     @Autowired
     private DirectMessageFacade directMessages;
+    @Autowired
+    private RoomMessageFacade roomMessages;
+    @Autowired
+    private ChatRoomCreationSupport roomCreation;
     @Autowired
     private LeaveRoomCommandHandler leaveRoom;
     @Autowired
@@ -80,6 +90,116 @@ class DirectMessageIntegrationTest {
 
         assertThat(send(aliceId, bobId, "다시 안녕").chatRoomId()).isEqualTo(chatRoomId);
         assertThat(isActiveMember(chatRoomId, aliceId)).isTrue();
+    }
+
+    @Test
+    void partner_who_left_returns_with_only_the_new_message_unread() {
+        SendMessageResult first = send(aliceId, bobId, "안녕");
+        UUID chatRoomId = first.chatRoomId();
+
+        leave(chatRoomId, bobId);
+        sendToRoom(chatRoomId, aliceId, "방에서 보낸 글");
+        assertThat(isActiveMember(chatRoomId, bobId)).isTrue();
+        assertThat(lastReadSequence(chatRoomId, bobId)).isEqualTo(1);
+
+        leave(chatRoomId, bobId);
+        roomMessages.reply(new SendReplyCommand(
+                tenantId, aliceId, chatRoomId, UUID.randomUUID(), first.messageId(), "답글"));
+        assertThat(isActiveMember(chatRoomId, bobId)).isTrue();
+        assertThat(lastReadSequence(chatRoomId, bobId)).isEqualTo(2);
+
+        leave(chatRoomId, bobId);
+        send(aliceId, bobId, "상대를 골라 보낸 글");
+        assertThat(isActiveMember(chatRoomId, bobId)).isTrue();
+        assertThat(lastReadSequence(chatRoomId, bobId)).isEqualTo(3);
+    }
+
+    @Test
+    void partner_who_left_stays_out_when_the_message_cannot_be_sent() {
+        UUID chatRoomId = send(aliceId, bobId, "안녕").chatRoomId();
+        leave(chatRoomId, bobId);
+
+        assertThatThrownBy(() -> sendToRoom(chatRoomId, aliceId, " ")).isInstanceOf(RuntimeException.class);
+        assertThat(isActiveMember(chatRoomId, bobId)).isFalse();
+
+        leave(chatRoomId, aliceId);
+        assertThatThrownBy(() -> sendToRoom(chatRoomId, aliceId, "나간 방에 보낸 글")).isInstanceOf(RuntimeException.class);
+        assertThat(isActiveMember(chatRoomId, aliceId)).isFalse();
+        assertThat(isActiveMember(chatRoomId, bobId)).isFalse();
+    }
+
+    @Test
+    void retry_of_a_stored_message_does_not_bring_the_partner_back() {
+        UUID messageKey = UUID.randomUUID();
+        UUID replyKey = UUID.randomUUID();
+        SendMessageResult first = send(aliceId, bobId, messageKey, "안녕");
+        UUID chatRoomId = first.chatRoomId();
+        SendReplyCommand reply = new SendReplyCommand(
+                tenantId, aliceId, chatRoomId, replyKey, first.messageId(), "답글");
+        roomMessages.reply(reply);
+        leave(chatRoomId, bobId);
+
+        assertThat(List.of(
+                send(aliceId, bobId, messageKey, "안녕"),
+                roomMessages.send(new SendMessageCommand(tenantId, aliceId, chatRoomId, messageKey, "안녕")),
+                roomMessages.reply(reply)
+        )).extracting(SendMessageResult::isDuplicated).containsOnly(true);
+        assertThat(isActiveMember(chatRoomId, bobId)).isFalse();
+
+        sendToRoom(chatRoomId, aliceId, "새 메시지");
+        assertThat(isActiveMember(chatRoomId, bobId)).isTrue();
+    }
+
+    @Test
+    void retry_during_the_first_request_does_not_bring_the_partner_back() {
+        UUID chatRoomId = send(aliceId, bobId, "안녕").chatRoomId();
+        SendMessageCommand command = new SendMessageCommand(
+                tenantId, aliceId, chatRoomId, UUID.randomUUID(), "아직 커밋되지 않은 글");
+
+        CompletableFuture<SendMessageResult> retry = new TransactionTemplate(transactionManager).execute(status -> {
+            roomMessages.send(command);
+            CompletableFuture.runAsync(() -> leave(chatRoomId, bobId)).orTimeout(10, TimeUnit.SECONDS).join();
+            CompletableFuture<SendMessageResult> started = CompletableFuture.supplyAsync(() -> roomMessages.send(command));
+            awaitLockWaits(1);
+            return started;
+        });
+
+        assertThat(retry.orTimeout(10, TimeUnit.SECONDS).join().isDuplicated()).isTrue();
+        assertThat(isActiveMember(chatRoomId, bobId)).isFalse();
+    }
+
+    @Test
+    void group_member_who_left_stays_out_when_others_send() {
+        UUID groupId = new TransactionTemplate(transactionManager).execute(status -> roomCreation.create(
+                ChatRoom.createGroup("그룹", aliceId, tenantId, Instant.now()), List.of(bobId, newUser()))).state().id();
+        leave(groupId, bobId);
+
+        sendToRoom(groupId, aliceId, "안녕");
+
+        assertThat(isActiveMember(groupId, bobId)).isFalse();
+    }
+
+    @Test
+    void both_users_who_left_can_write_to_each_other_at_once() {
+        UUID chatRoomId = send(aliceId, bobId, "안녕").chatRoomId();
+        leave(chatRoomId, aliceId);
+        leave(chatRoomId, bobId);
+
+        List<CompletableFuture<SendMessageResult>> requests =
+                new TransactionTemplate(transactionManager).execute(status -> {
+                    jdbc.queryForList("select user_id from chat_room_member where chat_room_id = ? for update", chatRoomId);
+                    List<CompletableFuture<SendMessageResult>> started = List.of(
+                            CompletableFuture.supplyAsync(() -> send(aliceId, bobId, "나 왔어")),
+                            CompletableFuture.supplyAsync(() -> send(bobId, aliceId, "나도"))
+                    );
+                    awaitLockWaits(2);
+                    return started;
+                });
+
+        assertThat(requests.stream().map(request -> request.orTimeout(10, TimeUnit.SECONDS).join()).toList())
+                .extracting(SendMessageResult::sequence).containsExactlyInAnyOrder(2L, 3L);
+        assertThat(isActiveMember(chatRoomId, aliceId)).isTrue();
+        assertThat(isActiveMember(chatRoomId, bobId)).isTrue();
     }
 
     @Test
@@ -139,6 +259,19 @@ class DirectMessageIntegrationTest {
     private SendMessageResult send(UUID senderId, UUID participantId, UUID clientMessageId, String content) {
         return directMessages.send(
                 new GetOrCreateDirectRoomCommand(tenantId, senderId, participantId), clientMessageId, content, List.of());
+    }
+
+    private void sendToRoom(UUID chatRoomId, UUID senderId, String content) {
+        roomMessages.send(new SendMessageCommand(tenantId, senderId, chatRoomId, UUID.randomUUID(), content));
+    }
+
+    private void leave(UUID chatRoomId, UUID userId) {
+        leaveRoom.handle(new LeaveRoomCommand(tenantId, chatRoomId, userId));
+    }
+
+    private int lastReadSequence(UUID chatRoomId, UUID userId) {
+        return count("select last_read_sequence from chat_room_member where chat_room_id = ? and user_id = ?",
+                chatRoomId, userId);
     }
 
     private UUID newUser() {

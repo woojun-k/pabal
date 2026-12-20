@@ -33,7 +33,7 @@
 ### ChatRoomMember
 
 - `leftAt`이 없으면 활성 멤버다.
-- 나간 멤버는 `rejoin`으로 다시 활성화한다. 공개 채널은 참여할 때, 1:1 대화방은 나간 사용자가 다시 열 때 호출한다. read cursor는 다시 참여한 시점의 마지막 메시지로 옮긴다. 활성 멤버가 호출하면 `MemberAlreadyActiveException`을 던진다.
+- 나간 멤버는 `rejoin`으로 다시 활성화한다. 공개 채널은 참여할 때, 1:1 대화방은 나간 사용자나 그 상대가 메시지를 보낼 때 호출한다. read cursor는 다시 참여한 시점의 마지막 메시지로 옮기므로, 돌아오게 한 새 메시지는 읽지 않은 상태다. 활성 멤버가 호출하면 `MemberAlreadyActiveException`을 던진다.
 - read cursor는 뒤로 가지 않는다. `updateLastRead`는 현재보다 작은 sequence를 무시한다.
 - 같은 sequence를 다시 읽으면 cursor는 전진하지 않고 읽은 시각이 바뀐다. `wouldAdvanceLastReadCursorTo`가 `false`를 반환하므로 event는 발행하지 않는다.
 

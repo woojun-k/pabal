@@ -51,4 +51,9 @@ public class ChatRoomMemberReadRepositoryImpl implements ChatRoomMemberReadRepos
     public List<UUID> findActiveUserIds(UUID tenantId, UUID chatRoomId) {
         return jpaRepository.findActiveUserIds(tenantId, chatRoomId);
     }
+
+    @Override
+    public List<UUID> findLeftDirectUserIds(UUID tenantId, UUID chatRoomId) {
+        return jpaRepository.findLeftDirectUserIds(tenantId, chatRoomId);
+    }
 }

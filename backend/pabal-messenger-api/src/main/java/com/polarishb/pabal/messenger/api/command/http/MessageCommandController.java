@@ -5,6 +5,7 @@ import com.polarishb.pabal.messenger.api.command.http.response.*;
 import com.polarishb.pabal.messenger.api.command.mapper.MessageCommandMapper;
 import com.polarishb.pabal.messenger.application.command.handler.*;
 import com.polarishb.pabal.messenger.application.facade.DirectMessageFacade;
+import com.polarishb.pabal.messenger.application.facade.RoomMessageFacade;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -19,9 +20,8 @@ import java.util.UUID;
 public class MessageCommandController {
 
     private final MessageCommandMapper messageCommandMapper;
-    private final SendMessageCommandHandler sendMessageCommandHandler;
+    private final RoomMessageFacade roomMessageFacade;
     private final DirectMessageFacade directMessageFacade;
-    private final SendReplyCommandHandler sendReplyCommandHandler;
     private final EditMessageCommandHandler editMessageCommandHandler;
     private final DeleteMessageCommandHandler deleteMessageCommandHandler;
     private final SetMessageReactionCommandHandler setMessageReactionCommandHandler;
@@ -34,7 +34,7 @@ public class MessageCommandController {
             Authentication authentication
     ) {
         return messageCommandMapper.toSendMessageResponse(
-                sendMessageCommandHandler.handle(
+                roomMessageFacade.send(
                         messageCommandMapper.toSendMessageCommand(chatRoomId, request, authentication)
                 )
         );
@@ -64,7 +64,7 @@ public class MessageCommandController {
             Authentication authentication
     ) {
         return messageCommandMapper.toSendMessageResponse(
-                sendReplyCommandHandler.handle(
+                roomMessageFacade.reply(
                         messageCommandMapper.toSendReplyCommand(chatRoomId, replyToMessageId, request, authentication)
                 )
         );

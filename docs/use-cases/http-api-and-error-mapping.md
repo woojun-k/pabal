@@ -223,7 +223,7 @@ request body는 없다. 활성화 응답은 다음과 같다.
 
 ### 1:1 대화방
 
-`POST /api/v1/chat-rooms/direct`는 상대에게 메시지를 보낸다. 1:1 대화방이 없으면 메시지와 함께 만든다. 메시지를 저장하지 못하면 방도 만들지 않는다. 요청자가 나갔던 대화방이면 다시 참여시킨다. 상대가 나갔다면 상대는 그대로 둔다.
+`POST /api/v1/chat-rooms/direct`는 상대에게 메시지를 보낸다. 1:1 대화방이 없으면 메시지와 함께 만든다. 메시지를 저장하지 못하면 방도 만들지 않는다. 요청자나 상대가 나갔던 대화방이면 다시 참여시킨다.
 
 ```json
 {
@@ -287,7 +287,7 @@ request body는 없다. 활성화 응답은 다음과 같다.
 | --- | --- |
 | `GET /api/v1/chat-rooms/{chatRoomId}/members` | 현재 참여 중인 활성 멤버의 `userId`, `name`을 이름순 배열로 반환한다. 대화방 멤버만 조회할 수 있다 |
 | `PUT /api/v1/chat-rooms/{chatRoomId}/members/me` | 공개 채널에 참여한다 |
-| `DELETE /api/v1/chat-rooms/{chatRoomId}/members/me` | 대화방에서 나간다 |
+| `DELETE /api/v1/chat-rooms/{chatRoomId}/members/me` | 대화방에서 나간다. 1:1 대화방은 상대가 새 메시지나 답장을 보내면 다시 참여한다 |
 | `PUT /api/v1/chat-rooms/{chatRoomId}/read-state` | `lastReadMessageId`까지 읽음으로 처리한다. 이전 위치로는 돌아가지 않는다 |
 | `PUT /api/v1/chat-rooms/{chatRoomId}/deletion-schedule` | 채널 삭제를 예약한다. 기본 30일 뒤에 삭제된다 |
 | `DELETE /api/v1/chat-rooms/{chatRoomId}` | 삭제를 예약한 채널을 바로 삭제한다 |

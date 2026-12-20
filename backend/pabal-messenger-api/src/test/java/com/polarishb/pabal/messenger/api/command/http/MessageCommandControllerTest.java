@@ -6,6 +6,7 @@ import com.polarishb.pabal.messenger.application.command.handler.*;
 import com.polarishb.pabal.messenger.application.command.input.*;
 import com.polarishb.pabal.messenger.application.command.output.*;
 import com.polarishb.pabal.messenger.application.facade.DirectMessageFacade;
+import com.polarishb.pabal.messenger.application.facade.RoomMessageFacade;
 import com.polarishb.pabal.security.authentication.PabalPrincipal;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,9 +29,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class MessageCommandControllerTest {
 
-    private final SendMessageCommandHandler sendMessageCommandHandler = mock(SendMessageCommandHandler.class);
+    private final RoomMessageFacade roomMessageFacade = mock(RoomMessageFacade.class);
     private final DirectMessageFacade directMessageFacade = mock(DirectMessageFacade.class);
-    private final SendReplyCommandHandler sendReplyCommandHandler = mock(SendReplyCommandHandler.class);
     private final EditMessageCommandHandler editMessageCommandHandler = mock(EditMessageCommandHandler.class);
     private final DeleteMessageCommandHandler deleteMessageCommandHandler = mock(DeleteMessageCommandHandler.class);
     private final SetMessageReactionCommandHandler setMessageReactionCommandHandler =
@@ -43,9 +43,8 @@ class MessageCommandControllerTest {
     void setUp() {
         MessageCommandController controller = new MessageCommandController(
                 new MessageCommandMapper(),
-                sendMessageCommandHandler,
+                roomMessageFacade,
                 directMessageFacade,
-                sendReplyCommandHandler,
                 editMessageCommandHandler,
                 deleteMessageCommandHandler,
                 setMessageReactionCommandHandler,
@@ -70,7 +69,7 @@ class MessageCommandControllerTest {
         long sequence = 12L;
         Instant createdAt = Instant.parse("2026-04-02T12:00:00Z");
 
-        when(sendMessageCommandHandler.handle(org.mockito.ArgumentMatchers.any(SendMessageCommand.class)))
+        when(roomMessageFacade.send(org.mockito.ArgumentMatchers.any(SendMessageCommand.class)))
                 .thenReturn(new SendMessageResult(chatRoomId, messageId, sequence, clientMessageId, createdAt, false));
 
         Authentication authentication = new UsernamePasswordAuthenticationToken(
@@ -97,7 +96,7 @@ class MessageCommandControllerTest {
                 .andExpect(jsonPath("$.duplicated").value(false));
 
         ArgumentCaptor<SendMessageCommand> commandCaptor = ArgumentCaptor.forClass(SendMessageCommand.class);
-        verify(sendMessageCommandHandler).handle(commandCaptor.capture());
+        verify(roomMessageFacade).send(commandCaptor.capture());
 
         SendMessageCommand command = commandCaptor.getValue();
         assertThat(command.tenantId()).isEqualTo(tenantId);
@@ -118,7 +117,7 @@ class MessageCommandControllerTest {
         long sequence = 13L;
         Instant createdAt = Instant.parse("2026-04-03T10:15:30Z");
 
-        when(sendReplyCommandHandler.handle(any(SendReplyCommand.class)))
+        when(roomMessageFacade.reply(any(SendReplyCommand.class)))
                 .thenReturn(new SendMessageResult(chatRoomId, messageId, sequence, clientMessageId, createdAt, false));
 
         Authentication authentication = authentication(tenantId, userId);
@@ -142,7 +141,7 @@ class MessageCommandControllerTest {
                 .andExpect(jsonPath("$.duplicated").value(false));
 
         ArgumentCaptor<SendReplyCommand> commandCaptor = ArgumentCaptor.forClass(SendReplyCommand.class);
-        verify(sendReplyCommandHandler).handle(commandCaptor.capture());
+        verify(roomMessageFacade).reply(commandCaptor.capture());
 
         SendReplyCommand command = commandCaptor.getValue();
         assertThat(command.tenantId()).isEqualTo(tenantId);
@@ -329,7 +328,7 @@ class MessageCommandControllerTest {
                 )
                 .andExpect(status().isBadRequest());
 
-        verifyNoInteractions(sendMessageCommandHandler);
+        verifyNoInteractions(roomMessageFacade);
     }
 
     @Test
@@ -352,7 +351,7 @@ class MessageCommandControllerTest {
                 )
                 .andExpect(status().isBadRequest());
 
-        verifyNoInteractions(sendMessageCommandHandler);
+        verifyNoInteractions(roomMessageFacade);
     }
 
     @Test
@@ -378,7 +377,7 @@ class MessageCommandControllerTest {
                 )
                 .andExpect(status().isBadRequest());
 
-        verifyNoInteractions(sendReplyCommandHandler);
+        verifyNoInteractions(roomMessageFacade);
     }
 
     @Test
@@ -473,7 +472,7 @@ class MessageCommandControllerTest {
                 )
                 .andExpect(status().isBadRequest());
 
-        verifyNoInteractions(sendMessageCommandHandler);
+        verifyNoInteractions(roomMessageFacade);
     }
 
     @Test
@@ -505,7 +504,7 @@ class MessageCommandControllerTest {
     void sendMessage_accepts_files_without_content() throws Exception {
         UUID chatRoomId = UUID.randomUUID();
         UUID fileId = UUID.randomUUID();
-        when(sendMessageCommandHandler.handle(any(SendMessageCommand.class))).thenReturn(
+        when(roomMessageFacade.send(any(SendMessageCommand.class))).thenReturn(
                 new SendMessageResult(chatRoomId, UUID.randomUUID(), 1L, UUID.randomUUID(), Instant.EPOCH, false));
 
         mockMvc.perform(
@@ -518,7 +517,7 @@ class MessageCommandControllerTest {
         ).andExpect(status().isOk());
 
         ArgumentCaptor<SendMessageCommand> command = ArgumentCaptor.forClass(SendMessageCommand.class);
-        verify(sendMessageCommandHandler).handle(command.capture());
+        verify(roomMessageFacade).send(command.capture());
         assertThat(command.getValue().content()).isEmpty();
         assertThat(command.getValue().fileIds()).containsExactly(fileId);
     }

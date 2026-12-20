@@ -26,6 +26,17 @@ public interface ChatRoomMemberReadJpaRepository extends JpaRepository<ChatRoomM
     List<UUID> findActiveUserIds(@Param("tenantId") UUID tenantId, @Param("chatRoomId") UUID chatRoomId);
 
     @Query("""
+            select member.userId
+              from ChatRoomMemberEntity member
+              join ChatRoomEntity room on room.id = member.chatRoomId and room.tenantId = member.tenantId
+             where member.tenantId = :tenantId
+               and member.chatRoomId = :chatRoomId
+               and member.leftAt is not null
+               and room.type = com.polarishb.pabal.messenger.domain.model.type.RoomType.DIRECT
+            """)
+    List<UUID> findLeftDirectUserIds(@Param("tenantId") UUID tenantId, @Param("chatRoomId") UUID chatRoomId);
+
+    @Query("""
             select member.chatRoomId
               from ChatRoomMemberEntity member
               join ChatRoomEntity room on room.id = member.chatRoomId and room.tenantId = member.tenantId

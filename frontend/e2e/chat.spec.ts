@@ -2409,3 +2409,81 @@ test('사진이 있는 대화도 맨 아래부터 보이고, 사진을 받는 �
   await expect.poll(() => photoSizes(bob)).toEqual(['400x300', '400x300', '400x300'])
   expect(await positions()).toEqual(before)
 })
+
+const leaveDialog = (page: Page) => page.getByRole('alertdialog')
+
+const openLeaveDialog = async (page: Page) => {
+  await page.getByRole('button', { name: '더보기' }).click()
+  await page.getByRole('menuitem', { name: '대화방 나가기' }).click()
+  await expect(leaveDialog(page)).toContainText('나갈까요?')
+}
+
+test('대화방에서 나가면 목록에서 사라지고, 다시 메시지를 보내면 이어진다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  const bobId = await bob.getByLabel('User ID').inputValue()
+  await expect(roomRow(alice, '나래')).toBeVisible()
+
+  await openLeaveDialog(alice)
+  await leaveDialog(alice).getByRole('button', { name: '취소' }).click()
+  await expect(leaveDialog(alice)).toHaveCount(0)
+  await expect(alice).toHaveURL(new RegExp(`${roomPath}$`))
+
+  /* 구독 해제 알림이 응답보다 먼저 와도 직접 나간 방은 알리지 않는다 */
+  await alice.route(/\/members\/me$/, async (route) => {
+    const response = await route.fetch()
+    await expect(roomRow(alice, '나래')).toHaveCount(0)
+    await route.fulfill({ response })
+  })
+  await openLeaveDialog(alice)
+  await leaveDialog(alice).getByRole('button', { name: '나가기' }).click()
+  await expect(alice).toHaveURL(/\/rooms$/)
+  await expect(leaveDialog(alice)).toHaveCount(0)
+  await expect(roomRow(alice, '나래')).toHaveCount(0)
+  await expect(alice.locator('[data-slot="toast"]')).toHaveCount(0)
+  await alice.reload()
+  await expect(alice.getByText('채팅방을 선택하세요')).toBeVisible()
+  await expect(roomRow(alice, '나래')).toHaveCount(0)
+
+  await startDirect(alice, bobId, '나래')
+  await send(alice, '다시 왔어요')
+  await expect(alice).toHaveURL(new RegExp(`${roomPath}$`))
+  await expect(message(alice, firstMessage)).toBeVisible()
+})
+
+test('나간 1:1 대화방에 상대가 메시지를 보내면 새로고침 없이 다시 나타난다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await bob.goto(roomPath)
+  await openLeaveDialog(bob)
+  await leaveDialog(bob).getByRole('button', { name: '나가기' }).click()
+  await expect(bob).toHaveURL(/\/rooms$/)
+  await expect(roomRow(bob, '가온')).toHaveCount(0)
+
+  await sendAndStore(alice, '아직 있어?')
+  await expect(roomRow(bob, '가온')).toContainText('아직 있어?')
+  await expect(roomRow(bob, '가온')).toContainText('1개 안 읽음')
+  await expect(bob.locator('[data-slot="toast"]')).toHaveText('가온아직 있어?')
+
+  await roomRow(bob, '가온').click()
+  await expect(message(bob, '아직 있어?')).toBeVisible()
+  await send(alice, '하나 더')
+  await expect(message(bob, '하나 더')).toBeVisible()
+  await send(bob, '돌아왔어')
+  await expect(message(alice, '돌아왔어')).toBeVisible()
+})
+
+test('대화방에서 나가지 못하면 이유를 보여 주고, 다시 시도할 수 있다', async ({ context }) => {
+  const { alice, roomPath } = await openDirectRoom(context)
+  await alice.route(/\/members\/me$/, (route) =>
+    route.fulfill({ status: 500, json: { message: '잠시 후 다시 시도하세요' } }),
+  )
+  await openLeaveDialog(alice)
+  const leave = leaveDialog(alice).getByRole('button', { name: '나가기' })
+  await leave.click()
+  await expect(leaveDialog(alice)).toContainText('잠시 후 다시 시도하세요')
+  await expect(alice).toHaveURL(new RegExp(`${roomPath}$`))
+  await expect(leave).toBeEnabled()
+
+  await alice.unroute(/\/members\/me$/)
+  await leave.click()
+  await expect(alice).toHaveURL(/\/rooms$/)
+})

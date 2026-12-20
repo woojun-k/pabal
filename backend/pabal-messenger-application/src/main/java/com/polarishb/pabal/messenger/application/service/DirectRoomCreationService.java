@@ -30,7 +30,7 @@ public class DirectRoomCreationService {
     private final RoomParticipantPolicy participantPolicy;
 
     /**
-     * 두 사용자의 방을 찾고, 없으면 만든다. 나간 사용자가 열면 다시 참여시킨다.
+     * 두 사용자의 방을 찾고, 없으면 만든다. 요청자가 나갔으면 다시 참여시킨다.
      *
      * @throws DuplicateDirectChatMappingException 동시에 온 요청이 먼저 만들었을 때. 새 transaction에서 다시 부르면 그 방을 찾는다
      */
@@ -40,7 +40,7 @@ public class DirectRoomCreationService {
                 .findByTenantIdAndUserIds(command.tenantId(), command.requesterId(), command.participantId())
                 .map(existing -> {
                     UUID chatRoomId = existing.mapping().getChatRoomId();
-                    rejoinIfLeft(command.tenantId(), chatRoomId, command.requesterId());
+                    rejoinIfLeft(command, chatRoomId);
                     return chatRoomId;
                 })
                 .orElseGet(() -> create(command.tenantId(), command.requesterId(), command.participantId()));
@@ -72,10 +72,12 @@ public class DirectRoomCreationService {
         return chatRoomId;
     }
 
-    private void rejoinIfLeft(UUID tenantId, UUID chatRoomId, UUID userId) {
-        ChatRoomState room = chatRoomRepository.findByTenantIdAndId(tenantId, chatRoomId)
+    private void rejoinIfLeft(GetOrCreateDirectRoomCommand command, UUID chatRoomId) {
+        ChatRoomState room = chatRoomRepository.findByTenantIdAndId(command.tenantId(), chatRoomId)
                 .orElseThrow(() -> new ChatRoomNotFoundException(chatRoomId))
                 .state();
-        roomMembership.rejoinIfLeft(room, userId);
+        // 나간 상대는 메시지를 보낼 때 돌아온다. 그때 잠그면 순서가 어긋나므로 함께 잠근다.
+        roomMembership.lockDirectMembers(room, command.requesterId(), command.participantId());
+        roomMembership.rejoinIfLeft(room, command.requesterId());
     }
 }

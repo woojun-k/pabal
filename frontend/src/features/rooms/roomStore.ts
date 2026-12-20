@@ -12,7 +12,7 @@ import type { RoomResponse, SendDirectMessageRequest, UUID } from '../../shared/
 import type { RoomEventEnvelope } from '../../shared/types/realtime'
 import { mentionsUser } from '../../shared/utils/mentions'
 import { tokenStorage } from '../../shared/security/tokenStorage'
-import { listRooms, markRoomRead, sendDirectMessage } from './roomsApi'
+import { leaveRoom, listRooms, markRoomRead, sendDirectMessage } from './roomsApi'
 
 /* 비동기 응답 적용 가드 — 더 새 요청이 시작됐거나(세대) 세션 토큰이 바뀐 뒤
    도착한 응답은 버린다. 세션 전환·연속 새로고침에서 stale 응답이 최신 상태를
@@ -35,6 +35,8 @@ type RoomState = {
   loadStatus: RoomLoadStatus
   isFetching: boolean
   isMutating: boolean
+  /* 나가기 요청의 응답을 기다리는 방 */
+  leavingRoomId: UUID | null
   error: ApiError | null
   loadRooms: () => Promise<void>
   selectRoom: (roomId: UUID | null) => void
@@ -44,6 +46,8 @@ type RoomState = {
   resetRooms: () => void
   /* 1:1 대화방이 없는 상대에게 첫 메시지를 보낸다. 보낸 방의 ID를 돌려주고, 실패하면 null이다 */
   sendFirstMessage: (request: SendDirectMessageRequest) => Promise<UUID | null>
+  /* 실패하면 오류를, 나갔으면 null을 돌려준다 */
+  leaveRoom: (roomId: UUID) => Promise<ApiError | null>
   /* isReading이면 받은 메시지를 바로 읽음 처리하므로 읽지 않은 수에 넣지 않는다 */
   applyRoomEvent: (event: RoomEventEnvelope, currentUserId: UUID | null, isReading: boolean) => void
 }
@@ -131,6 +135,7 @@ export const useRoomStore = create<RoomState>((set, get) => ({
   loadStatus: 'loading',
   isFetching: false,
   isMutating: false,
+  leavingRoomId: null,
   error: null,
 
   loadRooms: () => {
@@ -225,7 +230,15 @@ export const useRoomStore = create<RoomState>((set, get) => ({
   },
 
   resetRooms: () => {
-    set({ rooms: [], activeRoomId: null, lastRoomId: null, loadStatus: 'loading', isFetching: false, error: null })
+    set({
+      rooms: [],
+      activeRoomId: null,
+      lastRoomId: null,
+      loadStatus: 'loading',
+      isFetching: false,
+      leavingRoomId: null,
+      error: null,
+    })
   },
 
   sendFirstMessage: async (request) => {
@@ -240,6 +253,30 @@ export const useRoomStore = create<RoomState>((set, get) => ({
       set({ isMutating: false, error: toApiError(error) })
       return null
     }
+  },
+
+  leaveRoom: async (roomId) => {
+    const token = sessionToken()
+    set({ leavingRoomId: roomId })
+
+    try {
+      await leaveRoom(roomId)
+    } catch (error) {
+      if (token === sessionToken()) {
+        set({ leavingRoomId: null })
+      }
+      return toApiError(error)
+    }
+
+    if (token === sessionToken()) {
+      set((state) => ({
+        rooms: state.rooms.filter((room) => room.roomId !== roomId),
+        leavingRoomId: null,
+      }))
+      /* 나가기 전에 시작한 목록 요청의 응답이 나간 방을 되살리지 않도록 새로 읽는다 */
+      void get().loadRooms()
+    }
+    return null
   },
 
   applyRoomEvent: (...received) => {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BellIcon, BellOffIcon, EllipsisIcon, SearchIcon } from 'lucide-react'
+import { BellIcon, BellOffIcon, SearchIcon } from 'lucide-react'
 import { isRoomMuted, useNotificationSettingsStore } from '@/features/notifications/notificationSettingsStore'
+import { RoomActionsMenu } from '@/features/rooms/components/RoomActionsMenu'
 import { RoomTypeIcon } from '@/features/rooms/components/RoomTypeIcon'
 import { roomDisplayName } from '@/features/rooms/roomName'
 import { listRoomMembers } from '@/features/rooms/roomsApi'
@@ -174,9 +175,7 @@ export function MessagePanel({ room, currentUserId, target, onOpenMessage }: Mes
                 <BellIcon />
               )}
             </IconButton>
-            <IconButton label="더보기 (준비 중)" disabled>
-              <EllipsisIcon />
-            </IconButton>
+            <RoomActionsMenu room={room} />
           </>
         }
       />
