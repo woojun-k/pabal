@@ -1692,7 +1692,20 @@ test('사진이 입력창의 글 사이에 그대로 보이고, 쓴 모양대로
   await composer(alice).pressSequentially('뒤 글')
   await composer(alice).press('Shift+Enter')
   await composer(alice).pressSequentially('다음 줄')
-  await composer(alice).press('ControlOrMeta+Home')
+  /* 편집기는 글자를 쓴 직후 잠깐 커서 이동을 되돌리므로, 옮긴 자리에 머물 때까지 누른다 */
+  await expect(async () => {
+    await composer(alice).press('ControlOrMeta+Home')
+    await alice.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve))))
+    expect(
+      await composer(alice).evaluate((editor) => {
+        const selection = getSelection()
+        const beforeCaret = document.createRange()
+        beforeCaret.setStart(editor, 0)
+        beforeCaret.setEnd(selection?.focusNode ?? editor, selection?.focusOffset ?? 0)
+        return beforeCaret.toString()
+      }),
+    ).toBe('')
+  }).toPass()
   await photoInput(alice).setInputFiles(portrait)
   await expect.poll(() => draftBody(composer(alice))).toBe('#앞 글#뒤 글\n다음 줄')
   /* 자리만 잡힌 것이 아니라 고른 사진이 실제로 그려져 있다 */
