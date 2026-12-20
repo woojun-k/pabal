@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BellIcon, CheckCheckIcon, EllipsisIcon, SearchIcon } from 'lucide-react'
-import { notify } from '@/features/notifications/notifications'
+import { BellIcon, EllipsisIcon, SearchIcon } from 'lucide-react'
 import { RoomTypeIcon } from '@/features/rooms/components/RoomTypeIcon'
 import { roomDisplayName } from '@/features/rooms/roomName'
 import { listRoomMembers } from '@/features/rooms/roomsApi'
-import { useRoomStore } from '@/features/rooms/roomStore'
 import { useSearchStore } from '@/features/search/searchStore'
 import { TypingIndicator } from '@/features/typing/components/TypingIndicator'
 import { useTypingSender } from '@/features/typing/useTypingSender'
@@ -44,11 +42,6 @@ export function MessagePanel({ room, currentUserId, target }: MessagePanelProps)
     deleteTextMessage,
     toggleReaction,
   } = useMessageStore()
-  const markReadUpTo = useRoomStore((state) => state.markReadUpTo)
-  /* 최근 메시지를 받지 못했으면 놓친 메시지까지 읽은 것이 되므로 읽음 처리하지 않는다 */
-  const lastReceivedId = useMessageStore((state) =>
-    state.rooms[roomId]?.isLatestLoaded ? messages.findLast(({ sequence }) => sequence > 0)?.messageId : undefined,
-  )
   const openSearch = useSearchStore((state) => state.openSearch)
   const [draft, setDraft] = useState(emptyDraft)
   const [editingMessage, setEditingMessage] = useState<MessageView | null>(null)
@@ -131,12 +124,6 @@ export function MessagePanel({ room, currentUserId, target }: MessagePanelProps)
     }
   }
 
-  const handleMarkRead = async () => {
-    if (lastReceivedId && (await markReadUpTo(roomId, lastReceivedId))) {
-      notify({ kind: 'success', title: '읽음 처리했습니다' })
-    }
-  }
-
   return (
     <>
       <PageHeader
@@ -146,9 +133,6 @@ export function MessagePanel({ room, currentUserId, target }: MessagePanelProps)
           <>
             <IconButton label="메시지 검색" onClick={() => openSearch(roomId)}>
               <SearchIcon />
-            </IconButton>
-            <IconButton label="읽음 처리" disabled={!lastReceivedId} onClick={() => void handleMarkRead()}>
-              <CheckCheckIcon />
             </IconButton>
             <IconButton label="알림 설정 (준비 중)" disabled>
               <BellIcon />
