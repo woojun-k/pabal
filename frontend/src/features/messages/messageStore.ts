@@ -166,6 +166,61 @@ const loadPage = async (chatRoomId: UUID, beforeSequence?: number, size?: number
   }
 }
 
+/* 서버의 응답을 기다리지 않고 먼저 보여 준 뒤, 응답에 따라 확정하거나 실패로 표시한다 */
+const sendOptimistically = async (
+  chatRoomId: UUID,
+  senderId: UUID,
+  content: string,
+  replyToMessageId?: UUID,
+) => {
+  const set = currentSessionSet()
+  const clientMessageId = createUuid()
+  const optimisticMessage = createOptimisticMessage({
+    chatRoomId,
+    senderId,
+    clientMessageId,
+    content,
+    replyToMessageId,
+  })
+
+  set((state) => ({
+    isSending: true,
+    error: null,
+    rooms: updateRoomMessages(state.rooms, chatRoomId, (roomState) =>
+      mergeMessagesByClientMessageId(roomState.messages, [optimisticMessage]),
+    ),
+  }))
+
+  try {
+    const request = { clientMessageId, content }
+    const response = replyToMessageId
+      ? await sendReply(chatRoomId, replyToMessageId, request)
+      : await sendMessage(chatRoomId, request)
+    const confirmed: MessageView = {
+      ...optimisticMessage,
+      messageId: response.messageId,
+      sequence: response.sequence,
+      createdAt: response.createdAt,
+      deliveryStatus: 'sent' as const,
+    }
+
+    set((state) => ({
+      isSending: false,
+      rooms: updateRoomMessages(state.rooms, chatRoomId, (roomState) =>
+        confirmSentMessage(roomState.messages, confirmed),
+      ),
+    }))
+  } catch (error) {
+    set((state) => ({
+      isSending: false,
+      error: toApiError(error),
+      rooms: updateRoomMessages(state.rooms, chatRoomId, (roomState) =>
+        markMessageDeliveryFailed(roomState.messages, clientMessageId),
+      ),
+    }))
+  }
+}
+
 export const useMessageStore = create<MessageState>((setState, get) => ({
   rooms: {},
   isLoading: false,
@@ -238,99 +293,11 @@ export const useMessageStore = create<MessageState>((setState, get) => ({
     }
   },
 
-  sendTextMessage: async (chatRoomId, senderId, content) => {
-    const set = currentSessionSet()
-    const clientMessageId = createUuid()
-    const optimisticMessage = createOptimisticMessage({
-      chatRoomId,
-      senderId,
-      clientMessageId,
-      content,
-    })
+  sendTextMessage: (chatRoomId, senderId, content) =>
+    sendOptimistically(chatRoomId, senderId, content),
 
-    set((state) => ({
-      isSending: true,
-      error: null,
-      rooms: updateRoomMessages(state.rooms, chatRoomId, (roomState) =>
-        mergeMessagesByClientMessageId(roomState.messages, [optimisticMessage]),
-      ),
-    }))
-
-    try {
-      const response = await sendMessage(chatRoomId, { clientMessageId, content })
-      const confirmed: MessageView = {
-        ...optimisticMessage,
-        messageId: response.messageId,
-        sequence: response.sequence,
-        createdAt: response.createdAt,
-        deliveryStatus: 'sent' as const,
-      }
-
-      set((state) => ({
-        isSending: false,
-        rooms: updateRoomMessages(state.rooms, chatRoomId, (roomState) =>
-          confirmSentMessage(roomState.messages, confirmed),
-        ),
-      }))
-    } catch (error) {
-      set((state) => ({
-        isSending: false,
-        error: toApiError(error),
-        rooms: updateRoomMessages(state.rooms, chatRoomId, (roomState) =>
-          markMessageDeliveryFailed(roomState.messages, clientMessageId),
-        ),
-      }))
-    }
-  },
-
-  replyTextMessage: async (chatRoomId, senderId, replyToMessageId, content) => {
-    const set = currentSessionSet()
-    const clientMessageId = createUuid()
-    const optimisticMessage = createOptimisticMessage({
-      chatRoomId,
-      senderId,
-      clientMessageId,
-      content,
-      replyToMessageId,
-    })
-
-    set((state) => ({
-      isSending: true,
-      error: null,
-      rooms: updateRoomMessages(state.rooms, chatRoomId, (roomState) =>
-        mergeMessagesByClientMessageId(roomState.messages, [optimisticMessage]),
-      ),
-    }))
-
-    try {
-      const response = await sendReply(chatRoomId, replyToMessageId, {
-        clientMessageId,
-        content,
-      })
-      const confirmed: MessageView = {
-        ...optimisticMessage,
-        messageId: response.messageId,
-        sequence: response.sequence,
-        createdAt: response.createdAt,
-        deliveryStatus: 'sent' as const,
-      }
-
-      set((state) => ({
-        isSending: false,
-        rooms: updateRoomMessages(state.rooms, chatRoomId, (roomState) =>
-          confirmSentMessage(roomState.messages, confirmed),
-        ),
-      }))
-    } catch (error) {
-      set((state) => ({
-        isSending: false,
-        error: toApiError(error),
-        rooms: updateRoomMessages(state.rooms, chatRoomId, (roomState) =>
-          markMessageDeliveryFailed(roomState.messages, clientMessageId),
-        ),
-      }))
-    }
-  },
+  replyTextMessage: (chatRoomId, senderId, replyToMessageId, content) =>
+    sendOptimistically(chatRoomId, senderId, content, replyToMessageId),
 
   editTextMessage: async (chatRoomId, messageId, newContent) => {
     const set = currentSessionSet()
