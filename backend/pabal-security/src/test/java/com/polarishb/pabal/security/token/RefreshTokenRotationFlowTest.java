@@ -326,10 +326,14 @@ class RefreshTokenRotationFlowTest {
         );
         return new RefreshTokenService(
                 jwtProperties,
-                new RefreshTokenReplayProperties(GRACE_PERIOD, REQUEST_TTL),
                 new AccessTokenIssuer(jwtProperties, encoder),
                 store,
-                cache,
+                new RefreshTokenReplayPolicy(
+                        new RefreshTokenReplayProperties(GRACE_PERIOD, REQUEST_TTL),
+                        cache,
+                        store,
+                        clock
+                ),
                 clock,
                 new TransactionTemplate(transactionManager)
         );
