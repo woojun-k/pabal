@@ -1370,9 +1370,8 @@ test('반응과 첨부파일이 있어도 버튼은 말풍선에 붙어 나오�
   const { alice, bob, roomPath } = await openDirectRoom(context)
   await bob.goto(roomPath)
   await fileInput(alice).setInputFiles(textFile('회의록.txt', '내용'))
-  await composer(alice).fill('파일을 보냅니다')
   await expect(sendButton(alice)).toBeEnabled()
-  await composer(alice).press('Enter')
+  await sendAndStore(alice, '파일을 보냅니다')
   await sendAndStore(alice, '반응을 받을 글')
 
   for (const page of [alice, bob]) {
