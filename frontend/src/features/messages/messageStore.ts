@@ -7,7 +7,7 @@ import {
   isMessageSentEvent,
 } from '../../shared/realtime/eventGuards'
 import { apiContract } from '../../shared/constants/apiContract'
-import type { UUID } from '../../shared/types/api'
+import type { MessageFile, UUID } from '../../shared/types/api'
 import type { RoomEventEnvelope } from '../../shared/types/realtime'
 import {
   applyMessageDeletedPayload,
@@ -33,6 +33,7 @@ import {
   sendReply,
   setReaction,
 } from './messagesApi'
+import { clearLocalImages } from './localImages'
 
 export type { MessageDeliveryStatus }
 export type MessageView = ReconciledMessage
@@ -59,12 +60,13 @@ type MessageState = {
   loadOriginal: (chatRoomId: UUID, messageId: UUID) => Promise<void>
   /* 연결이 끊긴 동안 놓친 메시지와 변경을 반영한다. 열어 둔 방은 이미 읽은 범위를 다시 읽고, 다른 방은 열 때 읽도록 비운다 */
   syncMessages: (activeRoomId: UUID | null) => Promise<void>
-  sendTextMessage: (chatRoomId: UUID, senderId: UUID, content: string) => Promise<void>
+  sendTextMessage: (chatRoomId: UUID, senderId: UUID, content: string, files: MessageFile[]) => Promise<void>
   replyTextMessage: (
     chatRoomId: UUID,
     senderId: UUID,
     replyToMessageId: UUID,
     content: string,
+    files: MessageFile[],
   ) => Promise<void>
   editTextMessage: (chatRoomId: UUID, messageId: UUID, newContent: string) => Promise<void>
   deleteTextMessage: (chatRoomId: UUID, messageId: UUID) => Promise<void>
@@ -192,6 +194,7 @@ const sendOptimistically = async (
   chatRoomId: UUID,
   senderId: UUID,
   content: string,
+  files: MessageFile[],
   replyToMessageId?: UUID,
 ) => {
   const set = currentSessionSet()
@@ -202,6 +205,7 @@ const sendOptimistically = async (
     clientMessageId,
     content,
     replyToMessageId,
+    files,
   })
 
   set((state) => ({
@@ -213,7 +217,7 @@ const sendOptimistically = async (
   }))
 
   try {
-    const request = { clientMessageId, content }
+    const request = { clientMessageId, content, fileIds: files.map(({ fileId }) => fileId) }
     const response = replyToMessageId
       ? await sendReply(chatRoomId, replyToMessageId, request)
       : await sendMessage(chatRoomId, request)
@@ -350,11 +354,11 @@ export const useMessageStore = create<MessageState>((setState, get) => ({
     }
   },
 
-  sendTextMessage: (chatRoomId, senderId, content) =>
-    sendOptimistically(chatRoomId, senderId, content),
+  sendTextMessage: (chatRoomId, senderId, content, files) =>
+    sendOptimistically(chatRoomId, senderId, content, files),
 
-  replyTextMessage: (chatRoomId, senderId, replyToMessageId, content) =>
-    sendOptimistically(chatRoomId, senderId, content, replyToMessageId),
+  replyTextMessage: (chatRoomId, senderId, replyToMessageId, content, files) =>
+    sendOptimistically(chatRoomId, senderId, content, files, replyToMessageId),
 
   editTextMessage: async (chatRoomId, messageId, newContent) => {
     const set = currentSessionSet()
@@ -460,6 +464,7 @@ export const useMessageStore = create<MessageState>((setState, get) => ({
 
   resetMessages: () => {
     sessionGeneration += 1
+    clearLocalImages()
     setState({ rooms: {}, isLoading: false, isSending: false, error: null })
   },
 }))

@@ -9,6 +9,9 @@ export const apiContract = {
     pageSizeMax: 100,
     pageSizeDefault: 50,
     optimisticSequence: 0,
+    imageMaxBytes: 5 * 1024 * 1024,
+    fileMaxBytes: 25 * 1024 * 1024,
+    imageTypes: ['image/png', 'image/jpeg', 'image/gif', 'image/webp'],
   },
   search: {
     keywordMaxLength: 100,

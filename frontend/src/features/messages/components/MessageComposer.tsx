@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { FormEvent, KeyboardEvent } from 'react'
-import { flushSync } from 'react-dom'
-import { AtSignIcon, PlusIcon, ReplyIcon, SmileIcon, XIcon } from 'lucide-react'
+import type { DragEvent, FormEvent, ReactNode, RefObject } from 'react'
+import { AtSignIcon, FileIcon, ImagePlusIcon, PaperclipIcon, ReplyIcon, SmileIcon, XIcon } from 'lucide-react'
 import { IconButton } from '@/shared/components/IconButton'
 import { apiContract } from '@/shared/constants/apiContract'
 import type { RoomMemberResponse, UUID } from '@/shared/types/api'
@@ -9,22 +8,32 @@ import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
-  InputGroupTextarea,
 } from '@/shared/ui/input-group'
+import { Input } from '@/shared/ui/input'
 import { addedEmojis, recordEmojiUsage } from '../emojiUsage'
-import { contentFromDraft, editDraft, insertMention, type MessageDraft } from '../messageDraft'
+import { formatFileSize } from '@/shared/utils/fileSize'
+import { contentTextLength } from '@/shared/utils/mentions'
+import type { MentionQuery } from '../editor/document'
 import type { MessageView } from '../messageStore'
+import type { DraftFile } from '../useDraftFiles'
+import { imageAccept, isImageFile, useInlineImages } from '../useInlineImages'
 import { mentionOptionId, useMentionPicker } from '../useMentionPicker'
-import { DraftHighlight } from './DraftHighlight'
 import { EmojiPicker } from './EmojiPicker'
 import { MentionList } from './MentionList'
+import { MessageEditor, type MessageEditorHandle } from './MessageEditor'
 import { ReplySummary } from './ReplyQuote'
 
 type MessageComposerProps = {
+  /* 아직 방이 없는 상대와의 대화면 null */
+  chatRoomId: UUID | null
   /* 멘션할 수 있는 멤버를 불러온다 */
   loadMembers: () => Promise<RoomMemberResponse[]>
   currentUserId: UUID | null
-  draft: MessageDraft
+  /* 입력창이 새로 시작할 내용 */
+  source: { content: string }
+  /* 지금까지 쓴 내용 */
+  content: string
+  files: DraftFile[]
   placeholder: string
   isEditing: boolean
   /* 답글을 쓰는 중이면 원문 */
@@ -32,88 +41,98 @@ type MessageComposerProps = {
   isSending: boolean
   /* 보내고 나면 입력창이 사라지는 화면에서, 보내는 동안 쓴 글을 잃지 않도록 입력을 막는다 */
   isReadOnly?: boolean
-  onChange: (draft: MessageDraft) => void
+  onChange: (content: string) => void
+  onAddFiles: (files: File[]) => void
+  onRemoveFile: (id: string) => void
   onSubmit: () => void
   onCancelEdit: () => void
   onCancelReply?: () => void
 }
 
 export function MessageComposer({
+  chatRoomId,
   loadMembers,
   currentUserId,
-  draft,
+  source,
+  content,
+  files,
   placeholder,
   isEditing,
   replyTo = null,
   isSending,
   isReadOnly = false,
   onChange,
+  onAddFiles,
+  onRemoveFile,
   onSubmit,
   onCancelEdit,
   onCancelReply,
 }: MessageComposerProps) {
   const label = isEditing ? '메시지 수정' : placeholder
   const listId = useId()
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const highlightRef = useRef<HTMLDivElement>(null)
-  const [caret, setCaret] = useState(0)
-  /* 멘션은 저장할 때 이름보다 길어지므로 실제로 보낼 본문으로 길이를 확인한다 */
-  const contentLength = contentFromDraft(draft).length
+  const editorRef = useRef<MessageEditorHandle>(null)
+  const imageInputRef = useRef<HTMLInputElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [mentionQuery, setMentionQuery] = useState<MentionQuery | null>(null)
+  const [hasPendingImage, setHasPendingImage] = useState(false)
+  const { isReading, addImages } = useInlineImages((images) => editorRef.current?.insertImages(images))
+  const textLength = contentTextLength(content)
+  const isTooLong = textLength > apiContract.message.contentMaxLength
   const canSubmit =
-    !isSending && contentLength > 0 && contentLength <= apiContract.message.contentMaxLength
+    !isSending &&
+    !isReading &&
+    !hasPendingImage &&
+    files.every(({ uploaded }) => uploaded) &&
+    (content !== '' || files.length > 0) &&
+    !isTooLong
+  /* 보낸 메시지를 수정할 때는 본문만 바꿀 수 있다 */
+  const canAttachFiles = !isEditing && !isReadOnly
 
   /* 답글을 누른 뒤 바로 입력할 수 있게 한다 */
   const replyToId = replyTo?.messageId
   useEffect(() => {
     if (replyToId) {
-      textareaRef.current?.focus()
+      editorRef.current?.focus()
     }
   }, [replyToId])
-
-  const applyDraft = (next: MessageDraft, nextCaret: number) => {
-    if (isReadOnly) {
-      return
-    }
-
-    /* 새 글자가 입력창에 들어간 뒤에 커서를 옮긴다 */
-    flushSync(() => {
-      onChange(next)
-      setCaret(nextCaret)
-    })
-    textareaRef.current?.focus()
-    textareaRef.current?.setSelectionRange(nextCaret, nextCaret)
-  }
 
   const mentionPicker = useMentionPicker({
     loadMembers,
     currentUserId,
-    draft,
-    caret,
-    onPick: (query, member) => {
-      const inserted = insertMention(draft, query, member)
-      applyDraft(inserted.draft, inserted.caret)
-    },
+    query: mentionQuery,
+    onPick: (query, member) => editorRef.current?.insertMention(query, member),
   })
   const isMentionListOpen = mentionPicker.candidates.length > 0
 
-  /* 커서 자리에 넣고, 선택한 글자가 있으면 바꾼다 */
-  const insertText = (toInserted: (before: string) => string) => {
-    const { selectionStart, selectionEnd } = textareaRef.current ?? { selectionStart: 0, selectionEnd: 0 }
-    const before = draft.text.slice(0, selectionStart)
-    const inserted = toInserted(before)
-    const nextCaret = selectionStart + inserted.length
-    applyDraft(
-      editDraft(draft, before + inserted + draft.text.slice(selectionEnd), nextCaret),
-      nextCaret,
-    )
+  const startMention = () =>
+    editorRef.current?.insertText((before) => (/[\w@]$/.test(before) ? ' @' : '@'))
+
+  /* 휴대폰 키보드나 Win+.처럼 이모지 창을 거치지 않은 입력도 센다 */
+  const recordTypedEmojis = (previous: string, next: string) => {
+    if (currentUserId) {
+      recordEmojiUsage(currentUserId, addedEmojis(previous, next))
+    }
   }
 
-  const startMention = () => insertText((before) => (/[\w@]$/.test(before) ? ' @' : '@'))
+  /* 사진은 글 사이에 넣고, 나머지는 첨부한다 */
+  const addPastedOrDropped = (added: File[]) => {
+    const others = added.filter((file) => !isImageFile(file))
 
-  /* 휴대폰 키보드나 Win+.처럼 이모지 창을 거치지 않은 입력도 센다. 붙여넣기와 실행 취소는 고른 것이 아니므로 뺀다 */
-  const recordTypedEmojis = (text: string, inputType: string) => {
-    if (currentUserId && (inputType === 'insertText' || inputType === 'insertCompositionText')) {
-      recordEmojiUsage(currentUserId, addedEmojis(draft.text, text))
+    if (!isReadOnly) {
+      void addImages(added.filter(isImageFile))
+    }
+    if (canAttachFiles && others.length > 0) {
+      onAddFiles(others)
+    }
+  }
+
+  /* 입력창 밖에 놓은 파일. 막지 않으면 브라우저가 이 화면 대신 그 파일을 연다 */
+  const handleDrop = (event: DragEvent<HTMLFormElement>) => {
+    const dropped = [...event.dataTransfer.files]
+
+    if (dropped.length > 0 && !event.isDefaultPrevented()) {
+      event.preventDefault()
+      addPastedOrDropped(dropped)
     }
   }
 
@@ -122,31 +141,39 @@ export function MessageComposer({
     onSubmit()
   }
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (mentionPicker.handleKeyDown(event)) {
-      return
-    }
-
-    if (event.key === 'Escape' && replyTo && !event.nativeEvent.isComposing) {
-      event.preventDefault()
-      onCancelReply?.()
-      return
-    }
-
+  const handleKeyDown = (event: KeyboardEvent) => {
     /* 한글을 조합하는 중의 Enter는 글자를 확정하는 키이므로 전송하지 않는다 */
-    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) {
-      return
+    if (event.isComposing) {
+      return false
     }
-
-    event.preventDefault()
+    if (mentionPicker.handleKeyDown(event)) {
+      return true
+    }
+    if (event.key === 'Escape' && replyTo) {
+      onCancelReply?.()
+      return true
+    }
+    if (event.key !== 'Enter' || event.shiftKey) {
+      return false
+    }
 
     if (canSubmit) {
       onSubmit()
     }
+    return true
   }
 
   return (
-    <form className="relative mx-auto w-full max-w-4xl shrink-0 px-4 pb-4" onSubmit={handleSubmit}>
+    <form
+      className="relative mx-auto w-full max-w-4xl shrink-0 px-4 pb-4"
+      onSubmit={handleSubmit}
+      onDragOver={(event) => {
+        if (event.dataTransfer.types.includes('Files')) {
+          event.preventDefault()
+        }
+      }}
+      onDrop={handleDrop}
+    >
       {isMentionListOpen && (
         <MentionList
           id={listId}
@@ -167,51 +194,84 @@ export function MessageComposer({
             </IconButton>
           </InputGroupAddon>
         )}
-        <div className="relative w-full">
-          <DraftHighlight ref={highlightRef} draft={draft} />
-          <InputGroupTextarea
-            ref={textareaRef}
-            className="relative block max-h-36 min-h-10 scrollbar-thin scrollbar-gutter-stable"
-            rows={1}
-            value={draft.text}
-            readOnly={isReadOnly}
-            onChange={(event) => {
-              const { value, selectionEnd } = event.target
-              setCaret(selectionEnd)
-              recordTypedEmojis(value, (event.nativeEvent as InputEvent).inputType)
-              onChange(editDraft(draft, value, selectionEnd))
-            }}
-            onSelect={(event) => setCaret(event.currentTarget.selectionEnd)}
-            onScroll={(event) => {
-              if (highlightRef.current) {
-                highlightRef.current.scrollTop = event.currentTarget.scrollTop
-              }
-            }}
-            onKeyDown={handleKeyDown}
-            placeholder={label}
-            aria-label={label}
-            aria-autocomplete="list"
-            aria-controls={isMentionListOpen ? listId : undefined}
-            aria-activedescendant={
-              isMentionListOpen ? mentionOptionId(listId, mentionPicker.activeIndex) : undefined
-            }
-            maxLength={apiContract.message.contentMaxLength}
-          />
-        </div>
+        {files.length > 0 && (
+          <InputGroupAddon
+            align="block-start"
+            aria-label="첨부할 파일"
+            className="max-h-32 scrollbar-thin flex-wrap overflow-y-auto"
+          >
+            {files.map(({ id, name, size, progress, uploaded }) => (
+              <div
+                key={id}
+                className="flex max-w-64 min-w-0 items-center gap-1.5 rounded-lg border py-0.5 pr-0.5 pl-2 text-xs font-normal"
+              >
+                <FileIcon aria-hidden="true" className="size-3.5 shrink-0" />
+                <span className="truncate text-foreground">{name}</span>
+                <span className="shrink-0">
+                  {uploaded ? formatFileSize(size) : `${Math.round(progress * 100)}%`}
+                </span>
+                <IconButton
+                  label={`${name} 빼기`}
+                  size="icon-xs"
+                  className="shrink-0"
+                  disabled={isReadOnly}
+                  onClick={() => onRemoveFile(id)}
+                >
+                  <XIcon />
+                </IconButton>
+              </div>
+            ))}
+          </InputGroupAddon>
+        )}
+        <MessageEditor
+          ref={editorRef}
+          chatRoomId={chatRoomId}
+          source={source}
+          label={label}
+          isReadOnly={isReadOnly}
+          listId={isMentionListOpen ? listId : null}
+          activeOptionId={isMentionListOpen ? mentionOptionId(listId, mentionPicker.activeIndex) : null}
+          onChange={(snapshot) => {
+            setHasPendingImage(snapshot.hasPendingImage)
+            onChange(snapshot.content)
+          }}
+          onMentionQueryChange={setMentionQuery}
+          onTypeText={recordTypedEmojis}
+          onKeyDown={handleKeyDown}
+          onAddFiles={addPastedOrDropped}
+        />
+        {isTooLong && (
+          <p role="alert" className="w-full px-2.5 text-xs text-destructive">
+            {apiContract.message.contentMaxLength.toLocaleString()}자까지 보낼 수 있습니다. 지금은{' '}
+            {textLength.toLocaleString()}자입니다.
+          </p>
+        )}
         <InputGroupAddon align="block-end">
-          <IconButton label="첨부 (준비 중)" size="icon-sm" disabled>
-            <PlusIcon />
-          </IconButton>
+          <FileButton
+            inputRef={imageInputRef}
+            label="사진 넣기"
+            icon={<ImagePlusIcon />}
+            accept={imageAccept}
+            disabled={isReadOnly}
+            onSelect={(selected) => void addImages(selected)}
+          />
+          <FileButton
+            inputRef={fileInputRef}
+            label="파일 첨부"
+            icon={<PaperclipIcon />}
+            disabled={!canAttachFiles}
+            onSelect={onAddFiles}
+          />
           <EmojiPicker
             currentUserId={currentUserId}
             label="이모지"
             icon={<SmileIcon />}
             align="start"
             /* 버튼 바로 위의 입력 중인 글을 가리지 않게 입력창 높이만큼 더 올린다 */
-            sideOffset={() => (textareaRef.current?.offsetHeight ?? 0) + 8}
+            sideOffset={() => (editorRef.current?.element()?.offsetHeight ?? 0) + 8}
             /* 닫힌 뒤 바로 이어서 입력할 수 있게 한다 */
-            finalFocus={textareaRef}
-            onPick={(emoji) => insertText(() => emoji)}
+            finalFocus={() => editorRef.current?.element() ?? true}
+            onPick={(emoji) => editorRef.current?.insertText(() => emoji)}
           />
           <IconButton label="멘션" size="icon-sm" onClick={startMention}>
             <AtSignIcon />
@@ -234,5 +294,37 @@ export function MessageComposer({
         </InputGroupAddon>
       </InputGroup>
     </form>
+  )
+}
+
+type FileButtonProps = {
+  inputRef: RefObject<HTMLInputElement | null>
+  label: string
+  icon: ReactNode
+  accept?: string
+  disabled: boolean
+  onSelect: (files: File[]) => void
+}
+
+function FileButton({ inputRef, label, icon, accept, disabled, onSelect }: FileButtonProps) {
+  return (
+    <>
+      <Input
+        ref={inputRef}
+        type="file"
+        accept={accept}
+        multiple
+        hidden
+        aria-label={`${label} 파일 선택`}
+        onChange={(event) => {
+          onSelect([...(event.target.files ?? [])])
+          /* 같은 파일을 뺐다가 다시 골라도 change가 일어나게 한다 */
+          event.target.value = ''
+        }}
+      />
+      <IconButton label={label} size="icon-sm" disabled={disabled} onClick={() => inputRef.current?.click()}>
+        {icon}
+      </IconButton>
+    </>
   )
 }

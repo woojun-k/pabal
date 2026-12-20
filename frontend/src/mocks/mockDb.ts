@@ -4,14 +4,15 @@ import type {
   DeleteMessageResponse,
   EditMessageResponse,
   Instant,
+  MessageFile,
   MessagePageResponse,
   MessageResponse,
   MessageSearchPageResponse,
   RoomMemberResponse,
   RoomResponse,
-  SendMessageResponse,
   SendDirectMessageRequest,
   SendMessageRequest,
+  SendMessageResponse,
   UserResponse,
   UUID,
 } from '../shared/types/api'
@@ -25,7 +26,7 @@ import type {
   RoomEventType,
 } from '../shared/types/realtime'
 import { setReaction } from '../shared/utils/messageReconciliation'
-import { mentionsUser, parseContent } from '../shared/utils/mentions'
+import { imageLabel, mentionsUser, parseContent } from '../shared/utils/mentions'
 import type { MockPrincipal } from './mockAuth'
 
 type MockRoom = Omit<RoomResponse, 'joinedAt' | 'unreadCount' | 'lastMessagePreview' | 'directPartnerId' | 'hasUnreadMention'> & {
@@ -57,6 +58,10 @@ type MarkReadResult = {
 const rooms = new Map<UUID, MockRoom>()
 const messagesByRoomId = new Map<UUID, MessageResponse[]>()
 const seededPrincipals = new Set<string>()
+
+/* 본문 사진의 base64 */
+const imageData = new Map<UUID, string>()
+const uploadedFiles = new Map<UUID, { file: MessageFile; data: Blob }>()
 
 let idCounter = 100
 let eventCounter = 1
@@ -108,6 +113,10 @@ const addMessage = (
   }
 
   const createdAt = now()
+  const files = params.fileIds.flatMap((fileId) => {
+    const upload = uploadedFiles.get(fileId)
+    return upload ? [upload.file] : []
+  })
   const message: MessageResponse = {
     messageId: nextUuid(),
     chatRoomId,
@@ -115,6 +124,7 @@ const addMessage = (
     clientMessageId: params.clientMessageId,
     sequence: sequenceForRoom(chatRoomId),
     content: params.content,
+    files,
     status: 'ACTIVE',
     replyToMessageId: params.replyToMessageId ?? null,
     createdAt,
@@ -152,6 +162,7 @@ const addMessage = (
       clientMessageId: message.clientMessageId,
       replyToMessageId: message.replyToMessageId,
       content: message.content,
+      files: message.files,
       createdAt: message.createdAt,
     }),
   } satisfies SendMessageResult
@@ -227,6 +238,7 @@ const appendSeedMessage = (
     clientMessageId: nextUuid(),
     sequence: sequenceForRoom(chatRoomId),
     content,
+    files: [],
     status: 'ACTIVE',
     replyToMessageId: null,
     createdAt,
@@ -585,7 +597,16 @@ export const mockDb = {
         senderId,
         sequence,
         preview: parseContent(content)
-          .map((part) => (part.type === 'text' ? part.text : `@${getUser(part.userId).name}`))
+          .map((part) => {
+            switch (part.type) {
+              case 'text':
+                return part.text
+              case 'mention':
+                return `@${getUser(part.userId).name}`
+              case 'image':
+                return imageLabel
+            }
+          })
           .join(''),
         createdAt,
       })),
@@ -667,6 +688,26 @@ export const mockDb = {
       ...request,
       replyToMessageId,
     })
+  },
+
+  addImage(data: string) {
+    const imageId = nextUuid()
+    imageData.set(imageId, data)
+    return { imageId }
+  },
+
+  addFile(data: File): MessageFile {
+    const file = { fileId: nextUuid(), name: data.name, contentType: data.type, size: data.size }
+    uploadedFiles.set(file.fileId, { file, data })
+    return file
+  },
+
+  getFile(fileId: UUID) {
+    return uploadedFiles.get(fileId)?.data ?? null
+  },
+
+  getImage(imageId: UUID) {
+    return imageData.get(imageId) ?? null
   },
 
   unreadCount(principal: MockPrincipal, chatRoomId: UUID) {

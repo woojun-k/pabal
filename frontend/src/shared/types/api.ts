@@ -42,6 +42,14 @@ export type MessageReaction = {
   userIds: UUID[]
 }
 
+/* 첨부파일의 내용은 fileId로 따로 내려받는다 */
+export type MessageFile = {
+  fileId: UUID
+  name: string
+  contentType: string
+  size: number
+}
+
 export type MessageResponse = {
   messageId: UUID
   chatRoomId: UUID
@@ -55,6 +63,7 @@ export type MessageResponse = {
   updatedAt: Instant | null
   deletedAt: Instant | null
   reactions: MessageReaction[]
+  files: MessageFile[]
 }
 
 export type MessagePageResponse = {
@@ -80,9 +89,15 @@ export type MessageSearchPageResponse = {
   hasNext: boolean
 }
 
+export type UploadMessageImageResponse = {
+  imageId: UUID
+}
+
 export type SendMessageRequest = {
   clientMessageId: UUID
+  /* 첨부파일이 있으면 비울 수 있다 */
   content: string
+  fileIds: UUID[]
 }
 
 export type SendReplyRequest = SendMessageRequest

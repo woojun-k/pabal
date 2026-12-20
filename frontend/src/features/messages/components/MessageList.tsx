@@ -12,6 +12,7 @@ import {
   useMessageScroller,
   useMessageScrollerScrollable,
 } from '@/shared/ui/message-scroller'
+import { hasImage } from '@/shared/utils/mentions'
 import { isOptimisticMessage } from '@/shared/utils/messageReconciliation'
 import type { MessageView } from '../messageStore'
 import { MessageGap } from './MessageGap'
@@ -176,7 +177,8 @@ export const MessageList = memo(function MessageList({
                   className={cn(
                     /* 그리기 전의 높이를 한 줄짜리 메시지로 잡아야 스크롤할 때 전체 높이가 덜 바뀐다 */
                     '[contain-intrinsic-size:auto_2.5625rem]',
-                    hasGap && '[content-visibility:visible]',
+                    /* 이미지는 한 줄보다 훨씬 높아서, 그리기 전의 높이를 어림하면 스크롤이 크게 튄다 */
+                    (hasGap || hasImage(message.content)) && '[content-visibility:visible]',
                   )}
                 >
                   {/* 따로 항목으로 두면 앞에 메시지가 붙을 때 scroller가 위치를 지키지 못한다 */}

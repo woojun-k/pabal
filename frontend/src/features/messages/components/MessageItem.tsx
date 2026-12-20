@@ -1,7 +1,6 @@
 import { memo } from 'react'
 import { cn } from 'cn'
 import { PencilIcon, ReplyIcon, SmilePlusIcon, Trash2Icon } from 'lucide-react'
-import { MentionText } from '@/features/users/components/MentionText'
 import { UserAvatar } from '@/features/users/components/UserAvatar'
 import { useUser } from '@/features/users/userStore'
 import { IconButton } from '@/shared/components/IconButton'
@@ -12,6 +11,8 @@ import { formatTime } from '@/shared/utils/dateTime'
 import { isOptimisticMessage } from '@/shared/utils/messageReconciliation'
 import type { MessageView } from '../messageStore'
 import { EmojiPicker } from './EmojiPicker'
+import { MessageBody } from './MessageBody'
+import { MessageFiles } from './MessageFiles'
 import { MessageReactions } from './MessageReactions'
 import { ReplyQuote } from './ReplyQuote'
 
@@ -87,10 +88,15 @@ export const MessageItem = memo(function MessageItem({
             isSending && 'opacity-60 transition-opacity delay-500 starting:opacity-100',
           )}
         >
-          <BubbleContent className="whitespace-pre-wrap">
-            {isDeleted ? '삭제된 메시지입니다' : <MentionText content={message.content} />}
-            {isSending && <span className="sr-only">보내는 중</span>}
-          </BubbleContent>
+          {(isDeleted || message.content) && (
+            <BubbleContent className="whitespace-pre-wrap">
+              {isDeleted ? '삭제된 메시지입니다' : <MessageBody chatRoomId={message.chatRoomId} content={message.content} />}
+            </BubbleContent>
+          )}
+          {!isDeleted && message.files.length > 0 && (
+            <MessageFiles chatRoomId={message.chatRoomId} files={message.files} />
+          )}
+          {isSending && <span className="sr-only">보내는 중</span>}
           {!isDeleted && (
             /* 목록 항목은 content-visibility 때문에 영역 밖을 그리지 않으므로 위아래로 벗어나지 않게 둔다 */
             <div

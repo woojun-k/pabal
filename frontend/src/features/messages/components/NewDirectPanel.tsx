@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { UserXIcon } from 'lucide-react'
 import { notify } from '@/features/notifications/notifications'
 import { RoomPlaceholder } from '@/features/rooms/components/RoomPlaceholder'
@@ -8,8 +8,9 @@ import { useUser, useUserStore } from '@/features/users/userStore'
 import { PageHeader } from '@/shared/components/PageHeader'
 import type { RoomMemberResponse, UUID } from '@/shared/types/api'
 import { createUuid } from '@/shared/utils/uuid'
-import { contentFromDraft, emptyDraft } from '../messageDraft'
 import type { MessageView } from '../messageStore'
+import { useDraft } from '../useDraft'
+import { uploadedFiles, useDraftFiles } from '../useDraftFiles'
 import { MessageComposer } from './MessageComposer'
 import { MessageList } from './MessageList'
 
@@ -33,10 +34,11 @@ export function NewDirectPanel({ participantId, currentUserId, onOpenRoom }: New
   )
   const isSending = useRoomStore((state) => state.isMutating)
   const sendFirstMessage = useRoomStore((state) => state.sendFirstMessage)
-  const [draft, setDraft] = useState(emptyDraft)
+  const { content, source, changeDraft } = useDraft()
+  const { files, addFiles, removeFile } = useDraftFiles()
   const isOpenRef = useRef(false)
-  const attemptRef = useRef({ content: '', clientMessageId: '' })
-  const content = contentFromDraft(draft)
+  const attemptRef = useRef({ key: '', clientMessageId: '' })
+  const isEmpty = !content && files.length === 0
   const name = participant?.name ?? '새 대화'
 
   useEffect(() => {
@@ -48,10 +50,10 @@ export function NewDirectPanel({ participantId, currentUserId, onOpenRoom }: New
 
   /* 쓰던 글이 있으면 그사이 상대가 먼저 방을 만들었어도 지우지 않고, 보낼 때 그 방으로 간다 */
   useEffect(() => {
-    if (existingRoomId && !content) {
+    if (existingRoomId && isEmpty) {
       onOpenRoom(existingRoomId)
     }
-  }, [content, existingRoomId, onOpenRoom])
+  }, [existingRoomId, isEmpty, onOpenRoom])
 
   const loadMembers = useCallback(
     async (): Promise<RoomMemberResponse[]> =>
@@ -60,16 +62,23 @@ export function NewDirectPanel({ participantId, currentUserId, onOpenRoom }: New
   )
 
   const handleSubmit = async () => {
-    if (!currentUserId || !content) {
+    if (!currentUserId || isEmpty) {
       return
     }
 
     /* 응답을 받지 못했을 뿐 저장됐을 수 있으므로, 같은 글을 다시 보낼 때는 같은 ID를 써서 두 번 저장되지 않게 한다 */
-    if (attemptRef.current.content !== content) {
-      attemptRef.current = { content, clientMessageId: createUuid() }
+    const fileIds = uploadedFiles(files).map(({ fileId }) => fileId)
+    const key = JSON.stringify([content, ...fileIds])
+    if (attemptRef.current.key !== key) {
+      attemptRef.current = { key, clientMessageId: createUuid() }
     }
 
-    const roomId = await sendFirstMessage({ participantId, ...attemptRef.current })
+    const roomId = await sendFirstMessage({
+      participantId,
+      clientMessageId: attemptRef.current.clientMessageId,
+      content,
+      fileIds,
+    })
 
     if (!roomId) {
       notify({
@@ -115,14 +124,19 @@ export function NewDirectPanel({ participantId, currentUserId, onOpenRoom }: New
         />
       </div>
       <MessageComposer
+        chatRoomId={null}
         loadMembers={loadMembers}
         currentUserId={currentUserId}
-        draft={draft}
+        source={source}
+        content={content}
+        files={files}
         placeholder={`${name} 에 메시지 보내기`}
         isEditing={false}
         isSending={isSending}
         isReadOnly={isSending}
-        onChange={setDraft}
+        onChange={changeDraft}
+        onAddFiles={addFiles}
+        onRemoveFile={removeFile}
         onSubmit={() => void handleSubmit()}
         onCancelEdit={doNothing}
       />

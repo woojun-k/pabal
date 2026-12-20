@@ -278,6 +278,37 @@ export const handlers = [
       : errorResponse(404, 'MOCK404', 'Message not found', new URL(request.url).pathname)
   }),
 
+  http.post(apiPaths.messageImages(), async ({ request }) => {
+    const { data } = await request.json() as { data: string }
+    return HttpResponse.json(mockDb.addImage(data))
+  }),
+
+  http.post(apiPaths.messageFiles(), async ({ request }) => {
+    const file = (await request.formData()).get('file')
+    return file instanceof File
+      ? HttpResponse.json(mockDb.addFile(file))
+      : errorResponse(400, 'MOCK400', 'File is required', new URL(request.url).pathname)
+  }),
+
+  http.get(apiPaths.messageFile(':chatRoomId', ':fileId'), ({ request, params }) => {
+    const fileId = routeParam(params.fileId)
+    const data = fileId ? mockDb.getFile(fileId) : null
+    return data
+      ? new HttpResponse(data)
+      : errorResponse(404, 'MOCK404', 'File not found', new URL(request.url).pathname)
+  }),
+
+  http.get(apiPaths.messageImage(':chatRoomId', ':imageId'), ({ request, params }) => {
+    const imageId = routeParam(params.imageId)
+    const data = imageId ? mockDb.getImage(imageId) : null
+
+    return data
+      ? new HttpResponse(Uint8Array.from(atob(data), (char) => char.charCodeAt(0)), {
+          headers: { 'Content-Type': 'image/png' },
+        })
+      : errorResponse(404, 'MOCK404', 'Image not found', new URL(request.url).pathname)
+  }),
+
   http.post(apiPaths.messages(':chatRoomId'), async ({ request, params }) => {
     const principal = principalOrError(request)
 

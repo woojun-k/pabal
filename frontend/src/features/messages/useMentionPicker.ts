@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
-import type { KeyboardEvent } from 'react'
 import { notify } from '@/features/notifications/notifications'
 import type { RoomMemberResponse, UUID } from '@/shared/types/api'
-import { findMentionQuery, type MentionQuery, type MessageDraft } from './messageDraft'
+import type { MentionQuery } from './editor/document'
 
 const maxCandidates = 6
 
@@ -11,16 +10,15 @@ export const mentionOptionId = (listId: string, index: number) => `${listId}-${i
 type MentionPickerParams = {
   loadMembers: () => Promise<RoomMemberResponse[]>
   currentUserId: UUID | null
-  draft: MessageDraft
-  caret: number
+  /* 커서 앞에 쓰고 있는 멘션 */
+  query: MentionQuery | null
   onPick: (query: MentionQuery, member: RoomMemberResponse) => void
 }
 
-export function useMentionPicker({ loadMembers, currentUserId, draft, caret, onPick }: MentionPickerParams) {
+export function useMentionPicker({ loadMembers, currentUserId, query, onPick }: MentionPickerParams) {
   const [members, setMembers] = useState<RoomMemberResponse[]>([])
   const [active, setActive] = useState({ keyword: '', index: 0 })
-  const [dismissedText, setDismissedText] = useState<string | null>(null)
-  const query = findMentionQuery(draft, caret)
+  const [dismissedKeyword, setDismissedKeyword] = useState<string | null>(null)
   const isQuerying = query !== null
 
   /* 그사이 들어오거나 나간 멤버를 반영하도록 @를 입력할 때마다 다시 불러온다 */
@@ -40,12 +38,12 @@ export function useMentionPicker({ loadMembers, currentUserId, draft, caret, onP
       isCurrent = false
       /* 다음 @ 입력은 처음부터 고른다 */
       setActive({ keyword: '', index: 0 })
-      setDismissedText(null)
+      setDismissedKeyword(null)
     }
   }, [isQuerying, loadMembers])
 
   const candidates =
-    query && dismissedText !== draft.text
+    query && dismissedKeyword !== query.keyword
       ? members
           .filter(
             (member) =>
@@ -65,7 +63,7 @@ export function useMentionPicker({ loadMembers, currentUserId, draft, caret, onP
 
   /* 목록이 키를 처리했으면 true를 돌려준다 */
   const handleKeyDown = (event: KeyboardEvent) => {
-    if (candidates.length === 0 || event.nativeEvent.isComposing) {
+    if (candidates.length === 0 || event.isComposing) {
       return false
     }
 
@@ -84,7 +82,7 @@ export function useMentionPicker({ loadMembers, currentUserId, draft, caret, onP
         pick(candidates[activeIndex])
         break
       case 'Escape':
-        setDismissedText(draft.text)
+        setDismissedKeyword(query?.keyword ?? null)
         break
       default:
         return false
