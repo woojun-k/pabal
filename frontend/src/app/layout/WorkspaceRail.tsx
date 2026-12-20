@@ -1,4 +1,11 @@
-import { ContactIcon, MessageSquareIcon, PlusIcon, SettingsIcon, type LucideIcon } from 'lucide-react'
+import {
+  ContactIcon,
+  MessageSquareIcon,
+  PanelLeftIcon,
+  PlusIcon,
+  SettingsIcon,
+  type LucideIcon,
+} from 'lucide-react'
 import type { AppSection } from '@/app/sections'
 import { Avatar, AvatarFallback } from '@/shared/ui/avatar'
 import { Badge } from '@/shared/ui/badge'
@@ -35,7 +42,9 @@ type WorkspaceRailProps = {
 }
 
 export function WorkspaceRail({ activeSection, unreadTotal, hasSession, onSelectSection }: WorkspaceRailProps) {
-  const { setOpen, setOpenMobile } = useSidebar()
+  const { isMobile, open, openMobile, setOpen, setOpenMobile, toggleSidebar } = useSidebar()
+  const isOpen = isMobile ? openMobile : open
+  const toggleLabel = isOpen ? '사이드바 닫기' : '사이드바 열기'
 
   const handleSelect = (section: AppSection) => {
     setOpen(true)
@@ -54,6 +63,19 @@ export function WorkspaceRail({ activeSection, unreadTotal, hasSession, onSelect
       aria-label="워크스페이스 내비게이션"
     >
       <SidebarHeader>
+        {/* 사이드바를 접어도 이 줄은 남으므로 여기서 다시 열 수 있다 */}
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              tooltip={{ children: toggleLabel, hidden: false }}
+              aria-label={toggleLabel}
+              aria-expanded={isOpen}
+              onClick={toggleSidebar}
+            >
+              <PanelLeftIcon />
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
         <Avatar>
           <AvatarFallback className="bg-sidebar-primary text-sidebar-primary-foreground">아</AvatarFallback>
         </Avatar>
