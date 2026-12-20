@@ -23,9 +23,17 @@ type RoomSidebarProps = {
 export function RoomSidebar({ onSelectRoom, onStartDirect }: RoomSidebarProps) {
   const { rooms, activeRoomId, isFetching, error, loadRooms } = useRoomStore()
   const { setOpenMobile } = useSidebar()
+  const [isDirectOpen, setIsDirectOpen] = useState(true)
   const [isCreateOpen, setIsCreateOpen] = useState(false)
+  const isFormVisible = isDirectOpen && isCreateOpen
   const channels = useMemo(() => rooms.filter((room) => room.type === 'CHANNEL'), [rooms])
   const directRooms = useDirectRooms()
+
+  /* 입력란은 목록 안에 있어서 접혀 있으면 목록부터 펼친다 */
+  const toggleForm = () => {
+    setIsDirectOpen(true)
+    setIsCreateOpen(!isFormVisible)
+  }
 
   const handleStartDirect = (participantId: UUID) => {
     setIsCreateOpen(false)
@@ -54,11 +62,13 @@ export function RoomSidebar({ onSelectRoom, onStartDirect }: RoomSidebarProps) {
 
       <RoomGroup
         label="다이렉트 메시지"
+        isOpen={isDirectOpen}
+        onOpenChange={setIsDirectOpen}
         action={
           <SidebarGroupAction
             aria-label="새 대화"
-            aria-expanded={isCreateOpen}
-            onClick={() => setIsCreateOpen((value) => !value)}
+            aria-expanded={isFormVisible}
+            onClick={toggleForm}
           >
             <PlusIcon />
           </SidebarGroupAction>

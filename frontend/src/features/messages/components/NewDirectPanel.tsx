@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { UserXIcon } from 'lucide-react'
 import { notify } from '@/features/notifications/notifications'
+import { RoomPlaceholder } from '@/features/rooms/components/RoomPlaceholder'
 import { RoomTypeIcon } from '@/features/rooms/components/RoomTypeIcon'
 import { useRoomStore } from '@/features/rooms/roomStore'
 import { useUser, useUserStore } from '@/features/users/userStore'
@@ -84,6 +86,16 @@ export function NewDirectPanel({ participantId, currentUserId, onOpenRoom }: New
     }
   }
 
+  if (isUnknown || participantId === currentUserId) {
+    return (
+      <RoomPlaceholder
+        icon={<UserXIcon />}
+        title={isUnknown ? '사용자를 찾을 수 없습니다' : '자신에게는 메시지를 보낼 수 없습니다'}
+        description="사이드바에서 다른 대화를 선택하거나 새 대화를 시작하세요."
+      />
+    )
+  }
+
   return (
     <>
       <PageHeader title={name} icon={<RoomTypeIcon type="DIRECT" />} />
@@ -100,24 +112,18 @@ export function NewDirectPanel({ participantId, currentUserId, onOpenRoom }: New
           onDelete={doNothing}
         />
       </div>
-      {isUnknown || participantId === currentUserId ? (
-        <p className="px-4 pb-6 text-center text-sm text-muted-foreground">
-          {isUnknown ? '사용자를 찾을 수 없습니다.' : '자신에게는 메시지를 보낼 수 없습니다.'}
-        </p>
-      ) : (
-        <MessageComposer
-          loadMembers={loadMembers}
-          currentUserId={currentUserId}
-          draft={draft}
-          placeholder={`${name} 에 메시지 보내기`}
-          isEditing={false}
-          isSending={isSending}
-          isReadOnly={isSending}
-          onChange={setDraft}
-          onSubmit={() => void handleSubmit()}
-          onCancelEdit={doNothing}
-        />
-      )}
+      <MessageComposer
+        loadMembers={loadMembers}
+        currentUserId={currentUserId}
+        draft={draft}
+        placeholder={`${name} 에 메시지 보내기`}
+        isEditing={false}
+        isSending={isSending}
+        isReadOnly={isSending}
+        onChange={setDraft}
+        onSubmit={() => void handleSubmit()}
+        onCancelEdit={doNothing}
+      />
     </>
   )
 }
