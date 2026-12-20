@@ -14,7 +14,7 @@ HTTP와 STOMP는 같은 JWT로 인증한다. 인증 결과는 항상 `PabalPrinc
 
 설정 이름은 `pabal.security.jwt` 아래에 있다. 위 claim 이름은 기본값이며 설정으로 바꿀 수 있다. `test` profile은 [다른 이름](../architecture/local-runtime.md#profile별-차이)을 쓴다. 필수 claim이 없거나 사용자와 tenant ID가 UUID가 아니면 인증에 실패한다.
 
-Internal issuer가 허용하는 시계 오차는 `clock-skew`(기본 30초)다. External IdP와 `local`은 이 설정을 쓰지 않고 60초를 허용한다.
+Internal issuer가 허용하는 시계 오차는 `clock-skew`로 정한다. 기본값은 `prod`에서 30초, `test`에서 60초다. External IdP와 `local`은 이 설정을 쓰지 않고 60초를 허용한다.
 
 권한에 쓰는 claim은 다음 authority로 바꾼다.
 
@@ -41,7 +41,7 @@ Internal issuer가 허용하는 시계 오차는 `clock-skew`(기본 30초)다. 
 | 서명 검증 | IdP의 공개 key | 설정한 HS256 key |
 | refresh, revoke endpoint | 없음. 요청하면 `401` | 있음 |
 
-`local` profile은 이 설정과 관계없이 `local-secret`의 key로 발급하고 검증한다. 값이 없으면 실행할 때마다 임의의 key를 만든다.
+`local` profile은 이 설정과 관계없이 `local-secret`의 key로 발급하고 검증한다. 값이 비어 있거나 예시 값을 그대로 쓰면 실행할 때마다 임의의 key를 만든다.
 
 Internal issuer에는 아직 로그인 endpoint가 없다. 첫 token pair는 `RefreshTokenService.issueTokenPair`가 발급하지만 이를 호출하는 API가 없다.
 

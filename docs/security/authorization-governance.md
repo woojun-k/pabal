@@ -22,9 +22,10 @@ tenant 격리는 application의 검증과 query 조건으로 지킨다. DB의 Ro
 | 작업 | 검증 method | 조건 |
 | --- | --- | --- |
 | 전송, 입력 중, 수정, 삭제, 반응 | `ChatRoomAccessSupport.loadSendableActiveMember` | 활성 방, 활성 멤버, 참여 자격 |
-| 메시지와 멤버 조회, 읽음 처리 | `loadReadableActiveMember` | 활성 방, 활성 멤버, 참여 자격 |
+| 메시지, 이미지, 멤버, 읽지 않은 수 조회 | `ChatRoomReadAccessSupport.loadReadableActiveMember` | 활성 방, 활성 멤버, 참여 자격 |
+| 읽음 처리 | `ChatRoomAccessSupport.loadReadableActiveMember` | 활성 방, 활성 멤버, 참여 자격 |
 | 참여 | `ChatRoomAccessSupport.loadJoinableRoom` | 활성 공개 채널, 참여 자격 |
-| 나가기 | `ChatRoomAccessSupport.loadLeavableMember` | 활성 멤버, 활성 tenant 사용자 |
+| 나가기 | `ChatRoomAccessSupport.loadLeavableRoom`, `RoomMembership.leave` | 활성 멤버, 활성 tenant 사용자 |
 | 구독 | `RoomSubscriptionAuthorizationManager` | 같은 tenant, 활성 방, 활성 멤버, 참여 자격 |
 
 참여 자격은 활성 tenant 사용자인지 확인한다. 채널이라면 그 workspace의 활성 멤버인지도 확인한다. workspace에서 나간 사용자는 채널을 읽을 수 없지만 채널에서 나갈 수는 있다.

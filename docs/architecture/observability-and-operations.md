@@ -8,13 +8,13 @@
 | `/actuator/health/readiness` | 애플리케이션, PostgreSQL, Redis | 불필요 |
 | `/actuator/info`, `/actuator/metrics` | 정보와 metric | 필요 |
 
-PostgreSQL에 연결할 수 없으면 readiness 응답이 약 30초 늦어진다. probe의 timeout이 그보다 짧으면 `503` 대신 timeout으로 실패한다. Redis만 끊겼을 때는 바로 `503`을 반환한다.
+readiness 응답은 전체 상태만 보여 준다. PostgreSQL이나 Redis에 연결할 수 없으면 연결 제한 시간까지 기다릴 수 있다. probe의 제한 시간이 더 짧으면 `503`을 받기 전에 요청이 끝난다. `prod`에서 Redis 연결과 명령의 제한 시간은 각각 기본 2초다.
 
 STOMP relay 상태는 readiness에 포함되지 않는다. 별도로 감시해야 한다.
 
 ## Metric
 
-새 메시지 전송의 결과를 `pabal.messenger.message.send.total` counter로 기록한다. HTTP와 STOMP를 모두 세고, 답장은 세지 않는다.
+`MessageSender`는 HTTP와 STOMP로 보낸 메시지의 처리 결과를 `pabal.messenger.message.send.total` counter로 기록한다. 1:1 대화의 첫 메시지와 답장도 포함한다. 요청 검증이나 이미지 디코딩 단계에서 거부된 요청은 `MessageSender`에 도달하지 않아 집계되지 않는다.
 
 | `outcome` tag | 의미 |
 | --- | --- |

@@ -71,7 +71,7 @@ workspace를 만들면 생성자를 `OWNER` 멤버로 함께 저장한다.
 
 `MembersAddedEvent`는 room event가 아니라 추가된 멤버에게 보내는 [구독 시작 알림](../realtime/stomp-guide.md#구독-시작-알림)이 된다. 참여 중인 1:1 대화방에 보낼 때는 발행하지 않는다. 나갔던 1:1 대화방에 돌아오면 `MemberJoinedEvent`와 함께 발행한다.
 
-event가 없는 작업은 다른 client에 실시간으로 알리지 않는다.
+입력 중 상태는 domain event를 발행하지 않고 바로 전달한다. [이미지 첨부](http-api-and-error-mapping.md#이미지)는 메시지 전송과 답장 요청에 포함되며 별도 event를 발행하지 않는다.
 
 ## 인증
 

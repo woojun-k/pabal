@@ -7,7 +7,9 @@
 - 범위 외: 라우트 코드 스플리팅, 스크롤 복원, 딥링크 공유 UI("링크 복사" — §10), 다중 워크스페이스 URL(§2.1)
 - 배포 산출물에 포함할 것: SPA rewrite (§9) — 배포 경로가 생기는 시점의 작업이며 지금 할 일은 없다
 
-> **2026-12-13 개정.** URL 스킴과 이동 규칙은 그대로다. §3과 §4의 `AppLayout`, `deriveTab`, `app/tabs.ts`는 없어졌다. section과 사이드바는 `app/routes/AppRouter.tsx`의 라우트 표에서 정하고, §5의 세션 변경 리셋은 `SessionRuntime`이 맡는다.
+> **현재 구현.** 아래는 도입 당시의 설계다. 지금은 React Router 8을 사용한다. [AppRouter](../../src/app/routes/AppRouter.tsx)가 section과 사이드바를 정하고 `SessionRuntime`이 세션 변경을 처리한다.
+>
+> [새 1:1 대화](../../src/app/routes/MessagesRoute.tsx)는 `/rooms/new/:participantId`에서 작성한다. 기존 방을 열거나 첫 메시지를 보내면 현재 방문 기록을 `/rooms/:roomId`로 교체한다. 검색 결과와 답글에서 원문으로 이동할 때는 [방 안의 메시지 순번](../../src/app/routes/paths.ts)을 `/rooms/:roomId?message=<sequence>`에 넣는다.
 
 ## 1. 배경
 
@@ -15,11 +17,9 @@ PR1 컴포넌트화 이후에도 화면 상태는 `App.tsx`의 `activeTab` useSt
 `activeRoomId`로만 존재한다. URL은 항상 `/`이므로 새로고침 복원, 딥링크, 뒤로가기,
 URL 공유가 불가능하다. 이 PR은 URL을 tab/activeRoom의 source of truth로 승격한다.
 
-**백엔드 무접점**: 이 설계는 순수 클라이언트 사이드 라우팅이다. URL 경로는 History API로만
-동작하며 서버로 전송되지 않는다. REST(`/api/v1/*`)·STOMP(`/websocket`) 계약 무변경.
-라우트 prefix(`/client`, `/settings`)는 Vite dev proxy 대상(`/api`, `/dev`, `/actuator`,
-`/websocket`)과 겹치지 않음을 확인했다. URL의 tenantId는 표시/내비게이션용이고 인가는
-여전히 JWT가 결정한다.
+화면 안에서 이동할 때는 History API를 사용한다. 주소를 직접 열거나 새로고침하면 서버가
+해당 경로로 요청을 받으므로 SPA rewrite가 필요하다(§9). `/rooms`, `/contacts`, `/settings`는
+Vite 프록시 경로와 겹치지 않는다. URL에 tenant ID를 넣지 않으며 서버는 JWT로 tenant를 확인한다.
 
 ## 2. 결정 요약
 

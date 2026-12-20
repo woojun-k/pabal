@@ -94,6 +94,11 @@ flowchart LR
 - `pk_message_reaction`: 한 사용자는 한 메시지에 같은 이모지를 한 번만 남긴다. 같은 요청을 다시 보내도 행이 늘지 않는다.
 - `fk_message_reaction_message`: `(tenant_id, chat_room_id, message_id)`로 `message`를 참조한다.
 
+### message_image
+
+- `uq_message_image_position`은 `(message_id, position)`의 중복을 막는다. 첨부 순서는 0부터 시작한다.
+- `fk_message_image_message`는 `(tenant_id, chat_room_id, message_id)`로 `message`를 참조한다. 메시지를 삭제하면 `DeleteMessageCommandHandler`가 같은 transaction에서 메시지 상태를 `DELETED`로 바꾸고 이미지 행을 지운다. FK는 `ON DELETE RESTRICT`다.
+
 ### chat_room_member와 direct_chat_mapping
 
 - `uq_chat_room_member`: 한 방에서 사용자의 membership은 하나다. 다시 참여하면 기존 행을 활성화한다.
@@ -119,7 +124,7 @@ flowchart LR
 ## schema를 변경할 때
 
 1. 새 migration 파일을 추가한다. 이미 적용한 파일을 수정하면 Flyway checksum 검증이 실패한다.
-2. JPA Entity와 contract의 `State`를 함께 바꾼다.
+2. 해당 테이블을 매핑하는 JPA Entity 또는 SQL과 contract의 `State`를 함께 바꾼다.
 3. 같은 규칙을 검사하는 API validation과 domain value object를 맞춘다.
 4. 새 unique 제약의 위반을 domain 예외로 바꿔야 하는지 확인한다.
 5. 실제 PostgreSQL을 쓰는 repository 테스트를 실행한다.
