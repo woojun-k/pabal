@@ -46,11 +46,11 @@ export const readMessageImage = async (chatRoomId: UUID, imageId: UUID, signal: 
 /* 큰 파일은 느린 연결에서 기본 제한 시간을 넘길 수 있다 */
 const imageUploadTimeoutMs = 120_000
 
-export const uploadMessageImage = async (data: string) => {
+export const uploadMessageImage = async (data: string, signal: AbortSignal) => {
   const response = await httpClient.post<UploadMessageImageResponse>(
     apiPaths.messageImages(),
     { data },
-    { timeout: imageUploadTimeoutMs },
+    { timeout: imageUploadTimeoutMs, signal },
   )
   return response.data
 }
