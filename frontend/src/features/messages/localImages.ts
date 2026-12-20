@@ -9,6 +9,11 @@ type LocalImage = {
 const images = new Map<string, LocalImage>()
 const listeners = new Set<() => void>()
 
+/* 로그인 정보가 바뀌면 남은 사진이 새 사용자의 이름으로 올라가지 않도록 올리기를 멈춘다 */
+let uploads = new AbortController()
+
+export const localImageUploadSignal = () => uploads.signal
+
 const set = (localId: string, image: LocalImage) => {
   images.set(localId, image)
   listeners.forEach((listener) => listener())
@@ -44,6 +49,8 @@ export const subscribeLocalImages = (listener: () => void) => {
 }
 
 export const clearLocalImages = () => {
+  uploads.abort()
+  uploads = new AbortController()
   new Set([...images.values()].map(({ url }) => url)).forEach((url) => URL.revokeObjectURL(url))
   images.clear()
 }

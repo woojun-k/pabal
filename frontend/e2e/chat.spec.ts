@@ -1983,6 +1983,78 @@ test('고른 사진을 글에 다 넣기 전에는 보내지 않는다', async (
   expect(await lastBody(bob)).toBe('한꺼번에 ' + '#'.repeat(count))
 })
 
+test('사진을 올리는 동안 사용자를 바꾸면 남은 사진을 올리지 않는다', async ({ context }) => {
+  const { alice: page } = await openDirectRoom(context)
+  let respond = () => {}
+  const canRespond = new Promise<void>((resolve) => {
+    respond = resolve
+  })
+  const uploaded: string[] = []
+  await page.route('**/message-images', async (route) => {
+    uploaded.push(route.request().postDataJSON().data)
+    if (uploaded.length === 1) {
+      await canRespond
+    }
+    /* 취소된 요청은 이어 갈 수 없다 */
+    await route.continue().catch(() => {})
+  })
+
+  await photoInput(page).setInputFiles([landscape, portrait])
+  await expect.poll(() => uploaded.length).toBe(1)
+  await page.getByRole('button', { name: '설정', exact: true }).click()
+  const userIdInput = page.getByLabel('User ID')
+  const previousUserId = await userIdInput.inputValue()
+  await userIdInput.fill(crypto.randomUUID())
+  await page.getByLabel('이름').fill('다솜')
+  const issued = page.waitForResponse((response) => response.url().includes('token') && response.ok())
+  await page.getByRole('button', { name: 'Issue local token' }).click()
+  await issued
+  await expect(page.getByText('Token ready')).toBeVisible()
+  await startDirect(page, previousUserId, '가온')
+  respond()
+
+  /* 사진은 고른 순서대로 올리므로, 새 사용자의 사진을 다 올렸으면 남은 사진은 올리지 않은 것이다 */
+  await photoInput(page).setInputFiles(small)
+  await expect(draftPhotos(page)).toHaveCount(1)
+  await expect(sendButton(page)).toBeEnabled()
+  expect(uploaded).toEqual([landscape, small].map(({ buffer }) => buffer.toString('base64')))
+  await expect(page.getByText('사진을 올리지 못했습니다')).toHaveCount(0)
+})
+
+test('사진을 읽는 동안 다른 메시지를 수정하면 그 메시지에 사진을 넣지 않는다', async ({ context }) => {
+  const { alice } = await openDirectRoom(context)
+  /* 첫 사진의 크기는 finishReading을 부를 때까지 읽지 못하게 한다 */
+  await alice.evaluate(() => {
+    const read = window.createImageBitmap.bind(window) as (file: ImageBitmapSource) => Promise<ImageBitmap>
+    const canRead = new Promise<void>((resolve) => Object.assign(window, { finishReading: resolve }))
+    window.createImageBitmap = async (file: ImageBitmapSource) => {
+      window.createImageBitmap = read as typeof window.createImageBitmap
+      await canRead
+      return read(file)
+    }
+  })
+  let uploads = 0
+  alice.on('request', (request) => {
+    uploads += request.url().endsWith('/message-images') ? 1 : 0
+  })
+
+  await photoInput(alice).setInputFiles([landscape, portrait])
+  const sent = message(alice, firstMessage)
+  await sent.hover()
+  await sent.getByRole('button', { name: '수정' }).click()
+  const editor = alice.getByRole('textbox', { name: '메시지 수정' })
+  await expect(editor).toHaveText(firstMessage)
+  await expect(alice.getByRole('button', { name: '저장' })).toBeDisabled()
+  await alice.evaluate(() => (window as unknown as { finishReading: () => void }).finishReading())
+
+  await expect(alice.getByRole('button', { name: '저장' })).toBeEnabled()
+  expect(await draftBody(editor)).toBe(firstMessage)
+  await photoInput(alice).setInputFiles(small)
+  await expect.poll(() => draftBody(editor)).toBe(`${firstMessage}#`)
+  await expect(alice.getByRole('button', { name: '저장' })).toBeEnabled()
+  expect(uploads).toBe(1)
+})
+
 test('사진을 다 올리는 순간에도 입력을 이어 갈 수 있다', async ({ context }) => {
   const { alice, bob, roomPath } = await openDirectRoom(context)
   await bob.goto(roomPath)
