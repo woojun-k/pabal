@@ -7,14 +7,13 @@ import { listRoomMembers } from '@/features/rooms/roomsApi'
 import { useSearchStore } from '@/features/search/searchStore'
 import { TypingIndicator } from '@/features/typing/components/TypingIndicator'
 import { useTypingSender } from '@/features/typing/useTypingSender'
-import { useUserStore } from '@/features/users/userStore'
 import { IconButton } from '@/shared/components/IconButton'
 import { PageHeader } from '@/shared/components/PageHeader'
 import type { RoomResponse, UUID } from '@/shared/types/api'
 import { Alert, AlertDescription } from '@/shared/ui/alert'
-import { unknownUserName } from '@/shared/utils/mentions'
-import { contentFromDraft, draftFromContent, emptyDraft, type MessageDraft } from '../messageDraft'
 import { useMessageStore, type MessageView } from '../messageStore'
+import { useDraft } from '../useDraft'
+import { uploadedFiles, useDraftFiles } from '../useDraftFiles'
 import { MessageComposer } from './MessageComposer'
 import { MessageList, type MessageTarget } from './MessageList'
 
@@ -48,7 +47,8 @@ export function MessagePanel({ room, currentUserId, target, onOpenMessage }: Mes
   const openSearch = useSearchStore((state) => state.openSearch)
   const isMuted = useNotificationSettingsStore((state) => isRoomMuted(state, currentUserId, roomId))
   const setRoomMuted = useNotificationSettingsStore((state) => state.setRoomMuted)
-  const [draft, setDraft] = useState(emptyDraft)
+  const { content, source, changeDraft, replaceDraft } = useDraft()
+  const { files, addFiles, removeFile, clearFiles } = useDraftFiles()
   const [editingMessage, setEditingMessage] = useState<MessageView | null>(null)
   const [replyingTo, setReplyingTo] = useState<MessageView | null>(null)
   /* 답글을 쓰는 동안 원문이 바뀌면 바뀐 내용을 보여 준다 */
@@ -93,11 +93,11 @@ export function MessagePanel({ room, currentUserId, target, onOpenMessage }: Mes
     (message: MessageView) => {
       if (editingMessage) {
         setEditingMessage(null)
-        setDraft(emptyDraft)
+        replaceDraft('')
       }
       setReplyingTo(message)
     },
-    [editingMessage],
+    [editingMessage, replaceDraft],
   )
 
   const handleOpenOriginal = useCallback(
@@ -107,20 +107,16 @@ export function MessagePanel({ room, currentUserId, target, onOpenMessage }: Mes
 
   const startEdit = useCallback((message: MessageView) => {
     setReplyingTo(null)
+    clearFiles()
     setEditingMessage(message)
-    setDraft(
-      draftFromContent(
-        message.content,
-        (userId) => useUserStore.getState().users[userId]?.name ?? unknownUserName,
-      ),
-    )
-  }, [])
+    replaceDraft(message.content)
+  }, [clearFiles, replaceDraft])
 
-  const changeDraft = (next: MessageDraft) => {
-    setDraft(next)
+  const handleChange = (next: string) => {
+    changeDraft(next)
 
     /* 이미 보낸 메시지를 고치는 것은 새 메시지를 쓰는 것이 아니므로 알리지 않는다 */
-    if (!editingMessage && contentFromDraft(next)) {
+    if (!editingMessage && next.trim()) {
       keepTyping()
     } else {
       stopTyping()
@@ -131,13 +127,12 @@ export function MessagePanel({ room, currentUserId, target, onOpenMessage }: Mes
     stopTyping()
     setEditingMessage(null)
     setReplyingTo(null)
-    setDraft(emptyDraft)
+    replaceDraft('')
+    clearFiles()
   }
 
   const handleSubmit = async () => {
-    const content = contentFromDraft(draft)
-
-    if (!currentUserId || !content) {
+    if (!currentUserId || (!content && files.length === 0)) {
       return
     }
 
@@ -147,9 +142,9 @@ export function MessagePanel({ room, currentUserId, target, onOpenMessage }: Mes
     if (editingMessage) {
       await editTextMessage(roomId, editingMessage.messageId, content)
     } else if (replyTo) {
-      await replyTextMessage(roomId, currentUserId, replyTo.messageId, content)
+      await replyTextMessage(roomId, currentUserId, replyTo.messageId, content, uploadedFiles(files))
     } else {
-      await sendTextMessage(roomId, currentUserId, content)
+      await sendTextMessage(roomId, currentUserId, content, uploadedFiles(files))
     }
   }
 
@@ -207,14 +202,19 @@ export function MessagePanel({ room, currentUserId, target, onOpenMessage }: Mes
       </div>
       <TypingIndicator />
       <MessageComposer
+        chatRoomId={roomId}
         loadMembers={loadMembers}
         currentUserId={currentUserId}
-        draft={draft}
+        source={source}
+        content={content}
+        files={files}
         placeholder={`${title} 에 메시지 보내기`}
         isEditing={editingMessage !== null}
         replyTo={replyTo}
         isSending={isSending}
-        onChange={changeDraft}
+        onChange={handleChange}
+        onAddFiles={addFiles}
+        onRemoveFile={removeFile}
         onSubmit={() => void handleSubmit()}
         onCancelEdit={resetComposer}
         onCancelReply={() => setReplyingTo(null)}

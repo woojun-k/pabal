@@ -1,4 +1,5 @@
 import type { RoomResponse } from '@/shared/types/api'
+import { contentOrFileLabel } from '@/shared/utils/messageText'
 
 export const roomDisplayName = (room: RoomResponse) => {
   if (room.name) {
@@ -15,5 +16,9 @@ export const roomDisplayName = (room: RoomResponse) => {
   }
 }
 
-export const lastMessageText = (room: RoomResponse) =>
-  room.lastMessageId ? (room.lastMessagePreview ?? '삭제된 메시지입니다') : '아직 메시지가 없습니다'
+export const lastMessageText = ({ lastMessageId, lastMessagePreview }: RoomResponse) => {
+  if (!lastMessageId) {
+    return '아직 메시지가 없습니다'
+  }
+  return lastMessagePreview === null ? '삭제된 메시지입니다' : contentOrFileLabel(lastMessagePreview)
+}

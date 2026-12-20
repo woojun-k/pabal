@@ -1,5 +1,5 @@
 import { apiContract } from '../constants/apiContract'
-import type { Instant, MessageReaction, MessageResponse, UUID } from '../types/api'
+import type { Instant, MessageFile, MessageReaction, MessageResponse, UUID } from '../types/api'
 import type {
   MessageDeletedRealtimePayload,
   MessageEditedRealtimePayload,
@@ -25,6 +25,7 @@ export const createOptimisticMessage = (params: {
   clientMessageId: UUID
   content: string
   replyToMessageId?: UUID | null
+  files?: MessageFile[]
   createdAt?: Instant
 }): ReconciledMessage => ({
   messageId: optimisticMessageId(params.clientMessageId),
@@ -39,6 +40,7 @@ export const createOptimisticMessage = (params: {
   updatedAt: null,
   deletedAt: null,
   reactions: [],
+  files: params.files ?? [],
   deliveryStatus: 'sending',
 })
 
@@ -128,6 +130,7 @@ export const messageFromSentPayload = (
   updatedAt: null,
   deletedAt: null,
   reactions: [],
+  files: payload.files,
   deliveryStatus: 'sent',
 })
 

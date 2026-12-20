@@ -3,7 +3,8 @@ import { roomDisplayName } from '@/features/rooms/roomName'
 import { useUserStore } from '@/features/users/userStore'
 import type { UUID } from '@/shared/types/api'
 import type { MessageSentRealtimePayload } from '@/shared/types/realtime'
-import { parseContent, unknownUserName } from '@/shared/utils/mentions'
+import { imageLabel, parseContent, unknownUserName } from '@/shared/utils/mentions'
+import { contentOrFileLabel } from '@/shared/utils/messageText'
 import { sleep } from '@/shared/utils/sleep'
 
 /* 이름을 받지 못해도 알림은 나가야 한다 */
@@ -21,9 +22,20 @@ export const loadNames = ({ senderId, content }: MessageSentRealtimePayload) => 
 export const describeMessage = ({ chatRoomId, senderId, content }: MessageSentRealtimePayload) => {
   const room = findRoom(chatRoomId)
   const sender = userName(senderId)
-  const text = parseContent(content)
-    .map((part) => (part.type === 'mention' ? `@${userName(part.userId)}` : part.text))
-    .join('')
+  const text = contentOrFileLabel(
+    parseContent(content)
+      .map((part) => {
+        switch (part.type) {
+          case 'text':
+            return part.text
+          case 'mention':
+            return `@${userName(part.userId)}`
+          case 'image':
+            return imageLabel
+        }
+      })
+      .join(''),
+  )
 
   /* 1:1 대화방의 이름은 보낸 사람의 이름과 같다 */
   return !room || room.type === 'DIRECT'

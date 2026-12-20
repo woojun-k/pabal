@@ -5,6 +5,7 @@ import { useUser } from '@/features/users/userStore'
 import type { UUID } from '@/shared/types/api'
 import { Button } from '@/shared/ui/button'
 import { unknownUserName } from '@/shared/utils/mentions'
+import { contentOrFileLabel } from '@/shared/utils/messageText'
 import { useMessageStore, type MessageView } from '../messageStore'
 
 type ReplySummaryProps = {
@@ -25,7 +26,7 @@ export function ReplySummary({ message, currentUserId }: ReplySummaryProps) {
         {message.status === 'DELETED' ? (
           '삭제된 메시지입니다'
         ) : (
-          <MentionText content={message.content} highlight={false} />
+          <MentionText content={contentOrFileLabel(message.content)} highlight={false} />
         )}
       </span>
     </>

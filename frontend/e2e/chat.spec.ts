@@ -1,4 +1,5 @@
-import { expect, test, type BrowserContext, type Page, type WebSocketRoute } from '@playwright/test'
+import { crc32, deflateSync } from 'node:zlib'
+import { expect, test, type BrowserContext, type Locator, type Page, type WebSocketRoute } from '@playwright/test'
 
 type ChatUser = { page: Page; userId: string; tenantId: string }
 
@@ -400,7 +401,7 @@ test('첫 메시지를 보내야 1:1 대화방이 생긴다', async ({ context }
   await alice.page.route('**/chat-rooms/direct', (route) => route.fulfill({ status: 503, json: {} }))
   await composer(alice.page).press('Enter')
   await expect(alice.page.getByText('메시지를 보내지 못했습니다')).toBeVisible()
-  await expect(composer(alice.page)).toHaveValue('안녕')
+  await expect(composer(alice.page)).toHaveText('안녕')
   await alice.page.unroute('**/chat-rooms/direct')
 
   await composer(alice.page).press('Enter')
@@ -434,14 +435,14 @@ test('첫 메시지를 보내는 동안에는 사라질 글을 더 쓰지 못한
   await composer(alice.page).press('Enter')
   await sending
   await composer(alice.page).pressSequentially('하세요')
-  await expect(composer(alice.page)).toHaveValue('안녕')
+  await expect(composer(alice.page)).toHaveText('안녕')
   await alice.page.getByRole('button', { name: '멘션' }).click()
-  await expect(composer(alice.page)).toHaveValue('안녕')
+  await expect(composer(alice.page)).toHaveText('안녕')
 
   respond()
   await expect(message(alice.page, '안녕')).toBeVisible()
   await composer(alice.page).fill('이어서 쓰는 글')
-  await expect(composer(alice.page)).toHaveValue('이어서 쓰는 글')
+  await expect(composer(alice.page)).toHaveText('이어서 쓰는 글')
 })
 
 test('새 대화를 쓰는 동안 상대가 먼저 보내도 쓰던 글을 지우지 않는다', async ({ context }) => {
@@ -453,7 +454,7 @@ test('새 대화를 쓰는 동안 상대가 먼저 보내도 쓰던 글을 지�
   await startDirect(bob.page, alice.userId, '가온')
   await send(bob.page, '제가 먼저 보냈어요')
   await expect(roomRow(alice.page, '나래')).toContainText('제가 먼저 보냈어요')
-  await expect(composer(alice.page)).toHaveValue('먼저 쓰던 글')
+  await expect(composer(alice.page)).toHaveText('먼저 쓰던 글')
 
   await composer(alice.page).press('Enter')
   await expect(message(alice.page, '제가 먼저 보냈어요')).toBeVisible()
@@ -1655,4 +1656,639 @@ test('원문을 읽는 동안 다른 방으로 옮겨 다시 연결해도, 돌�
   await expect(replyQuote(bob)).toContainText(`가온${firstMessage}`)
   expect(requested.filter((path) => !path.includes(messagesPath))).toEqual([])
   finish()
+})
+
+/* 한 가지 색으로 채운 PNG */
+const pngFile = (name: string, width: number, height: number, color: [number, number, number]) => {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data])
+    const size = Buffer.alloc(4)
+    const checksum = Buffer.alloc(4)
+    size.writeUInt32BE(data.length)
+    checksum.writeUInt32BE(crc32(body))
+    return Buffer.concat([size, body, checksum])
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width, 0)
+  header.writeUInt32BE(height, 4)
+  header.set([8, 2, 0, 0, 0], 8)
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width * 3, Buffer.from(color))])
+
+  return {
+    name,
+    mimeType: 'image/png',
+    buffer: Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      chunk('IHDR', header),
+      chunk('IDAT', deflateSync(Buffer.concat(Array.from({ length: height }, () => row)))),
+      chunk('IEND', Buffer.alloc(0)),
+    ]),
+  }
+}
+
+const landscape = pngFile('landscape.png', 400, 300, [40, 120, 200])
+const portrait = pngFile('portrait.png', 150, 300, [220, 120, 60])
+/* 화면 밖의 사진은 가까이 가야 받으므로, 여러 장을 한 화면에서 확인할 때 쓴다 */
+const small = pngFile('small.png', 60, 30, [90, 90, 160])
+const photoInput = (page: Page) => page.getByLabel('사진 넣기 파일 선택')
+const fileInput = (page: Page) => page.getByLabel('파일 첨부 파일 선택')
+const draftPhotos = (page: Page) => page.getByRole('textbox').getByRole('img', { name: '넣은 사진' })
+
+/* 입력창에 실제로 그려진 사진의 원본 너비 */
+const drawnWidths = (page: Page) =>
+  draftPhotos(page).evaluateAll((photos) => photos.map((photo) => (photo as HTMLImageElement).naturalWidth))
+
+/* 입력창의 글과 사진을 보이는 순서대로 읽는다. 사진은 #으로 적는다 */
+const draftBody = (textbox: Locator) =>
+  textbox.evaluate((editor) =>
+    [...editor.children]
+      .map((line) =>
+        [...line.childNodes]
+          .map((node) => {
+            if (node instanceof Text) {
+              return node.data
+            }
+            const { imageId, mentionName } = (node as HTMLElement).dataset
+            return imageId ? '#' : mentionName ? `@${mentionName}` : ''
+          })
+          .join(''),
+      )
+      .join('\n'),
+  )
+const draftFiles = (page: Page) => page.getByRole('group', { name: '첨부할 파일' })
+const sendButton = (page: Page) => page.getByRole('button', { name: '보내기' })
+const bodyPhotos = (page: Page) => page.getByRole('article').getByRole('img', { name: '본문 사진' })
+const textFile = (name: string, text: string) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(text) })
+
+/* 자리만 잡힌 것이 아니라 사진을 실제로 받아서 그렸는지 본다 */
+const photoSizes = (page: Page) =>
+  bodyPhotos(page).evaluateAll((images) =>
+    images.map((image) => `${(image as HTMLImageElement).naturalWidth}x${(image as HTMLImageElement).naturalHeight}`),
+  )
+
+/* 마지막 메시지의 글과 사진을 보이는 순서대로 읽는다. 사진은 #으로 적는다 */
+const lastBody = (page: Page) =>
+  page
+    .getByRole('article')
+    .last()
+    .locator('[data-slot="bubble-content"]')
+    .evaluate((body) => [...body.childNodes].map((node) => (node instanceof Text ? node.data : '#')).join(''))
+
+test('사진이 입력창의 글 사이에 그대로 보이고, 쓴 모양대로 보내진다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await bob.goto(roomPath)
+
+  await composer(alice).pressSequentially('앞 글')
+  await photoInput(alice).setInputFiles(landscape)
+  await expect.poll(() => draftBody(composer(alice))).toBe('앞 글#')
+  await composer(alice).pressSequentially('뒤 글')
+  await composer(alice).press('Shift+Enter')
+  await composer(alice).pressSequentially('다음 줄')
+  /* 편집기는 글자를 쓴 직후 잠깐 커서 이동을 되돌리므로, 옮긴 자리에 머물 때까지 누른다 */
+  await expect(async () => {
+    await composer(alice).press('ControlOrMeta+Home')
+    await alice.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve))))
+    expect(
+      await composer(alice).evaluate((editor) => {
+        const selection = getSelection()
+        const beforeCaret = document.createRange()
+        beforeCaret.setStart(editor, 0)
+        beforeCaret.setEnd(selection?.focusNode ?? editor, selection?.focusOffset ?? 0)
+        return beforeCaret.toString()
+      }),
+    ).toBe('')
+  }).toPass()
+  await photoInput(alice).setInputFiles(portrait)
+  await expect.poll(() => draftBody(composer(alice))).toBe('#앞 글#뒤 글\n다음 줄')
+  /* 자리만 잡힌 것이 아니라 고른 사진이 실제로 그려져 있다 */
+  await expect
+    .poll(() => drawnWidths(alice))
+    .toEqual([150, 400])
+  await expect(sendButton(alice)).toBeEnabled()
+  const draftSize = await draftPhotos(alice).last().boundingBox()
+  await composer(alice).press('Enter')
+  await expect.poll(() => draftBody(composer(alice))).toBe('')
+  await expect(composer(alice)).toBeFocused()
+
+  await expect.poll(() => photoSizes(bob)).toEqual(['150x300', '400x300'])
+  expect(await lastBody(bob)).toBe('#앞 글#뒤 글\n다음 줄')
+  const sentSize = await bodyPhotos(alice).last().boundingBox()
+  expect(sentSize?.width).toBeCloseTo(draftSize?.width ?? 0, 0)
+  expect(sentSize?.height).toBeCloseTo(draftSize?.height ?? 0, 0)
+  await bob.reload()
+  await expect.poll(() => photoSizes(bob)).toEqual(['150x300', '400x300'])
+  await expect(roomRow(bob, '가온')).toContainText('[사진]앞 글[사진]뒤 글')
+  await bob.getByRole('button', { name: '사진 크게 보기' }).first().click()
+  await expect(bob.getByRole('dialog').getByRole('img', { name: '본문 사진' })).toBeVisible()
+})
+
+test('보낸 메시지를 수정할 때도 사진이 보이고, 더하거나 뺄 수 있다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await bob.goto(roomPath)
+  await photoInput(alice).setInputFiles(portrait)
+  await expect(draftPhotos(alice)).toHaveCount(1)
+  await composer(alice).pressSequentially('가운데')
+  await photoInput(alice).setInputFiles(landscape)
+  await expect(draftPhotos(alice)).toHaveCount(2)
+  await expect(sendButton(alice)).toBeEnabled()
+  await composer(alice).press('Enter')
+  await expect.poll(() => photoSizes(bob)).toEqual(['150x300', '400x300'])
+
+  /* 새로고침하면 사진을 서버에서 다시 읽어야 한다 */
+  await alice.reload()
+  const sent = alice.getByRole('article').last()
+  await expect.poll(() => photoSizes(alice)).toEqual(['150x300', '400x300'])
+  await sent.hover()
+  await sent.getByRole('button', { name: '수정' }).click()
+  const editor = alice.getByRole('textbox', { name: '메시지 수정' })
+  expect(await draftBody(editor)).toBe('#가운데#')
+  await expect
+    .poll(() => drawnWidths(alice))
+    .toEqual([150, 400])
+
+  /* 사진을 클릭해 선택한 뒤에도 Backspace로 지운다 */
+  await editor.getByRole('img').first().click()
+  await editor.press('Backspace')
+  expect(await draftBody(editor)).toBe('가운데#')
+  await editor.press('End')
+  await photoInput(alice).setInputFiles(portrait)
+  await expect.poll(() => draftBody(editor)).toBe('가운데##')
+  await expect(alice.getByRole('button', { name: '저장' })).toBeEnabled()
+  await editor.press('Enter')
+
+  await expect.poll(() => lastBody(bob)).toBe('가운데##')
+  await expect.poll(() => photoSizes(bob)).toEqual(['400x300', '150x300'])
+  await sent.hover()
+  await sent.getByRole('button', { name: '삭제' }).click()
+  await expect(message(bob, '삭제된 메시지입니다')).toBeVisible()
+  await expect(bodyPhotos(bob)).toHaveCount(0)
+})
+
+test('입력창의 사진은 한 번에 지우고, 되돌리고, 잘라서 옮긴다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await bob.goto(roomPath)
+  await alice.bringToFront()
+  const body = () => draftBody(composer(alice))
+
+  await composer(alice).pressSequentially('가')
+  await photoInput(alice).setInputFiles(small)
+  await expect.poll(body).toBe('가#')
+  await composer(alice).pressSequentially('나')
+  await composer(alice).press('ArrowLeft')
+  await composer(alice).press('Backspace')
+  expect(await body()).toBe('가나')
+  await composer(alice).press('ControlOrMeta+z')
+  expect(await body()).toBe('가#나')
+
+  await composer(alice).press('ArrowRight')
+  await composer(alice).press('End')
+  await composer(alice).press('Shift+ArrowLeft')
+  await composer(alice).press('Shift+ArrowLeft')
+  await composer(alice).press('ControlOrMeta+x')
+  expect(await body()).toBe('가')
+  await composer(alice).press('Home')
+  await composer(alice).press('ControlOrMeta+v')
+  await expect.poll(body).toBe('#나가')
+  await expect(sendButton(alice)).toBeEnabled()
+  await composer(alice).press('Enter')
+  await expect.poll(() => lastBody(bob)).toBe('#나가')
+
+  /* 이미 보낸 사진은 다른 메시지에 다시 쓸 수 없으므로 붙여넣어도 글자만 들어간다 */
+  await composer(alice).press('ControlOrMeta+v')
+  await expect.poll(body).toBe('나')
+})
+
+test('사진과 멘션 옆에서도 한글을 조합해 쓴다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await bob.goto(roomPath)
+  const body = () => draftBody(composer(alice))
+  const browser = await context.newCDPSession(alice)
+  const compose = async (...steps: string[]) => {
+    for (const text of steps) {
+      await browser.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length })
+    }
+  }
+  const commit = (text: string) => browser.send('Input.insertText', { text })
+
+  await composer(alice).click()
+  await compose('ㅎ', '하', '한')
+  await commit('한')
+  await compose('ㄱ', '그', '글')
+  await commit('글')
+  expect(await body()).toBe('한글')
+
+  /* 사진을 올리는 동안 쓰기 시작하고, 조합하는 중에 다 올라간다 */
+  let finishUpload = () => {}
+  const canUpload = new Promise<void>((resolve) => {
+    finishUpload = resolve
+  })
+  await alice.route('**/message-images', async (route) => {
+    await canUpload
+    await route.continue()
+  })
+  const uploading = alice.getByRole('img', { name: '올리는 중' })
+  await photoInput(alice).setInputFiles(small)
+  await expect.poll(body).toBe('한글#')
+  await compose('ㄷ', '뒤')
+  await commit('뒤')
+  await expect(uploading).toHaveCount(1)
+  expect(await body()).toBe('한글#뒤')
+  await compose('ㅇ', '아')
+  finishUpload()
+  await expect(uploading).toHaveCount(0)
+  await compose('안')
+  await commit('안')
+  await expect.poll(body).toBe('한글#뒤안')
+  await composer(alice).press('Backspace')
+  await expect.poll(body).toBe('한글#뒤')
+  await composer(alice).press('ArrowLeft')
+  await composer(alice).press('ArrowLeft')
+  await compose('ㅇ', '아', '앞')
+  await commit('앞')
+  await expect.poll(body).toBe('한글앞#뒤')
+
+  /* 사진 바로 뒤에서 쓰던 글자를 다 지우고 다시 쓴다 */
+  await composer(alice).press('Shift+Enter')
+  await photoInput(alice).setInputFiles(small)
+  await expect.poll(body).toBe('한글앞\n##뒤')
+  await compose('ㅇ', '으', 'ㅇ', '')
+  await compose('ㅇ', '애')
+  await commit('애')
+  await expect.poll(body).toBe('한글앞\n#애#뒤')
+  await composer(alice).press('Backspace')
+  await composer(alice).press('Backspace')
+  await composer(alice).press('Backspace')
+  await expect.poll(body).toBe('한글앞#뒤')
+
+  /* 사진과 사진 사이 */
+  await composer(alice).press('ArrowRight')
+  await photoInput(alice).setInputFiles(small)
+  await expect.poll(body).toBe('한글앞##뒤')
+  await composer(alice).press('ArrowLeft')
+  await compose('ㅅ', '사', '새')
+  await commit('새')
+  await expect.poll(body).toBe('한글앞#새#뒤')
+
+  await composer(alice).press('End')
+  await composer(alice).pressSequentially(' @나')
+  await alice.getByRole('option', { name: '나래' }).click()
+  await compose('ㅂ', '보', '봐')
+  /* 조합 중에 사진이 다 올라가도 쓰던 글자를 잃지 않고, Enter는 조합만 끝낸다 */
+  await composer(alice).press('Enter')
+  await expect(alice.getByRole('article')).toHaveCount(1)
+  await commit('봐')
+  await commit('요')
+  await expect.poll(body).toBe('한글앞#새#뒤 @나래 봐요')
+
+  await expect(sendButton(alice)).toBeEnabled()
+  await composer(alice).press('Enter')
+  await expect(message(bob, '봐요')).toContainText('뒤 @나래 봐요')
+  await expect.poll(() => photoSizes(bob)).toEqual(['60x30', '60x30'])
+})
+
+test('여러 줄을 붙여넣으면 줄과 빈 줄을 지키고, 다른 곳의 서식은 버린다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await bob.goto(roomPath)
+  const paste = (text: string, html: string) =>
+    composer(alice).evaluate(
+      (element, { text, html }) => {
+        const clipboardData = new DataTransfer()
+        clipboardData.setData('text/plain', text)
+        clipboardData.setData('text/html', html)
+        element.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }))
+      },
+      { text, html },
+    )
+
+  await composer(alice).pressSequentially('시작 ')
+  await paste('첫 줄\n\n셋째 줄', '<h1>첫 줄</h1><p><b>셋째 줄</b><img src="x"></p>')
+  expect(await draftBody(composer(alice))).toBe('시작 첫 줄\n\n셋째 줄')
+  await composer(alice).press('Enter')
+  await expect(message(bob, '셋째 줄')).toBeVisible()
+  expect(await lastBody(bob)).toBe('시작 첫 줄\n\n셋째 줄')
+
+  await composer(alice).fill('가'.repeat(5001))
+  await expect(alice.getByRole('alert')).toContainText('5,000자까지 보낼 수 있습니다. 지금은 5,001자입니다.')
+  await expect(sendButton(alice)).toBeDisabled()
+  await composer(alice).press('Backspace')
+  await expect(sendButton(alice)).toBeEnabled()
+})
+
+test('본문 사진은 개수를 제한하지 않는다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await bob.goto(roomPath)
+  const count = 25
+
+  await photoInput(alice).setInputFiles(Array.from({ length: count }, () => portrait))
+  await expect(draftPhotos(alice)).toHaveCount(count)
+  await expect(sendButton(alice)).toBeEnabled({ timeout: 15_000 })
+  await composer(alice).press('Enter')
+
+  await expect(bodyPhotos(alice)).toHaveCount(count)
+  await expect(bob.getByRole('button', { name: '사진 크게 보기' })).toHaveCount(count)
+})
+
+test('사진을 올리는 동안 쓴 글을 지키고, 올리지 못하면 사진만 뺀다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await bob.goto(roomPath)
+  let respond = () => {}
+  const canRespond = new Promise<void>((resolve) => {
+    respond = resolve
+  })
+  let uploads = 0
+  await alice.route('**/message-images', async (route) => {
+    uploads += 1
+    if (uploads === 2) {
+      return route.fulfill({ status: 503, json: {} })
+    }
+    await canRespond
+    await route.continue()
+  })
+
+  await photoInput(alice).setInputFiles([landscape, portrait])
+  await expect.poll(() => draftBody(composer(alice))).toBe('##')
+  await composer(alice).pressSequentially('올리는 동안 쓴 글')
+  await expect(sendButton(alice)).toBeDisabled()
+  await composer(alice).press('Enter')
+  await expect(alice.getByRole('img', { name: '올리는 중' })).toHaveCount(2)
+  expect(await draftBody(composer(alice))).toBe('##올리는 동안 쓴 글')
+
+  respond()
+  await expect(alice.getByText('사진을 올리지 못했습니다')).toBeVisible()
+  await expect.poll(() => draftBody(composer(alice))).toBe('#올리는 동안 쓴 글')
+  await expect(sendButton(alice)).toBeEnabled()
+  await composer(alice).press('Enter')
+  await expect.poll(() => photoSizes(bob)).toEqual(['400x300'])
+  expect(await lastBody(bob)).toBe('#올리는 동안 쓴 글')
+})
+
+test('고른 사진을 글에 다 넣기 전에는 보내지 않는다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await bob.goto(roomPath)
+  const count = 8
+  /* 큰 사진처럼 크기를 읽는 데 시간이 걸리게 한다 */
+  await alice.evaluate(() => {
+    const read = window.createImageBitmap.bind(window) as (file: ImageBitmapSource) => Promise<ImageBitmap>
+    window.createImageBitmap = async (file: ImageBitmapSource) => {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      return read(file)
+    }
+  })
+  await composer(alice).pressSequentially('한꺼번에 ')
+
+  await photoInput(alice).setInputFiles(Array.from({ length: count }, () => small))
+  await composer(alice).press('Enter')
+  await expect(draftPhotos(alice)).toHaveCount(count)
+  await expect(alice.getByRole('article')).toHaveCount(1)
+  await expect(sendButton(alice)).toBeEnabled({ timeout: 15_000 })
+  await composer(alice).press('Enter')
+
+  await expect.poll(() => photoSizes(bob)).toEqual(Array(count).fill('60x30'))
+  expect(await lastBody(bob)).toBe('한꺼번에 ' + '#'.repeat(count))
+})
+
+test('사진을 올리는 동안 사용자를 바꾸면 남은 사진을 올리지 않는다', async ({ context }) => {
+  const { alice: page } = await openDirectRoom(context)
+  let respond = () => {}
+  const canRespond = new Promise<void>((resolve) => {
+    respond = resolve
+  })
+  const uploaded: string[] = []
+  await page.route('**/message-images', async (route) => {
+    uploaded.push(route.request().postDataJSON().data)
+    if (uploaded.length === 1) {
+      await canRespond
+    }
+    /* 취소된 요청은 이어 갈 수 없다 */
+    await route.continue().catch(() => {})
+  })
+
+  await photoInput(page).setInputFiles([landscape, portrait])
+  await expect.poll(() => uploaded.length).toBe(1)
+  await page.getByRole('button', { name: '설정', exact: true }).click()
+  const userIdInput = page.getByLabel('User ID')
+  const previousUserId = await userIdInput.inputValue()
+  await userIdInput.fill(crypto.randomUUID())
+  await page.getByLabel('이름').fill('다솜')
+  const issued = page.waitForResponse((response) => response.url().includes('token') && response.ok())
+  await page.getByRole('button', { name: 'Issue local token' }).click()
+  await issued
+  await expect(page.getByText('Token ready')).toBeVisible()
+  await startDirect(page, previousUserId, '가온')
+  respond()
+
+  /* 사진은 고른 순서대로 올리므로, 새 사용자의 사진을 다 올렸으면 남은 사진은 올리지 않은 것이다 */
+  await photoInput(page).setInputFiles(small)
+  await expect(draftPhotos(page)).toHaveCount(1)
+  await expect(sendButton(page)).toBeEnabled()
+  expect(uploaded).toEqual([landscape, small].map(({ buffer }) => buffer.toString('base64')))
+  await expect(page.getByText('사진을 올리지 못했습니다')).toHaveCount(0)
+})
+
+test('사진을 읽는 동안 다른 메시지를 수정하면 그 메시지에 사진을 넣지 않는다', async ({ context }) => {
+  const { alice } = await openDirectRoom(context)
+  /* 첫 사진의 크기는 finishReading을 부를 때까지 읽지 못하게 한다 */
+  await alice.evaluate(() => {
+    const read = window.createImageBitmap.bind(window) as (file: ImageBitmapSource) => Promise<ImageBitmap>
+    const canRead = new Promise<void>((resolve) => Object.assign(window, { finishReading: resolve }))
+    window.createImageBitmap = async (file: ImageBitmapSource) => {
+      window.createImageBitmap = read as typeof window.createImageBitmap
+      await canRead
+      return read(file)
+    }
+  })
+  let uploads = 0
+  alice.on('request', (request) => {
+    uploads += request.url().endsWith('/message-images') ? 1 : 0
+  })
+
+  await photoInput(alice).setInputFiles([landscape, portrait])
+  const sent = message(alice, firstMessage)
+  await sent.hover()
+  await sent.getByRole('button', { name: '수정' }).click()
+  const editor = alice.getByRole('textbox', { name: '메시지 수정' })
+  await expect(editor).toHaveText(firstMessage)
+  await expect(alice.getByRole('button', { name: '저장' })).toBeDisabled()
+  await alice.evaluate(() => (window as unknown as { finishReading: () => void }).finishReading())
+
+  await expect(alice.getByRole('button', { name: '저장' })).toBeEnabled()
+  expect(await draftBody(editor)).toBe(firstMessage)
+  await photoInput(alice).setInputFiles(small)
+  await expect.poll(() => draftBody(editor)).toBe(`${firstMessage}#`)
+  await expect(alice.getByRole('button', { name: '저장' })).toBeEnabled()
+  expect(uploads).toBe(1)
+})
+
+test('사진을 다 올리는 순간에도 입력을 이어 갈 수 있다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await bob.goto(roomPath)
+  const failures: string[] = []
+  alice.on('response', (response) => {
+    if (response.status() >= 400) {
+      failures.push(`${response.status()} ${response.url()}`)
+    }
+  })
+  const count = 8
+  const text = '사진이 올라가는 동안 쉬지 않고 쓰는 글입니다. '.repeat(6).trim()
+
+  await photoInput(alice).setInputFiles(Array.from({ length: count }, () => small))
+  await expect(draftPhotos(alice)).toHaveCount(count)
+  await composer(alice).pressSequentially(text)
+  await expect(sendButton(alice)).toBeEnabled({ timeout: 15_000 })
+  await composer(alice).press('Enter')
+
+  await expect.poll(() => photoSizes(bob)).toEqual(Array(count).fill('60x30'))
+  expect(await lastBody(bob)).toBe('#'.repeat(count) + text)
+  expect(failures).toEqual([])
+})
+
+test('파일은 본문과 따로 첨부하고, 받은 사람이 그대로 내려받는다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await bob.goto(roomPath)
+  await fileInput(alice).setInputFiles([
+    textFile('회의록.txt', '회의 내용'),
+    textFile('뺄 파일.txt', ''),
+    /* 이미지도 원본 그대로 주고 싶으면 첨부할 수 있다 */
+    landscape,
+  ])
+  await alice.getByRole('button', { name: '뺄 파일.txt 빼기' }).click()
+  await expect(draftFiles(alice)).not.toContainText('뺄 파일.txt')
+  await expect(sendButton(alice)).toBeEnabled()
+  await sendButton(alice).click()
+
+  const files = bob.getByRole('list', { name: '첨부파일' }).getByRole('button')
+  await expect(files).toHaveText([/^회의록\.txt13 B$/, /^landscape\.png/])
+  await expect(draftFiles(alice)).toHaveCount(0)
+  await expect(roomRow(bob, '가온')).toContainText('[파일]')
+  await expect(bodyPhotos(bob)).toHaveCount(0)
+
+  const downloading = bob.waitForEvent('download')
+  await files.first().click()
+  const download = await downloading
+  expect(download.suggestedFilename()).toBe('회의록.txt')
+  const chunks: Buffer[] = []
+  for await (const chunk of await download.createReadStream()) {
+    chunks.push(chunk as Buffer)
+  }
+  expect(Buffer.concat(chunks).toString()).toBe('회의 내용')
+  await bob.reload()
+  await expect(files).toHaveCount(2)
+})
+
+test('첨부파일은 한 개에 25MB까지 보낸다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await bob.goto(roomPath)
+  const limit = 25 * 1024 * 1024
+
+  await fileInput(alice).setInputFiles({ name: 'over.bin', mimeType: 'application/octet-stream', buffer: Buffer.alloc(limit + 1) })
+  await expect(alice.getByText('너무 큰 파일을 뺐습니다')).toBeVisible()
+  await expect(draftFiles(alice)).toHaveCount(0)
+
+  await fileInput(alice).setInputFiles({ name: 'limit.bin', mimeType: 'application/octet-stream', buffer: Buffer.alloc(limit) })
+  await expect(sendButton(alice)).toBeEnabled({ timeout: 20_000 })
+  await sendButton(alice).click()
+  await expect(bob.getByRole('button', { name: 'limit.bin 내려받기' })).toContainText('25 MB')
+
+  /* 화면을 거치지 않아도 서버가 막는다 */
+  const status = await alice.evaluate(async (size) => {
+    const body = new FormData()
+    body.append('file', new Blob([new Uint8Array(size)]), 'over.bin')
+    const response = await fetch('/api/v1/message-files', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${sessionStorage.getItem('pabal.local.accessToken')}` },
+      body,
+    })
+    return response.status
+  }, limit + 1)
+  expect(status).toBe(413)
+})
+
+test('붙여넣거나 끌어다 놓으면 사진은 본문에, 다른 파일은 첨부에 넣는다', async ({ context }) => {
+  const { alice } = await openDirectRoom(context)
+  const give = (type: 'paste' | 'drop', text = '') =>
+    composer(alice).evaluate(
+      (element, { type, text, base64 }) => {
+        const data = new DataTransfer()
+        const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
+        data.items.add(new File([bytes], 'image.png', { type: 'image/png' }))
+        data.items.add(new File(['내용'], '문서.txt', { type: 'text/plain' }))
+        if (text) {
+          data.setData('text/plain', text)
+        }
+        const init = { bubbles: true, cancelable: true }
+        element.dispatchEvent(
+          type === 'paste'
+            ? new ClipboardEvent('paste', { ...init, clipboardData: data })
+            : new DragEvent('drop', { ...init, dataTransfer: data }),
+        )
+      },
+      { type, text, base64: landscape.buffer.toString('base64') },
+    )
+
+  await give('paste')
+  await expect.poll(() => draftBody(composer(alice))).toBe('#')
+  await expect(draftFiles(alice).getByRole('button')).toHaveCount(1)
+  await give('drop')
+  await expect.poll(() => draftBody(composer(alice))).toBe('##')
+  await expect(draftFiles(alice).getByRole('button')).toHaveCount(2)
+
+  await give('paste', '표에서 복사한 글자')
+  await photoInput(alice).setInputFiles({ name: 'note.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg/>') })
+  await expect(alice.getByText('넣을 수 없는 사진을 뺐습니다')).toBeVisible()
+  expect(await draftBody(composer(alice))).toBe('##표에서 복사한 글자')
+  await expect(draftFiles(alice).getByRole('button')).toHaveCount(2)
+})
+
+test('새 대화의 첫 메시지와 답글에도 사진과 파일을 넣는다', async ({ context }) => {
+  const alice = await signIn(context, '가온')
+  const bob = await signIn(context, '나래', alice.tenantId)
+  await startDirect(alice.page, bob.userId, '나래')
+  await composer(alice.page).pressSequentially('여기 어때요? ')
+  await photoInput(alice.page).setInputFiles(landscape)
+  await fileInput(alice.page).setInputFiles(textFile('약도.txt', '약도'))
+  await expect(sendButton(alice.page)).toBeEnabled()
+  await composer(alice.page).press('Enter')
+  await expect.poll(() => photoSizes(alice.page)).toEqual(['400x300'])
+
+  await bob.page.getByRole('button', { name: '메시지', exact: true }).click()
+  await roomRow(bob.page, '가온').click()
+  await expect.poll(() => photoSizes(bob.page)).toEqual(['400x300'])
+  await expect(bob.page.getByRole('button', { name: '약도.txt 내려받기' })).toBeVisible()
+  await message(bob.page, '여기 어때요?').hover()
+  await bob.page.getByRole('button', { name: '답글', exact: true }).click()
+  await photoInput(bob.page).setInputFiles(portrait)
+  await expect(sendButton(bob.page)).toBeEnabled()
+  await composer(bob.page).press('Enter')
+
+  await expect.poll(() => photoSizes(alice.page)).toEqual(['400x300', '150x300'])
+  await expect(replyQuote(alice.page)).toContainText('나여기 어때요? [사진]')
+})
+
+test('사진이 있는 대화도 맨 아래부터 보이고, 사진을 받는 동안 흔들리지 않는다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  for (let index = 0; index < 3; index += 1) {
+    await photoInput(alice).setInputFiles(landscape)
+    await expect(sendButton(alice)).toBeEnabled()
+    await composer(alice).pressSequentially(`풍경 ${index + 1}번`)
+    await composer(alice).press('Enter')
+    await expect(message(alice, `풍경 ${index + 1}번`)).toBeVisible()
+  }
+  let respond = () => {}
+  const canRespond = new Promise<void>((resolve) => {
+    respond = resolve
+  })
+  await bob.route(/\/images\//, async (route) => {
+    await canRespond
+    await route.continue()
+  })
+  const positions = () =>
+    bob.getByRole('article').evaluateAll((items) => items.map((item) => Math.round(item.getBoundingClientRect().top)))
+
+  await bob.goto(roomPath)
+  await expect(message(bob, '풍경 3번')).toBeInViewport()
+  const before = await positions()
+  respond()
+  await expect.poll(() => photoSizes(bob)).toEqual(['400x300', '400x300', '400x300'])
+  expect(await positions()).toEqual(before)
 })

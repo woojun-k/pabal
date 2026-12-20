@@ -27,6 +27,10 @@ export const apiPaths = {
     `${api}/chat-rooms/${chatRoomId}/messages/${messageId}`,
   replies: (chatRoomId: UUID, replyToMessageId: UUID) =>
     `${api}/chat-rooms/${chatRoomId}/messages/${replyToMessageId}/replies`,
+  messageImages: () => `${api}/message-images`,
+  messageFiles: () => `${api}/message-files`,
+  messageFile: (chatRoomId: UUID, fileId: UUID) => `${api}/chat-rooms/${chatRoomId}/files/${fileId}`,
+  messageImage: (chatRoomId: UUID, imageId: UUID) => `${api}/chat-rooms/${chatRoomId}/images/${imageId}`,
   reaction: (chatRoomId: UUID, messageId: UUID, emoji: string) =>
     `${api}/chat-rooms/${chatRoomId}/messages/${messageId}/reactions/${emoji}`,
   messageSearch: () => `${api}/messages/search`,

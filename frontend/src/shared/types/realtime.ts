@@ -1,4 +1,4 @@
-import type { Instant, UUID } from './api'
+import type { Instant, MessageFile, UUID } from './api'
 
 export type TypingRequest = {
   tenantId: UUID
@@ -31,6 +31,7 @@ export type MessageSentRealtimePayload = {
   clientMessageId: UUID
   replyToMessageId: UUID | null
   content: string
+  files: MessageFile[]
   createdAt: Instant
 }
 
