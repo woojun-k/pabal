@@ -1556,3 +1556,51 @@ test('원문을 읽는 동안 로그인 정보가 바뀌어도 답글의 원문�
   await expect(replyQuote(bob)).toContainText(`가온${firstMessage}`)
   finish()
 })
+
+test('원문을 읽는 동안 연결이 끊겼다 이어지면, 그사이 바뀐 원문을 답글에 보여 준다', async ({ context }) => {
+  test.slow()
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  const messagesPath = `/chat-${roomPath.slice(1)}/messages`
+  const { messages } = await callApi(alice, 'GET', `${messagesPath}?size=1`, undefined)
+  const originalPath = `${messagesPath}/${messages[0].messageId}`
+  /* 다시 연결하면 최근 100개를 읽으므로, 원문이 그보다 앞에 있게 한다 */
+  await sendMany(alice, roomPath, 1, 120)
+  await callApi(alice, 'POST', `${originalPath}/replies`, {
+    clientMessageId: crypto.randomUUID(),
+    content: '처음 인사에 답합니다',
+  })
+  let respond = () => {}
+  const canRespond = new Promise<void>((resolve) => {
+    respond = resolve
+  })
+  let hasRead = false
+  /* 끊기기 전에 읽은 응답을 다시 연결한 뒤에 돌려준다 */
+  await bob.route(
+    `**${originalPath}`,
+    async (route) => {
+      const response = await route.fetch()
+      hasRead = true
+      await canRespond
+      await route.fulfill({ response })
+    },
+    { times: 1 },
+  )
+  const connection = await controlConnection(bob)
+
+  await bob.goto(roomPath)
+  await expect(replyQuote(bob)).toContainText('원문을 불러오는 중')
+  await expect.poll(() => hasRead).toBe(true)
+  await connection.drop()
+  await callApi(alice, 'PATCH', originalPath, { newContent: '고친 첫인사' })
+  await sendAndStore(alice, '끊긴 동안 보낸 글')
+  connection.restore()
+  await expect(message(bob, '끊긴 동안 보낸 글')).toBeVisible({ timeout: 15_000 })
+
+  /* 먼저 보낸 요청이 끝나지 않았어도 새로 읽고, 늦게 온 옛 응답은 버린다 */
+  await expect(replyQuote(bob)).toContainText('고친 첫인사')
+  const lateResponse = bob.waitForResponse(`**${originalPath}`)
+  respond()
+  await (await lateResponse).finished()
+  await bob.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve))))
+  await expect(replyQuote(bob)).toContainText('고친 첫인사')
+})

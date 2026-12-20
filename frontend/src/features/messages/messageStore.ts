@@ -142,7 +142,8 @@ const updateOriginal = (
     : room
 }
 
-/* 한 원문에 답글이 여럿이어도 한 번만 읽는다. 이전 세션의 요청이 새 세션의 요청을 막지 않도록 세션마다 새 Set으로 바꾼다 */
+/* 한 원문에 답글이 여럿이어도 한 번만 읽는다. 사용자를 바꾸거나 다시 연결하면 새 Set으로 바꾼다.
+   바꾸기 전에 보낸 요청은 새 요청을 막지 못하고, 그 응답은 옛 내용일 수 있으므로 버린다 */
 let pendingOriginals = new Set<UUID>()
 
 /* 응답을 기다리는 조회마다 그동안 온 event. 응답은 event보다 먼저 만들어졌을 수 있으므로 합친 뒤 다시 적용한다 */
@@ -285,7 +286,6 @@ export const useMessageStore = create<MessageState>((setState, get) => ({
       return
     }
 
-    const set = currentSessionSet()
     const events: RoomEventEnvelope[] = []
     let original: MessageView | null = null
     pending.add(messageId)
@@ -305,7 +305,11 @@ export const useMessageStore = create<MessageState>((setState, get) => ({
       eventsDuringLoads.delete(events)
     }
 
-    set((state) => {
+    if (pending !== pendingOriginals) {
+      return
+    }
+
+    setState((state) => {
       const room = state.rooms[chatRoomId] ?? emptyRoomState()
       return {
         rooms: {
@@ -322,6 +326,9 @@ export const useMessageStore = create<MessageState>((setState, get) => ({
       .filter((message) => !isOptimisticMessage(message))
       .map((message) => message.sequence)
 
+    const interruptedOriginals = pendingOriginals
+    pendingOriginals = new Set()
+
     /* 보내지 못한 메시지는 서버에 없으므로 남긴다 */
     set((state) => ({
       rooms: Object.fromEntries(
@@ -337,6 +344,9 @@ export const useMessageStore = create<MessageState>((setState, get) => ({
     if (!activeRoomId) {
       return
     }
+
+    /* 읽고 있던 원문은 화면에서 계속 없는 상태라 답글이 다시 요청하지 않는다 */
+    interruptedOriginals.forEach((messageId) => void get().loadOriginal(activeRoomId, messageId))
 
     try {
       let beforeSequence: number | undefined
