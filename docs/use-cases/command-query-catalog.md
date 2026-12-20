@@ -46,9 +46,9 @@ workspace를 만들면 생성자를 `OWNER` 멤버로 함께 저장한다.
 
 | 작업 | HTTP | STOMP | Handler | Event |
 | --- | --- | --- | --- | --- |
-| 메시지 전송 | `POST /api/v1/chat-rooms/{chatRoomId}/messages` | `/app/chat.message.send` | `SendMessageCommandHandler` | `MessageSentEvent` |
+| 메시지 전송 | `POST /api/v1/chat-rooms/{chatRoomId}/messages` | `/app/chat.message.send` | `RoomMessageFacade`가 `ReturnDirectPartnerCommandHandler`와 `SendMessageCommandHandler`를 차례로 호출 | `MessageSentEvent`. 나간 상대가 돌아오면 `MembersAddedEvent`, `MemberJoinedEvent` |
 | 상대에게 전송 | `POST /api/v1/chat-rooms/direct` | | `DirectMessageFacade`가 `GetOrCreateDirectRoomCommandHandler`와 `SendMessageCommandHandler`를 차례로 호출 | `MessageSentEvent`. 방을 만들거나 다시 참여하면 `MembersAddedEvent`, `MemberJoinedEvent` |
-| 답장 | `POST .../messages/{replyToMessageId}/replies` | | `SendReplyCommandHandler` | `MessageSentEvent` |
+| 답장 | `POST .../messages/{replyToMessageId}/replies` | | `RoomMessageFacade`가 `ReturnDirectPartnerCommandHandler`와 `SendReplyCommandHandler`를 차례로 호출 | 메시지 전송과 같음 |
 | 수정 | `PATCH .../messages/{messageId}` | `/app/chat.message.edit` | `EditMessageCommandHandler` | `MessageEditedEvent` |
 | 삭제 | `DELETE .../messages/{messageId}` | `/app/chat.message.delete` | `DeleteMessageCommandHandler` | `MessageDeletedEvent` |
 | 반응 추가와 취소 | `PUT`, `DELETE .../messages/{messageId}/reactions/{emoji}` | | `SetMessageReactionCommandHandler` | `MessageReactionChangedEvent` |

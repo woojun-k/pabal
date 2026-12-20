@@ -49,7 +49,7 @@ sequenceDiagram
 
 ### 전송 transaction
 
-`SendMessageCommandHandler`와 `SendReplyCommandHandler`는 `MessageSender`로 보낸다. `MessageSender`는 권한 확인부터 저장까지 `RetryingTransaction`에서 transaction 하나로 처리한다.
+HTTP와 STOMP 입력은 `RoomMessageFacade`를 거친다. `SendMessageCommandHandler`와 `SendReplyCommandHandler`는 `MessageSender`로 보낸다. `MessageSender`는 권한 확인부터 저장까지 `RetryingTransaction`에서 transaction 하나로 처리한다.
 
 본문 이미지와 첨부파일은 전송하기 전에 따로 올린다. 전송 transaction에서는 `MessageAttachmentSupport`가 이미 저장된 행을 메시지에 연결하기만 하므로, 큰 파일을 받는 동안 방 행을 잠그지 않는다. 연결할 수 없는 이미지나 파일이 있으면 메시지도 저장하지 않는다. `MessageSentEvent`에는 파일의 ID, 이름, 형식, 크기만 담는다. 원본은 [본문 이미지](../use-cases/http-api-and-error-mapping.md#본문-이미지)와 [첨부파일](../use-cases/http-api-and-error-mapping.md#첨부파일) API로 받는다.
 
@@ -80,7 +80,9 @@ handler는 한 가지 일만 한다. `GetOrCreateDirectRoomCommandHandler`는 �
 
 `GetOrCreateDirectRoomCommandHandler`는 기존 mapping을 먼저 조회한다. 없으면 `DirectRoomCreationService`가 방, 멤버 두 명, mapping을 만든다. 두 사용자가 동시에 첫 메시지를 보내면 `uq_direct_chat_mapping` 제약이 하나를 거부한다. 거부된 요청은 [한 번 더 실행](#전송-transaction)해 먼저 만든 방에 메시지를 저장한다.
 
-기존 방이 있고 전송자가 나간 상태면 다시 참여시킨다. 멤버 행을 먼저 잠그므로 여러 탭에서 동시에 보내도 충돌하지 않는다.
+기존 방에서 나간 사용자가 있으면 전송자와 상대 모두 다시 참여시킨다. 이미 있는 방으로 보내는 전송과 답장은 `RoomMessageFacade`가 `ReturnDirectPartnerCommandHandler`로 나간 상대를 먼저 참여시킨 뒤 handler에 넘긴다. 전송자가 나간 상태면 참여시키지 않고 전송을 거부한다. 메시지를 저장하지 못하면 다시 참여한 것도 취소된다.
+
+다시 참여시킬 때는 방 행보다 먼저 두 멤버 행을 사용자 ID순으로 잠근다. 그래서 둘 다 나간 방에 동시에 보내도 교착 상태가 되지 않는다.
 
 방을 새로 만들면 같은 transaction에서 두 멤버에게 보낼 [구독 시작 알림](../realtime/stomp-guide.md#구독-시작-알림)을 outbox에 저장한다. 이미 연결된 client는 이 알림을 받아야 새 방을 구독할 수 있다.
 

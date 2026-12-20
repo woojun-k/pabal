@@ -6,12 +6,12 @@ import com.polarishb.pabal.messenger.api.command.ws.request.SendMessageWsRequest
 import com.polarishb.pabal.messenger.api.command.ws.request.TypingRequest;
 import com.polarishb.pabal.messenger.application.command.handler.DeleteMessageCommandHandler;
 import com.polarishb.pabal.messenger.application.command.handler.EditMessageCommandHandler;
-import com.polarishb.pabal.messenger.application.command.handler.SendMessageCommandHandler;
 import com.polarishb.pabal.messenger.application.command.handler.SendTypingCommandHandler;
 import com.polarishb.pabal.messenger.application.command.input.DeleteMessageCommand;
 import com.polarishb.pabal.messenger.application.command.input.EditMessageCommand;
 import com.polarishb.pabal.messenger.application.command.input.SendMessageCommand;
 import com.polarishb.pabal.messenger.application.command.input.SendTypingCommand;
+import com.polarishb.pabal.messenger.application.facade.RoomMessageFacade;
 import com.polarishb.pabal.security.authentication.PabalPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -26,14 +26,14 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ChatRealtimeCommandController {
 
-    private final SendMessageCommandHandler sendMessageCommandHandler;
+    private final RoomMessageFacade roomMessageFacade;
     private final EditMessageCommandHandler editMessageCommandHandler;
     private final DeleteMessageCommandHandler deleteMessageCommandHandler;
     private final SendTypingCommandHandler sendTypingCommandHandler;
 
     @MessageMapping("/chat.message.send")
     public void sendMessage(@Valid SendMessageWsRequest request, Principal principal) {
-        sendMessageCommandHandler.handle(
+        roomMessageFacade.send(
                 new SendMessageCommand(
                         request.tenantId(),
                         requireTenantUserId(request.tenantId(), principal),

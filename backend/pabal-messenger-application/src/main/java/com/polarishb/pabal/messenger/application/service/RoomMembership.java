@@ -85,10 +85,22 @@ public class RoomMembership {
         publishJoined(room, joined);
     }
 
-    /** 1:1 대화방은 직접 참여할 수 없으므로, 나간 사용자가 다시 열 때 돌아오게 한다. */
+    /**
+     * 1:1 대화방은 직접 참여할 수 없으므로, 나간 사용자가 메시지를 보내거나 받을 때 돌아오게 한다.
+     *
+     * @param participantIds 잠글 멤버. 두 사용자가 동시에 보내도 서로 기다리지 않도록 모든 요청이 ID순으로 잠근다
+     * @param returningIds 나갔으면 돌아올 멤버. {@code participantIds}에 들어 있어야 한다
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void rejoinIfLeft(ChatRoomState room, UUID userId) {
-        PersistedChatRoomMember member = lockAndFind(room, userId)
+    public void rejoinIfLeft(ChatRoomState room, Set<UUID> participantIds, Set<UUID> returningIds) {
+        participantIds.stream()
+                .sorted()
+                .forEach(userId -> memberWriteRepository.lockForUpdate(room.tenantId(), room.id(), userId));
+        returningIds.forEach(userId -> rejoinIfLeft(room, userId));
+    }
+
+    private void rejoinIfLeft(ChatRoomState room, UUID userId) {
+        PersistedChatRoomMember member = find(room, userId)
                 .orElseThrow(() -> new MemberNotInRoomException(userId));
         if (member.member().isActive()) {
             return;
@@ -162,6 +174,10 @@ public class RoomMembership {
 
     private Optional<PersistedChatRoomMember> lockAndFind(ChatRoomState room, UUID userId) {
         memberWriteRepository.lockForUpdate(room.tenantId(), room.id(), userId);
+        return find(room, userId);
+    }
+
+    private Optional<PersistedChatRoomMember> find(ChatRoomState room, UUID userId) {
         return memberRepository.findByTenantIdAndChatRoomIdAndUserId(room.tenantId(), room.id(), userId);
     }
 }

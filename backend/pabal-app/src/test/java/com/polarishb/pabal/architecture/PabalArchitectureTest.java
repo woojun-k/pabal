@@ -1,5 +1,7 @@
 package com.polarishb.pabal.architecture;
 
+import com.polarishb.pabal.messenger.application.command.handler.SendMessageCommandHandler;
+import com.polarishb.pabal.messenger.application.command.handler.SendReplyCommandHandler;
 import com.polarishb.pabal.messenger.application.service.MessageSendSupport;
 import com.polarishb.pabal.messenger.application.service.MessageSender;
 import com.polarishb.pabal.messenger.application.service.RoomMembership;
@@ -159,6 +161,16 @@ class PabalArchitectureTest {
                             access -> access.getTargetOwner().isEquivalentTo(MessageSendSupport.class)
                                     && access.getName().equals("send")))
                     .because("전송은 권한 확인, 중복 처리, 지표 기록을 함께 하는 MessageSender를 거친다");
+
+    @ArchTest
+    static final ArchRule api_sends_messages_only_through_facades =
+            noClasses()
+                    .that().resideInAnyPackage(contextLayerPackages("api"))
+                    .should().dependOnClassesThat().belongToAnyOf(
+                            SendMessageCommandHandler.class,
+                            SendReplyCommandHandler.class
+                    )
+                    .because("RoomMessageFacade와 DirectMessageFacade가 1:1 대화방에서 나간 상대를 다시 참여시킨다");
 
     @ArchTest
     static final ArchRule thread_local_is_forbidden =

@@ -16,4 +16,6 @@ public interface ChatRoomMemberReadRepository {
     /** 사용자가 참여 중인, 삭제되지 않은 workspace 채널. 모든 요청이 같은 순서로 잠그도록 ID순으로 반환한다. */
     List<UUID> findActiveChannelIds(UUID tenantId, UUID workspaceId, UUID userId);
     List<UUID> findActiveUserIds(UUID tenantId, UUID chatRoomId);
+    /** 1:1 대화방에서 나간 사용자. 다른 방이면 비어 있다. */
+    List<UUID> findLeftDirectUserIds(UUID tenantId, UUID chatRoomId);
 }

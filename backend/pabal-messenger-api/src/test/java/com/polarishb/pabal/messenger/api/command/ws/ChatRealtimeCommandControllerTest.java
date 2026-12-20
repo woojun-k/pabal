@@ -5,11 +5,11 @@ import com.polarishb.pabal.messenger.api.command.ws.request.EditMessageWsRequest
 import com.polarishb.pabal.messenger.api.command.ws.request.SendMessageWsRequest;
 import com.polarishb.pabal.messenger.application.command.handler.DeleteMessageCommandHandler;
 import com.polarishb.pabal.messenger.application.command.handler.EditMessageCommandHandler;
-import com.polarishb.pabal.messenger.application.command.handler.SendMessageCommandHandler;
 import com.polarishb.pabal.messenger.application.command.handler.SendTypingCommandHandler;
 import com.polarishb.pabal.messenger.application.command.input.DeleteMessageCommand;
 import com.polarishb.pabal.messenger.application.command.input.EditMessageCommand;
 import com.polarishb.pabal.messenger.application.command.input.SendMessageCommand;
+import com.polarishb.pabal.messenger.application.facade.RoomMessageFacade;
 import com.polarishb.pabal.security.authentication.PabalPrincipal;
 import jakarta.validation.ConstraintViolation;
 import org.junit.jupiter.api.AfterEach;
@@ -34,7 +34,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 class ChatRealtimeCommandControllerTest {
 
-    private final SendMessageCommandHandler sendMessageCommandHandler = mock(SendMessageCommandHandler.class);
+    private final RoomMessageFacade roomMessageFacade = mock(RoomMessageFacade.class);
     private final EditMessageCommandHandler editMessageCommandHandler = mock(EditMessageCommandHandler.class);
     private final DeleteMessageCommandHandler deleteMessageCommandHandler = mock(DeleteMessageCommandHandler.class);
     private final SendTypingCommandHandler sendTypingCommandHandler = mock(SendTypingCommandHandler.class);
@@ -45,7 +45,7 @@ class ChatRealtimeCommandControllerTest {
     @BeforeEach
     void setUp() {
         controller = new ChatRealtimeCommandController(
-                sendMessageCommandHandler,
+                roomMessageFacade,
                 editMessageCommandHandler,
                 deleteMessageCommandHandler,
                 sendTypingCommandHandler
@@ -79,7 +79,7 @@ class ChatRealtimeCommandControllerTest {
         );
 
         ArgumentCaptor<SendMessageCommand> commandCaptor = ArgumentCaptor.forClass(SendMessageCommand.class);
-        verify(sendMessageCommandHandler).handle(commandCaptor.capture());
+        verify(roomMessageFacade).send(commandCaptor.capture());
 
         SendMessageCommand command = commandCaptor.getValue();
         assertThat(command.tenantId()).isEqualTo(tenantId);
@@ -145,7 +145,7 @@ class ChatRealtimeCommandControllerTest {
         )).isInstanceOf(AccessDeniedException.class);
 
         verifyNoInteractions(
-                sendMessageCommandHandler,
+                roomMessageFacade,
                 editMessageCommandHandler,
                 deleteMessageCommandHandler,
                 sendTypingCommandHandler
