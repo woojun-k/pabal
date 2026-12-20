@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.application.facade;
 
+import java.util.List;
 import com.polarishb.pabal.messenger.application.command.handler.GetOrCreateDirectRoomCommandHandler;
 import com.polarishb.pabal.messenger.application.command.handler.SendMessageCommandHandler;
 import com.polarishb.pabal.messenger.application.command.input.GetOrCreateDirectRoomCommand;
@@ -23,13 +24,19 @@ public class DirectMessageFacade {
     private final SendMessageCommandHandler sendMessage;
     private final RetryingTransaction transaction;
 
-    public SendMessageResult send(GetOrCreateDirectRoomCommand room, UUID clientMessageId, String content) {
+    public SendMessageResult send(
+            GetOrCreateDirectRoomCommand room,
+            UUID clientMessageId,
+            String content,
+            List<UUID> fileIds
+    ) {
         return transaction.execute(() -> sendMessage.handle(new SendMessageCommand(
                 room.tenantId(),
                 room.requesterId(),
                 getOrCreateDirectRoom.handle(room).chatRoomId(),
                 clientMessageId,
-                content
+                content,
+                fileIds
         )));
     }
 }

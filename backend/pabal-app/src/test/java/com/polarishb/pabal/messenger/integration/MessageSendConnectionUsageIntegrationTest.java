@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.integration;
 
+import java.util.List;
 import com.polarishb.pabal.PabalApplication;
 import com.polarishb.pabal.messenger.application.command.handler.SendMessageCommandHandler;
 import com.polarishb.pabal.messenger.application.command.handler.SendReplyCommandHandler;
@@ -58,7 +59,7 @@ class MessageSendConnectionUsageIntegrationTest {
         createUserCommandHandler.handle(new CreateUserCommand(senderId, tenantId, "Sender", null));
         createUserCommandHandler.handle(new CreateUserCommand(participantId, tenantId, "Participant", null));
         UUID chatRoomId = directMessageFacade.send(
-                new GetOrCreateDirectRoomCommand(tenantId, senderId, participantId), UUID.randomUUID(), "first"
+                new GetOrCreateDirectRoomCommand(tenantId, senderId, participantId), UUID.randomUUID(), "first", List.of()
         ).chatRoomId();
         UUID clientMessageId = UUID.randomUUID();
 

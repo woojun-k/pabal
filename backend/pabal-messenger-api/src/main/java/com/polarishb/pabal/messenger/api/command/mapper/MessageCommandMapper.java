@@ -1,5 +1,10 @@
 package com.polarishb.pabal.messenger.api.command.mapper;
 
+import com.polarishb.pabal.messenger.domain.model.vo.MessageFile;
+import java.io.InputStream;
+import com.polarishb.pabal.common.exception.InvalidInputException;
+import com.polarishb.pabal.messenger.domain.model.vo.MessageImage;
+import java.util.Base64;
 import com.polarishb.pabal.messenger.api.command.http.request.*;
 import com.polarishb.pabal.messenger.api.command.http.response.*;
 import com.polarishb.pabal.messenger.application.command.input.*;
@@ -24,7 +29,8 @@ public class MessageCommandMapper {
                 principal.userId(),
                 chatRoomId,
                 request.clientMessageId(),
-                request.content()
+                request.content(),
+                request.fileIds()
         );
     }
 
@@ -53,7 +59,8 @@ public class MessageCommandMapper {
                 chatRoomId,
                 request.clientMessageId(),
                 replyToMessageId,
-                request.content()
+                request.content(),
+                request.fileIds()
         );
     }
 
@@ -117,6 +124,35 @@ public class MessageCommandMapper {
                 principal.userId(),
                 request.lastReadMessageId()
         );
+    }
+
+    public UploadMessageImageCommand toUploadMessageImageCommand(
+            UploadMessageImageRequest request,
+            Authentication authentication
+    ) {
+        PabalPrincipal principal = PabalPrincipal.require(authentication);
+        return new UploadMessageImageCommand(
+                principal.tenantId(),
+                principal.userId(),
+                MessageImage.of(decode(request.data()))
+        );
+    }
+
+    public UploadMessageFileCommand toUploadMessageFileCommand(
+            MessageFile file,
+            InputStream data,
+            Authentication authentication
+    ) {
+        PabalPrincipal principal = PabalPrincipal.require(authentication);
+        return new UploadMessageFileCommand(principal.tenantId(), principal.userId(), file, data);
+    }
+
+    private static byte[] decode(String base64) {
+        try {
+            return Base64.getDecoder().decode(base64);
+        } catch (IllegalArgumentException ex) {
+            throw new InvalidInputException("이미지는 base64 형식이어야 합니다");
+        }
     }
 
     public SendMessageResponse toSendMessageResponse(SendMessageResult result) {

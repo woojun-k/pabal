@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.application.command.handler;
 
+import java.util.List;
 import com.polarishb.pabal.messenger.application.command.input.SendReplyCommand;
 import com.polarishb.pabal.messenger.application.command.output.SendMessageResult;
 import com.polarishb.pabal.messenger.application.port.out.observability.MessageSendMetrics;
@@ -34,6 +35,7 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.mockito.ArgumentMatchers.eq;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -101,7 +103,7 @@ class SendReplyCommandHandlerTest {
         when(messageSendSupport.findDuplicate(command))
                 .thenReturn(Optional.empty(), Optional.of(duplicate));
         when(clockPort.now()).thenReturn(now);
-        when(messageSendSupport.send(any(PersistedChatRoom.class), any(Message.class)))
+        when(messageSendSupport.send(any(PersistedChatRoom.class), any(Message.class), eq(List.of())))
                 .thenThrow(new DuplicateMessageException());
         when(messageSendSupport.toDuplicateResult(duplicate)).thenReturn(duplicateResult);
 

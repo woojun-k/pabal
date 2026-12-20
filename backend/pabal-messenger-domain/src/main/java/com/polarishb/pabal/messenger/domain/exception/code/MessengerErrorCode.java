@@ -19,6 +19,8 @@ public enum MessengerErrorCode implements ErrorCode {
     MESSAGE_NOT_FOUND("MSG404002", "메시지를 찾을 수 없습니다", 404),
     MEMBER_NOT_FOUND("MSG404003", "채팅방에 없는 멤버입니다", 404),
     DIRECT_CHAT_MAPPING_NOT_FOUND("MSG404004", "다이렉트 채팅 매핑을 찾을 수 없습니다", 404),
+    MESSAGE_IMAGE_NOT_FOUND("MSG404005", "이미지를 찾을 수 없습니다", 404),
+    MESSAGE_FILE_NOT_FOUND("MSG404006", "파일을 찾을 수 없습니다", 404),
 
     MEMBER_NOT_IN_ROOM("MSG403001", "채팅방의 멤버가 아닙니다", 403),
     MEMBER_NOT_ACTIVE("MSG403002", "비활성 상태의 멤버입니다", 403),

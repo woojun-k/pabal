@@ -1,5 +1,12 @@
 package com.polarishb.pabal.messenger.api.query.http;
 
+import com.polarishb.pabal.messenger.contract.persistence.message.MessageFileData;
+import com.polarishb.pabal.messenger.application.query.input.ReadMessageFileQuery;
+import com.polarishb.pabal.messenger.application.query.handler.ReadMessageFileHandler;
+import com.polarishb.pabal.messenger.application.query.output.MessageFileDto;
+import com.polarishb.pabal.messenger.contract.persistence.message.MessageImageData;
+import com.polarishb.pabal.messenger.application.query.input.ReadMessageImageQuery;
+import com.polarishb.pabal.messenger.application.query.handler.ReadMessageImageHandler;
 import com.polarishb.pabal.messenger.api.query.mapper.ChatQueryMapper;
 import com.polarishb.pabal.messenger.application.query.handler.GetUnreadCountHandler;
 import com.polarishb.pabal.messenger.application.query.handler.ListMessagesHandler;
@@ -31,6 +38,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.startsWith;
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -42,9 +54,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class ChatQueryControllerTest {
 
+    private static final UUID IMAGE_ID = UUID.randomUUID();
+    private static final UUID FILE_ID = UUID.randomUUID();
+
     private final ListRoomsHandler listRoomsHandler = mock(ListRoomsHandler.class);
     private final ListMessagesHandler listMessagesHandler = mock(ListMessagesHandler.class);
     private final ReadMessageHandler readMessageHandler = mock(ReadMessageHandler.class);
+    private final ReadMessageImageHandler readMessageImageHandler = mock(ReadMessageImageHandler.class);
+    private final ReadMessageFileHandler readMessageFileHandler = mock(ReadMessageFileHandler.class);
     private final SearchMessagesHandler searchMessagesHandler = mock(SearchMessagesHandler.class);
     private final GetUnreadCountHandler getUnreadCountHandler = mock(GetUnreadCountHandler.class);
 
@@ -58,6 +75,8 @@ class ChatQueryControllerTest {
                 mock(ListRoomMembersHandler.class),
                 listMessagesHandler,
                 readMessageHandler,
+                readMessageImageHandler,
+                readMessageFileHandler,
                 searchMessagesHandler,
                 getUnreadCountHandler
         );
@@ -125,6 +144,7 @@ class ChatQueryControllerTest {
                 .andExpect(jsonPath("$.messageId").value(messageId.toString()))
                 .andExpect(jsonPath("$.chatRoomId").value(chatRoomId.toString()))
                 .andExpect(jsonPath("$.sequence").value(sequence))
+                .andExpect(jsonPath("$.files[0].fileId").value(FILE_ID.toString()))
                 .andExpect(jsonPath("$.reactions[0].emoji").value("👍"))
                 .andExpect(jsonPath("$.reactions[0].userIds[0]").value(senderId.toString()))
                 .andExpect(jsonPath("$.clientMessageId").value(clientMessageId.toString()));
@@ -204,8 +224,45 @@ class ChatQueryControllerTest {
                 createdAt,
                 createdAt,
                 null,
-                List.of(new MessageReactionDto("👍", List.of(senderId)))
+                List.of(new MessageReactionDto("👍", List.of(senderId))),
+                List.of(new MessageFileDto(FILE_ID, "회의록.pdf", "application/pdf", 2048))
         );
+    }
+
+    @Test
+    void readMessageImage_returns_the_file_and_lets_only_the_browser_cache_it() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        UUID chatRoomId = UUID.randomUUID();
+        byte[] data = {1, 2, 3};
+        when(readMessageImageHandler.handle(new ReadMessageImageQuery(tenantId, chatRoomId, IMAGE_ID, userId)))
+                .thenReturn(new MessageImageData("image/webp", data));
+
+        mockMvc.perform(get("/api/v1/chat-rooms/{chatRoomId}/images/{imageId}", chatRoomId, IMAGE_ID)
+                        .principal(authentication(tenantId, userId)))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("image/webp"))
+                .andExpect(content().bytes(data))
+                .andExpect(header().string("Cache-Control", containsString("private")));
+    }
+
+    @Test
+    void readMessageFile_is_always_downloaded_under_its_original_name() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        UUID chatRoomId = UUID.randomUUID();
+        byte[] data = {1, 2, 3};
+        when(readMessageFileHandler.handle(new ReadMessageFileQuery(tenantId, chatRoomId, FILE_ID, userId)))
+                .thenReturn(new MessageFileData("회의록.html", "text/html", data));
+
+        mockMvc.perform(get("/api/v1/chat-rooms/{chatRoomId}/files/{fileId}", chatRoomId, FILE_ID)
+                        .principal(authentication(tenantId, userId)))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(data))
+                .andExpect(header().string("Content-Disposition", allOf(
+                        startsWith("attachment;"),
+                        containsString("filename*=UTF-8''%ED%9A%8C%EC%9D%98%EB%A1%9D.html")
+                )));
     }
 
     private Authentication authentication(UUID tenantId, UUID userId) {

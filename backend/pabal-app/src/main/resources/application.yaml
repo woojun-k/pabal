@@ -12,6 +12,17 @@ spring:
       ddl-auto: validate
     open-in-view: false
 
+  servlet:
+    multipart:
+      # 첨부파일 하나의 최대 크기. MessageFile.MAX_BYTES와 함께 바꾼다.
+      max-file-size: 25MB
+      max-request-size: 26MB
+
+server:
+  tomcat:
+    # 이보다 큰 요청은 끝까지 받지 않고 연결을 끊는다. 크기 제한을 조금 넘은 요청에는 413을 보낼 수 있게 한다.
+    max-swallow-size: 40MB
+
 pabal:
   security:
     jwt:

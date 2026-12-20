@@ -25,6 +25,11 @@ public class MessageSentEventListener {
                 event.clientMessageId(),
                 event.replyToMessageId(),
                 event.content(),
+                event.files().stream()
+                        .map(file -> new MessageSentRealtimePayload.File(
+                                file.id(), file.name(), file.contentType(), file.size()
+                        ))
+                        .toList(),
                 event.occurredAt()
         );
 

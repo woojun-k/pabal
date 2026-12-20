@@ -41,7 +41,7 @@ public class Message {
             UUID chatRoomId,
             UUID senderId,
             UUID clientMessageId,
-            String content,
+            MessageContent content,
             Instant createdAt
     ) {
         return new Message(
@@ -52,7 +52,7 @@ public class Message {
                 clientMessageId,
                 null,
                 MessageType.USER,
-                new MessageContent(content),
+                content,
                 MessageStatus.ACTIVE,
                 null,
                 createdAt,
@@ -104,7 +104,7 @@ public class Message {
             UUID senderId,
             UUID clientMessageId,
             UUID replyToMessageId,
-            String content,
+            MessageContent content,
             Instant createdAt
     ) {
         return new Message(
@@ -115,7 +115,7 @@ public class Message {
                 clientMessageId,
                 null,
                 MessageType.USER,
-                new MessageContent(content),
+                content,
                 MessageStatus.ACTIVE,
                 replyToMessageId,
                 createdAt,
@@ -199,7 +199,7 @@ public class Message {
                 clientMessageId,
                 sequence,
                 type,
-                new MessageContent(newContent),
+                MessageContent.written(newContent, false),
                 MessageStatus.EDITED,
                 replyToMessageId,
                 createdAt,

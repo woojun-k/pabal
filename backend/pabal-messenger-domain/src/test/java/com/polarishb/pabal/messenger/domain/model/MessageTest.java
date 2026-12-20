@@ -28,7 +28,7 @@ class MessageTest {
                 chatRoomId,
                 senderId,
                 clientMessageId,
-                "hello",
+                new MessageContent("hello"),
                 createdAt
         );
 
@@ -58,7 +58,7 @@ class MessageTest {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 replyToMessageId,
-                "reply",
+                new MessageContent("reply"),
                 createdAt
         );
 
@@ -97,7 +97,7 @@ class MessageTest {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                "hello",
+                new MessageContent("hello"),
                 createdAt
         );
 
@@ -114,7 +114,7 @@ class MessageTest {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                "hello",
+                new MessageContent("hello"),
                 createdAt
         );
 
@@ -142,7 +142,7 @@ class MessageTest {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                "before",
+                new MessageContent("before"),
                 createdAt
         );
 
@@ -161,7 +161,7 @@ class MessageTest {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                "before",
+                new MessageContent("before"),
                 createdAt
         );
         Message deleted = message.delete(createdAt.plusSeconds(30));
@@ -179,7 +179,7 @@ class MessageTest {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                "hello",
+                new MessageContent("hello"),
                 createdAt
         );
 

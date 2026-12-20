@@ -32,6 +32,12 @@ class MessageDtoTest {
         assertThat(dto.content()).isEqualTo("hello");
     }
 
+    @Test
+    void files_are_hidden_once_the_message_is_deleted() {
+        assertThat(messageDto("hello", MessageStatus.ACTIVE).files()).hasSize(1);
+        assertThat(messageDto("[deleted]", MessageStatus.DELETED).files()).isEmpty();
+    }
+
     private MessageDto messageDto(String content, MessageStatus status) {
         Instant createdAt = Instant.parse("2026-04-02T12:00:00Z");
         Instant deletedAt = status == MessageStatus.DELETED ? createdAt.plusSeconds(60) : null;
@@ -47,7 +53,8 @@ class MessageDtoTest {
                 createdAt,
                 deletedAt == null ? createdAt : deletedAt,
                 deletedAt,
-                List.of(new MessageReactionDto("👍", List.of(UUID.randomUUID())))
+                List.of(new MessageReactionDto("👍", List.of(UUID.randomUUID()))),
+                List.of(new MessageFileDto(UUID.randomUUID(), "a.pdf", "application/pdf", 1))
         );
     }
 }

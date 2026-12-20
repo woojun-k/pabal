@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.application.event.listener;
 
+import java.util.List;
 import com.polarishb.pabal.messenger.application.port.out.realtime.ChatRealtimePort;
 import com.polarishb.pabal.messenger.contract.realtime.MessageDeletedRealtimePayload;
 import com.polarishb.pabal.messenger.contract.realtime.MessageEditedRealtimePayload;
@@ -37,6 +38,7 @@ class MessageEventListenerTest {
         UUID senderId = UUID.randomUUID();
         UUID clientMessageId = UUID.randomUUID();
         UUID replyToMessageId = UUID.randomUUID();
+        UUID fileId = UUID.randomUUID();
         long sequence = 21L;
         long version = 5L;
         Instant createdAt = Instant.parse("2026-04-08T01:00:00Z");
@@ -51,6 +53,7 @@ class MessageEventListenerTest {
                         replyToMessageId,
                         sequence,
                         "hello",
+                        List.of(new MessageSentEvent.File(fileId, "회의록.pdf", "application/pdf", 2048)),
                         createdAt,
                         version
                 ));
@@ -65,6 +68,7 @@ class MessageEventListenerTest {
                 clientMessageId,
                 replyToMessageId,
                 "hello",
+                List.of(new MessageSentRealtimePayload.File(fileId, "회의록.pdf", "application/pdf", 2048)),
                 createdAt
         ));
     }

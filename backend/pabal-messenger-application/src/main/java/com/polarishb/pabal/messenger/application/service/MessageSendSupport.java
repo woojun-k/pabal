@@ -1,5 +1,7 @@
 package com.polarishb.pabal.messenger.application.service;
 
+import com.polarishb.pabal.messenger.contract.persistence.message.MessageFileState;
+import java.util.List;
 import com.polarishb.pabal.common.event.DomainEventPublisher;
 import com.polarishb.pabal.common.util.UuidV7;
 import com.polarishb.pabal.messenger.application.command.SendableCommand;
@@ -29,6 +31,7 @@ public class MessageSendSupport {
 
     private final MessageReadRepository messageReadRepository;
     private final MessageWriteRepository messageWriteRepository;
+    private final MessageAttachmentSupport messageAttachmentSupport;
     private final ChatRoomSequenceRepository chatRoomSequenceRepository;
     private final ChatRoomMemberWriteRepository chatRoomMemberWriteRepository;
     private final DomainEventPublisher eventPublisher;
@@ -54,7 +57,7 @@ public class MessageSendSupport {
     }
 
     @Transactional
-    public MessageState send(PersistedChatRoom persistedChatRoom, Message message) {
+    public MessageState send(PersistedChatRoom persistedChatRoom, Message message, List<UUID> fileIds) {
         if (!chatRoomMemberWriteRepository.lockActiveMember(
                 message.getTenantId(),
                 message.getChatRoomId(),
@@ -75,6 +78,9 @@ public class MessageSendSupport {
                 MessagePersistenceMapper.toDraft(identified.assignSequence(sequence))
         );
 
+        messageAttachmentSupport.syncImages(saved);
+        List<MessageFileState> files = messageAttachmentSupport.attachFiles(saved, fileIds);
+
         eventPublisher.publish(
                 new MessageSentEvent(
                         saved.tenantId(),
@@ -85,6 +91,11 @@ public class MessageSendSupport {
                         saved.replyToMessageId(),
                         saved.sequence(),
                         saved.content(),
+                        files.stream()
+                                .map(file -> new MessageSentEvent.File(
+                                        file.id(), file.name(), file.contentType(), file.size()
+                                ))
+                                .toList(),
                         saved.createdAt(),
                         saved.version()
                 )

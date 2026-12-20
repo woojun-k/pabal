@@ -56,7 +56,7 @@ public class MessageSender {
         return messageSendSupport.findDuplicate(command)
                 .map(messageSendSupport::toDuplicateResult)
                 .orElseGet(() -> messageSendSupport.toSentResult(
-                        messageSendSupport.send(access.room(), newMessage.get())
+                        messageSendSupport.send(access.room(), newMessage.get(), command.fileIds())
                 ));
     }
 }

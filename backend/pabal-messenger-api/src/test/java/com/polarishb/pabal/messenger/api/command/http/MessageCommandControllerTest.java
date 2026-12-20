@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.api.command.http;
 
+import java.util.List;
 import com.polarishb.pabal.messenger.api.command.mapper.MessageCommandMapper;
 import com.polarishb.pabal.messenger.application.command.handler.*;
 import com.polarishb.pabal.messenger.application.command.input.*;
@@ -290,7 +291,7 @@ class MessageCommandControllerTest {
         UUID messageId = UUID.randomUUID();
         UUID clientMessageId = UUID.randomUUID();
         GetOrCreateDirectRoomCommand room = new GetOrCreateDirectRoomCommand(tenantId, senderId, participantId);
-        when(directMessageFacade.send(room, clientMessageId, "hello"))
+        when(directMessageFacade.send(room, clientMessageId, "hello", List.of()))
                 .thenReturn(new SendMessageResult(chatRoomId, messageId, 1L, clientMessageId, Instant.EPOCH, false));
 
         mockMvc.perform(
@@ -498,6 +499,28 @@ class MessageCommandControllerTest {
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(editMessageCommandHandler);
+    }
+
+    @Test
+    void sendMessage_accepts_files_without_content() throws Exception {
+        UUID chatRoomId = UUID.randomUUID();
+        UUID fileId = UUID.randomUUID();
+        when(sendMessageCommandHandler.handle(any(SendMessageCommand.class))).thenReturn(
+                new SendMessageResult(chatRoomId, UUID.randomUUID(), 1L, UUID.randomUUID(), Instant.EPOCH, false));
+
+        mockMvc.perform(
+                post("/api/v1/chat-rooms/{chatRoomId}/messages", chatRoomId)
+                        .principal(authentication(UUID.randomUUID(), UUID.randomUUID()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"clientMessageId": "%s", "fileIds": ["%s"]}
+                                """.formatted(UUID.randomUUID(), fileId))
+        ).andExpect(status().isOk());
+
+        ArgumentCaptor<SendMessageCommand> command = ArgumentCaptor.forClass(SendMessageCommand.class);
+        verify(sendMessageCommandHandler).handle(command.capture());
+        assertThat(command.getValue().content()).isEmpty();
+        assertThat(command.getValue().fileIds()).containsExactly(fileId);
     }
 
     private Authentication authentication(UUID tenantId, UUID userId) {

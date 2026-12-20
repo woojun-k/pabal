@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.application.command.handler;
 
+import com.polarishb.pabal.messenger.application.service.MessageAttachmentSupport;
 import com.polarishb.pabal.common.cqrs.CommandHandler;
 import com.polarishb.pabal.common.event.DomainEventPublisher;
 import com.polarishb.pabal.messenger.application.command.input.DeleteMessageCommand;
@@ -22,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class DeleteMessageCommandHandler implements CommandHandler<DeleteMessageCommand, DeleteMessageResult> {
 
     private final MessageRepository messageRepository;
+    private final MessageAttachmentSupport messageAttachmentSupport;
     private final DomainEventPublisher eventPublisher;
     private final ClockPort clockPort;
     private final ChatRoomAccessSupport chatRoomAccessSupport;
@@ -52,6 +54,7 @@ public class DeleteMessageCommandHandler implements CommandHandler<DeleteMessage
         Message deleted = message.delete(clockPort.now());
 
         MessageState updated = messageRepository.update(persisted.withMessage(deleted));
+        messageAttachmentSupport.deleteAll(updated);
 
         eventPublisher.publish(
                 new MessageDeletedEvent(

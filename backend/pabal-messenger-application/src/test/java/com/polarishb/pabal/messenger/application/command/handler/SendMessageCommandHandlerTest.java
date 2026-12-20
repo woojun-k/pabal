@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.application.command.handler;
 
+import java.util.List;
 import com.polarishb.pabal.messenger.application.command.input.SendMessageCommand;
 import com.polarishb.pabal.messenger.application.command.output.SendMessageResult;
 import com.polarishb.pabal.messenger.application.port.out.observability.MessageSendMetrics;
@@ -35,6 +36,7 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.mockito.ArgumentMatchers.eq;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -167,13 +169,13 @@ class SendMessageCommandHandlerTest {
         when(chatRoomAccessSupport.loadSendableActiveMember(tenantId, chatRoomId, senderId))
                 .thenReturn(new ChatRoomAccess(chatRoom, member));
         when(messageSendSupport.findDuplicate(command)).thenReturn(Optional.empty());
-        when(messageSendSupport.send(any(PersistedChatRoom.class), any(Message.class))).thenReturn(savedState);
+        when(messageSendSupport.send(any(PersistedChatRoom.class), any(Message.class), eq(List.of()))).thenReturn(savedState);
         when(messageSendSupport.toSentResult(savedState)).thenReturn(new SendMessageResult(chatRoomId, messageId, 1L, clientMessageId, now, false));
 
         SendMessageResult result = sendMessageCommandHandler.handle(command);
 
         ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
-        verify(messageSendSupport).send(any(PersistedChatRoom.class), messageCaptor.capture());
+        verify(messageSendSupport).send(any(PersistedChatRoom.class), messageCaptor.capture(), eq(List.of()));
 
         assertThat(messageCaptor.getValue().getCreatedAt()).isEqualTo(now);
         assertThat(messageCaptor.getValue().getSequence()).isNull();
@@ -281,7 +283,7 @@ class SendMessageCommandHandlerTest {
                 .thenReturn(new ChatRoomAccess(chatRoom, member));
         when(messageSendSupport.findDuplicate(command))
                 .thenReturn(Optional.empty(), Optional.of(duplicateState));
-        when(messageSendSupport.send(any(PersistedChatRoom.class), any(Message.class)))
+        when(messageSendSupport.send(any(PersistedChatRoom.class), any(Message.class), eq(List.of())))
                 .thenThrow(new DuplicateMessageException());
         when(messageSendSupport.toDuplicateResult(duplicateState)).thenReturn(duplicateResult);
 

@@ -138,7 +138,7 @@ class DirectMessageIntegrationTest {
 
     private SendMessageResult send(UUID senderId, UUID participantId, UUID clientMessageId, String content) {
         return directMessages.send(
-                new GetOrCreateDirectRoomCommand(tenantId, senderId, participantId), clientMessageId, content);
+                new GetOrCreateDirectRoomCommand(tenantId, senderId, participantId), clientMessageId, content, List.of());
     }
 
     private UUID newUser() {

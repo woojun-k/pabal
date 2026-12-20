@@ -1,5 +1,8 @@
 package com.polarishb.pabal.messenger.api.query.mapper;
 
+import com.polarishb.pabal.messenger.application.query.input.ReadMessageFileQuery;
+import com.polarishb.pabal.messenger.api.query.http.response.MessageFileResponse;
+import com.polarishb.pabal.messenger.application.query.input.ReadMessageImageQuery;
 import com.polarishb.pabal.messenger.api.query.http.response.FoundMessageResponse;
 import com.polarishb.pabal.messenger.api.query.http.response.MessageReactionResponse;
 import com.polarishb.pabal.messenger.api.query.http.response.MessageResponse;
@@ -65,6 +68,16 @@ public class ChatQueryMapper {
         return new ReadMessageQuery(principal.tenantId(), chatRoomId, messageId, principal.userId());
     }
 
+    public ReadMessageImageQuery toReadMessageImageQuery(UUID chatRoomId, UUID imageId, Authentication authentication) {
+        PabalPrincipal principal = PabalPrincipal.require(authentication);
+        return new ReadMessageImageQuery(principal.tenantId(), chatRoomId, imageId, principal.userId());
+    }
+
+    public ReadMessageFileQuery toReadMessageFileQuery(UUID chatRoomId, UUID fileId, Authentication authentication) {
+        PabalPrincipal principal = PabalPrincipal.require(authentication);
+        return new ReadMessageFileQuery(principal.tenantId(), chatRoomId, fileId, principal.userId());
+    }
+
     public SearchMessagesQuery toSearchMessagesQuery(
             String keyword,
             UUID chatRoomId,
@@ -120,6 +133,11 @@ public class ChatQueryMapper {
                 message.deletedAt(),
                 message.reactions().stream()
                         .map(reaction -> new MessageReactionResponse(reaction.emoji(), reaction.userIds()))
+                        .toList(),
+                message.files().stream()
+                        .map(file -> new MessageFileResponse(
+                                file.fileId(), file.name(), file.contentType(), file.size()
+                        ))
                         .toList()
         );
     }

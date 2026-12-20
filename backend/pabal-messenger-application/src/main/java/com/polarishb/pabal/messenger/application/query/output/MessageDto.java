@@ -16,7 +16,8 @@ public record MessageDto(
         Instant createdAt,
         Instant updatedAt,
         Instant deletedAt,
-        List<MessageReactionDto> reactions
+        List<MessageReactionDto> reactions,
+        List<MessageFileDto> files
 ) {
     private static final String DELETED_STATUS = "DELETED";
     private static final String DELETED_TOMBSTONE_VALUE = "[deleted]";
@@ -30,5 +31,9 @@ public record MessageDto(
 
     public List<MessageReactionDto> reactions() {
         return DELETED_STATUS.equals(status) ? List.of() : reactions;
+    }
+
+    public List<MessageFileDto> files() {
+        return DELETED_STATUS.equals(status) ? List.of() : files;
     }
 }

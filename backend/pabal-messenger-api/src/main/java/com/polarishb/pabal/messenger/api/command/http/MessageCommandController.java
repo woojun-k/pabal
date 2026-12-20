@@ -50,7 +50,8 @@ public class MessageCommandController {
                 directMessageFacade.send(
                         messageCommandMapper.toGetOrCreateDirectRoomCommand(request, authentication),
                         request.clientMessageId(),
-                        request.content()
+                        request.content(),
+                        request.fileIds()
                 )
         );
     }

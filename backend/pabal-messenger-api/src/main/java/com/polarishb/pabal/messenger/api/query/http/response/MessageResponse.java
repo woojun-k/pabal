@@ -16,6 +16,7 @@ public record MessageResponse(
         Instant createdAt,
         Instant updatedAt,
         Instant deletedAt,
-        List<MessageReactionResponse> reactions
+        List<MessageReactionResponse> reactions,
+        List<MessageFileResponse> files
 ) {
 }

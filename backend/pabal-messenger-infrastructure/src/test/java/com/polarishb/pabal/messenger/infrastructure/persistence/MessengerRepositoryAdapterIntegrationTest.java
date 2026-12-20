@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.infrastructure.persistence;
 
+import com.polarishb.pabal.messenger.domain.model.vo.MessageContent;
 import com.polarishb.pabal.common.util.UuidV7;
 import com.polarishb.pabal.messenger.application.port.out.persistence.*;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.ChatRoomPersistenceMapper;
@@ -82,7 +83,7 @@ class MessengerRepositoryAdapterIntegrationTest extends AbstractPostgresDataJpaT
         ));
         entityManager.flush();
 
-        Message message = Message.create(tenantId, channelId, ownerId, clientMessageId, "hello", now)
+        Message message = Message.create(tenantId, channelId, ownerId, clientMessageId, new MessageContent("hello"), now)
                 .assignId(UuidV7.monotonic());
         long sequence = chatRoomSequenceRepository.appendMessageSequence(tenantId, channelId, message.getId(), now);
         MessageState savedMessage = saveMessage(message, sequence);
@@ -150,14 +151,14 @@ class MessengerRepositoryAdapterIntegrationTest extends AbstractPostgresDataJpaT
         UUID firstRoomId = saveRoom(ChatRoom.createGroup("First", readerId, tenantId, now)).state().id();
         UUID secondRoomId = saveRoom(ChatRoom.createGroup("Second", readerId, tenantId, now)).state().id();
 
-        saveMessage(Message.create(tenantId, firstRoomId, otherSenderId, UUID.randomUUID(), "unread 1", now), 1L);
-        saveMessage(Message.create(tenantId, firstRoomId, readerId, UUID.randomUUID(), "own", now), 2L);
-        Message deleted = Message.create(tenantId, firstRoomId, otherSenderId, UUID.randomUUID(), "deleted", now)
+        saveMessage(Message.create(tenantId, firstRoomId, otherSenderId, UUID.randomUUID(), new MessageContent("unread 1"), now), 1L);
+        saveMessage(Message.create(tenantId, firstRoomId, readerId, UUID.randomUUID(), new MessageContent("own"), now), 2L);
+        Message deleted = Message.create(tenantId, firstRoomId, otherSenderId, UUID.randomUUID(), new MessageContent("deleted"), now)
                 .assignSequence(3L)
                 .delete(now.plusSeconds(1));
         messageRepository.append(new PersistedMessage(deleted, MessagePersistenceMapper.toState(deleted, null)));
-        saveMessage(Message.create(tenantId, firstRoomId, otherSenderId, UUID.randomUUID(), "unread 2", now), 4L);
-        saveMessage(Message.create(tenantId, secondRoomId, otherSenderId, UUID.randomUUID(), "room 2", now), 6L);
+        saveMessage(Message.create(tenantId, firstRoomId, otherSenderId, UUID.randomUUID(), new MessageContent("unread 2"), now), 4L);
+        saveMessage(Message.create(tenantId, secondRoomId, otherSenderId, UUID.randomUUID(), new MessageContent("room 2"), now), 6L);
         flushAndClear();
 
         assertThat(messageReadRepository.countUnreadInRoom(tenantId, firstRoomId, readerId, 0L)).isEqualTo(2L);
@@ -182,13 +183,13 @@ class MessengerRepositoryAdapterIntegrationTest extends AbstractPostgresDataJpaT
         UUID readRoomId = saveRoom(ChatRoom.createGroup("Already read", readerId, tenantId, now)).state().id();
         UUID otherRoomId = saveRoom(ChatRoom.createGroup("Others only", readerId, tenantId, now)).state().id();
 
-        saveMessage(Message.create(tenantId, mentionedRoomId, senderId, UUID.randomUUID(), mention, now), 1L);
-        saveMessage(Message.create(tenantId, mentionedRoomId, senderId, UUID.randomUUID(), mention, now), 2L);
-        saveMessage(Message.create(tenantId, readRoomId, senderId, UUID.randomUUID(), mention, now), 1L);
-        saveMessage(Message.create(tenantId, readRoomId, senderId, UUID.randomUUID(), "plain", now), 2L);
-        saveMessage(Message.create(tenantId, otherRoomId, senderId, UUID.randomUUID(), MentionToken.of(senderId), now), 1L);
-        saveMessage(Message.create(tenantId, otherRoomId, readerId, UUID.randomUUID(), mention, now), 2L);
-        Message deleted = Message.create(tenantId, otherRoomId, senderId, UUID.randomUUID(), mention, now)
+        saveMessage(Message.create(tenantId, mentionedRoomId, senderId, UUID.randomUUID(), new MessageContent(mention), now), 1L);
+        saveMessage(Message.create(tenantId, mentionedRoomId, senderId, UUID.randomUUID(), new MessageContent(mention), now), 2L);
+        saveMessage(Message.create(tenantId, readRoomId, senderId, UUID.randomUUID(), new MessageContent(mention), now), 1L);
+        saveMessage(Message.create(tenantId, readRoomId, senderId, UUID.randomUUID(), new MessageContent("plain"), now), 2L);
+        saveMessage(Message.create(tenantId, otherRoomId, senderId, UUID.randomUUID(), new MessageContent(MentionToken.of(senderId)), now), 1L);
+        saveMessage(Message.create(tenantId, otherRoomId, readerId, UUID.randomUUID(), new MessageContent(mention), now), 2L);
+        Message deleted = Message.create(tenantId, otherRoomId, senderId, UUID.randomUUID(), new MessageContent(mention), now)
                 .assignSequence(3L)
                 .delete(now.plusSeconds(1));
         messageRepository.append(new PersistedMessage(deleted, MessagePersistenceMapper.toState(deleted, null)));

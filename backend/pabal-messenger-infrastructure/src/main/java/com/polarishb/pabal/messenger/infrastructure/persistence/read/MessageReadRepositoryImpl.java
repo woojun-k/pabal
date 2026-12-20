@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.infrastructure.persistence.read;
 
+import com.polarishb.pabal.messenger.domain.model.vo.ImageToken;
 import com.polarishb.pabal.messenger.contract.persistence.message.MessageState;
 import com.polarishb.pabal.messenger.domain.model.type.MessageStatus;
 import com.polarishb.pabal.messenger.domain.model.vo.SearchKeyword;
@@ -111,7 +112,7 @@ public class MessageReadRepositoryImpl implements MessageReadRepository {
                       AND m.chat_room_id = room.id
                       AND m.status <> :deletedStatus
                       AND m.content ILIKE :pattern
-                      AND regexp_replace(m.content, :mentionRegex, :mentionMask, 'g') ILIKE :pattern
+                      AND regexp_replace(m.content, :tokenRegex, :tokenMask, 'g') ILIKE :pattern
                       %s
                     ORDER BY m.created_at DESC, m.id DESC
                     LIMIT :limit
@@ -125,8 +126,8 @@ public class MessageReadRepositoryImpl implements MessageReadRepository {
         query.setParameter("tenantId", tenantId);
         query.setParameter("deletedStatus", MessageStatus.DELETED.name());
         query.setParameter("pattern", "%" + escapeLikePattern(keyword.value()) + "%");
-        query.setParameter("mentionRegex", MentionToken.REGEX);
-        query.setParameter("mentionMask", String.valueOf(MentionToken.MASK));
+        query.setParameter("tokenRegex", MentionToken.REGEX + "|" + ImageToken.REGEX);
+        query.setParameter("tokenMask", String.valueOf(MentionToken.MASK));
         query.setParameter("limit", limit);
         if (before != null) {
             query.setParameter("beforeCreatedAt", before.createdAt());
