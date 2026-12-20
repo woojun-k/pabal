@@ -50,8 +50,9 @@ export function useUserControlSubscription(onOpenRoom: (roomId: UUID) => void) {
       if (isRoomSubscriptionRevokedPayload(payload)) {
         const room = findRoom(payload.chatRoomId)
 
-        if (room) {
-          notifyRoomClosed(room.roomId, 'Room subscription revoked', roomDisplayName(room))
+        /* 이 탭에서 직접 나간 방은 알리지 않는다. 알림이 나가기 응답보다 먼저 올 수 있다 */
+        if (room && useRoomStore.getState().leavingRoomId !== room.roomId) {
+          notifyRoomClosed(room.roomId, '더 이상 참여하지 않는 대화방입니다', roomDisplayName(room))
         }
 
         setGrantedRoomIds((ids) => ids.filter((id) => id !== payload.chatRoomId))
