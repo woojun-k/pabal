@@ -86,7 +86,7 @@ const openDirectRoom = async (context: BrowserContext) => {
   await alice.page.goto(roomPath)
   await expect(message(alice.page, firstMessage)).toBeVisible()
 
-  return { alice: alice.page, bob: bob.page, roomPath }
+  return { alice: alice.page, bob: bob.page, roomPath, tenantId: alice.tenantId }
 }
 
 const composer = (page: Page) => page.getByRole('textbox', { name: /에 메시지 보내기$/ })
@@ -1189,6 +1189,59 @@ test('메시지가 몰려 와도 소리는 한 번만 낸다', async ({ context 
   expect((await alertRecord(bob)).rings).toBe(1)
 })
 
+/* 대화방에 없어서 이름을 새로 조회해야 하는 사용자. finish를 부를 때까지 page에는 응답이 오지 않는다 */
+const holdUnknownUser = async (context: BrowserContext, page: Page, tenantId: string) => {
+  const { userId } = await signIn(context, '다온', tenantId)
+  let finish = () => {}
+  const canRespond = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  await page.route(`**/users/${userId}`, async (route) => {
+    await canRespond
+    await route.continue()
+  })
+  return { mention: `<@${userId}>`, finish, requested: page.waitForRequest(`**/users/${userId}`) }
+}
+
+const sendByApi = (page: Page, roomPath: string, content: string) =>
+  callApi(page, 'POST', `/chat-${roomPath.slice(1)}/messages`, { clientMessageId: crypto.randomUUID(), content })
+
+test('이름을 늦게 받은 메시지가 나중에 온 메시지의 시스템 알림을 덮지 않는다', async ({ context }) => {
+  const { alice, bob, roomPath, tenantId } = await openRoomWithAlerts(context)
+  const held = await holdUnknownUser(context, bob, tenantId)
+  /* 뒤에 있는 탭은 timer가 느려진다 */
+  await bob.bringToFront()
+  await setAway(bob, true)
+
+  await sendByApi(alice, roomPath, `${held.mention} 먼저`)
+  await held.requested
+  await sendByApi(alice, roomPath, '나중')
+  await expect(message(bob, '나중')).toBeVisible()
+  /* 이름을 기다리지 않는 메시지라면 이미 알렸을 시간 */
+  await bob.waitForTimeout(1_000)
+  held.finish()
+
+  await expect.poll(() => notificationBodies(bob)).toEqual(['@다온 먼저', '나중'])
+})
+
+test('알림을 준비하는 동안 그 대화방으로 돌아오면 알리지 않는다', async ({ context }) => {
+  const { alice, bob, roomPath, tenantId } = await openRoomWithAlerts(context)
+  const held = await holdUnknownUser(context, bob, tenantId)
+  /* 뒤에 있는 탭은 timer가 느려진다 */
+  await bob.bringToFront()
+  await setAway(bob, true)
+
+  await sendByApi(alice, roomPath, `${held.mention} 돌아와서 읽은 글`)
+  await held.requested
+  await setAway(bob, false)
+  held.finish()
+  await expect(message(bob, '@다온 돌아와서 읽은 글')).toBeVisible()
+  /* 알렸다면 이미 소리와 알림이 나갔을 시간 */
+  await bob.waitForTimeout(1_500)
+
+  expect(await alertRecord(bob)).toEqual({ rings: 0, notifications: [] })
+})
+
 test('시스템 알림과 소리를 따로 끄고, 새로고침해도 설정이 남는다', async ({ context }) => {
   const { alice, bob } = await openRoomWithAlerts(context)
   await bob.getByRole('button', { name: '설정', exact: true }).click()
@@ -1583,6 +1636,44 @@ test('아직 읽지 않은 원문도 답글에 보여 주고, 누르면 원문�
   await expect(message(bob, '메시지 1번').first()).toBeInViewport()
   await expect(bob.getByRole('article').first()).toContainText(firstMessage)
   await expect(bob.getByRole('article').first()).toBeInViewport()
+})
+
+test('원문을 읽는 동안 로그인 정보가 바뀌어도 답글의 원문을 다시 읽는다', async ({ context }) => {
+  test.slow()
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  const messagesPath = `/chat-${roomPath.slice(1)}/messages`
+  const { messages } = await callApi(alice, 'GET', `${messagesPath}?size=1`, undefined)
+  await sendMany(alice, roomPath, 1, 60)
+  await callApi(alice, 'POST', `${messagesPath}/${messages[0].messageId}/replies`, {
+    clientMessageId: crypto.randomUUID(),
+    content: '처음 인사에 답합니다',
+  })
+  let finish = () => {}
+  const canRespond = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  /* 로그인 정보가 바뀌기 전의 요청만 붙잡아 둔다 */
+  await bob.route(
+    `**/messages/${messages[0].messageId}`,
+    async (route) => {
+      await canRespond
+      await route.continue()
+    },
+    { times: 1 },
+  )
+
+  await bob.goto(roomPath)
+  await expect(replyQuote(bob)).toContainText('원문을 불러오는 중')
+  await bob.getByRole('button', { name: '설정', exact: true }).click()
+  const issued = bob.waitForResponse((response) => response.url().includes('token') && response.ok())
+  await bob.getByRole('button', { name: 'Issue local token' }).click()
+  await issued
+  await expect(bob.getByText('Token ready')).toBeVisible()
+  await bob.getByRole('button', { name: '메시지', exact: true }).click()
+  await roomRow(bob, '가온').click()
+
+  await expect(replyQuote(bob)).toContainText(`가온${firstMessage}`)
+  finish()
 })
 
 /* 한 가지 색으로 채운 PNG */
