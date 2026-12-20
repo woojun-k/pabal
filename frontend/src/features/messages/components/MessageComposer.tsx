@@ -75,7 +75,7 @@ export function MessageComposer({
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [mentionQuery, setMentionQuery] = useState<MentionQuery | null>(null)
   const [hasPendingImage, setHasPendingImage] = useState(false)
-  const { isReading, addImages } = useInlineImages((images) => editorRef.current?.insertImages(images))
+  const { isReading, addImages } = useInlineImages(source, (images) => editorRef.current?.insertImages(images))
   const textLength = contentTextLength(content)
   const isTooLong = textLength > apiContract.message.contentMaxLength
   const canSubmit =
