@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useEffectEvent } from 'react'
 import { useMessageStore } from '../messages/messageStore'
-import { notifyMention, notifyRoomClosed, notifyRoomMessage } from '../notifications/notifications'
+import { announceMessage } from '../notifications/announceMessage'
+import { notifyRoomClosed } from '../notifications/notifications'
 import { findRoom } from '../rooms/findRoom'
 import { roomDisplayName } from '../rooms/roomName'
 import { useRoomStore } from '../rooms/roomStore'
@@ -39,13 +40,23 @@ const needsRoomReload = (room: RoomResponse, event: RoomEventEnvelope, userId: U
   return isMessageDeletedEvent(event)
 }
 
+type RoomEventSubscriptionProps = {
+  tenantId: UUID
+  roomId: UUID
+  userId: UUID | null
+  onOpenRoom: (roomId: UUID) => void
+}
+
 /* 방 목록이 바뀌어도 다른 방의 구독이 끊기지 않도록 방마다 따로 구독한다 */
-export function RoomEventSubscription({ tenantId, roomId, userId }: { tenantId: UUID; roomId: UUID; userId: UUID | null }) {
+export function RoomEventSubscription({ tenantId, roomId, userId, onOpenRoom }: RoomEventSubscriptionProps) {
   const subscribeRoomEvents = useRealtimeStore((state) => state.subscribeRoomEvents)
   const applyMessageEvent = useMessageStore((state) => state.applyRoomEvent)
   const applyRoomEvent = useRoomStore((state) => state.applyRoomEvent)
   const loadRooms = useRoomStore((state) => state.loadRooms)
   const markReadUpTo = useRoomStore((state) => state.markReadUpTo)
+
+  /* 화면을 옮길 때마다 함수가 바뀌어도 다시 구독하지 않는다 */
+  const openRoom = useEffectEvent(onOpenRoom)
 
   useEffect(() => {
     const handledEventIds = new Set<UUID>()
@@ -86,11 +97,9 @@ export function RoomEventSubscription({ tenantId, roomId, userId }: { tenantId: 
         if (isReading && !room?.unreadCount) {
           void markReadUpTo(event.chatRoomId, event.payload.messageId)
         }
-      } else if (mentionsUser(event.payload.content, userId)) {
-        notifyMention(event.chatRoomId, room ? roomDisplayName(room) : event.chatRoomId)
-      } else {
-        notifyRoomMessage(event.chatRoomId)
       }
+
+      announceMessage(event.payload, userId, (openedRoomId) => openRoom(openedRoomId))
     })
 
     return () => subscription.unsubscribe()

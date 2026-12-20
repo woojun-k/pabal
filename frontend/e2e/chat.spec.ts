@@ -85,7 +85,7 @@ const openDirectRoom = async (context: BrowserContext) => {
   await alice.page.goto(roomPath)
   await expect(message(alice.page, firstMessage)).toBeVisible()
 
-  return { alice: alice.page, bob: bob.page, roomPath }
+  return { alice: alice.page, bob: bob.page, roomPath, tenantId: alice.tenantId }
 }
 
 const composer = (page: Page) => page.getByRole('textbox', { name: /에 메시지 보내기$/ })
@@ -242,7 +242,7 @@ test('방을 보다가 다른 화면으로 옮기면 그 방의 새 메시지를
   const contact = bob.getByRole('region', { name: '연락처' }).getByRole('button', { name: '가온' })
   await expect(contact).toContainText('보고 있나요')
   await expect(contact).toContainText('1개 안 읽음')
-  await expect(bob.getByText('New room message')).toBeVisible()
+  await expect(bob.locator('[data-slot="toast"]')).toHaveText('가온보고 있나요')
 
   const readStatuses: number[] = []
   bob.on('response', (response) => {
@@ -1053,4 +1053,350 @@ test('초성이나 입력 중인 글자로도 찾는다', async ({ context }) =>
   await expect(messages).toContainText('주간회의록을 올렸어요')
   await searchInput(bob).fill('회가')
   await expect(bob.getByText('맞는 결과가 없습니다.')).toBeVisible()
+})
+
+type AlertRecord = {
+  isAway: boolean
+  rings: number
+  notifications: { title: string; body?: string; tag?: string; silent?: boolean | null; instance: Notification }[]
+}
+
+/* 브라우저 안에서는 배너와 소리를 확인할 수 없으므로 브라우저에 맡긴 것까지만 본다.
+   Playwright의 탭은 모두 focus가 있는 것으로 보이므로 다른 곳을 보는 상태도 여기서 만든다 */
+const recordAlerts = (page: Page) =>
+  page.addInitScript(() => {
+    const record: AlertRecord = { isAway: false, rings: 0, notifications: [] }
+    Object.assign(window, { alertRecord: record })
+    document.hasFocus = () => !record.isAway
+
+    window.Notification = class extends Notification {
+      constructor(title: string, options?: NotificationOptions) {
+        super(title, options)
+        const { body, tag, silent } = options ?? {}
+        if (tag !== 'pabal.enabled') {
+          record.notifications.push({ title, body, tag, silent, instance: this })
+        }
+      }
+    }
+
+    const { play } = HTMLMediaElement.prototype
+    HTMLMediaElement.prototype.play = async function () {
+      await play.call(this)
+      record.rings += 1
+    }
+  })
+
+const alertRecord = (page: Page) =>
+  page.evaluate(() => {
+    const { rings, notifications } = (window as unknown as { alertRecord: AlertRecord }).alertRecord
+    return {
+      rings,
+      notifications: notifications.map(({ title, body, tag, silent }) => ({ title, body, tag, silent })),
+    }
+  })
+
+const notificationBodies = async (page: Page) => (await alertRecord(page)).notifications.map(({ body }) => body)
+
+const setAway = (page: Page, isAway: boolean) =>
+  page.evaluate((isAway) => {
+    ;(window as unknown as { alertRecord: AlertRecord }).alertRecord.isAway = isAway
+  }, isAway)
+
+const systemSwitch = (page: Page) => page.getByRole('switch', { name: '시스템 알림' })
+const soundSwitch = (page: Page) => page.getByRole('switch', { name: '알림 소리' })
+
+/* 소리는 페이지를 누른 뒤에만 나므로, 설정을 바꾼 뒤에는 새로 열지 않고 화면의 버튼으로 옮긴다 */
+const openRoomFromSettings = async (page: Page, name: string) => {
+  await page.getByRole('button', { name: '메시지', exact: true }).click()
+  await roomRow(page, name).click()
+  await expect(composer(page)).toBeVisible()
+}
+
+/* 알림을 켠 나래가 가온과의 대화방을 열어 둔다 */
+const openRoomWithAlerts = async (context: BrowserContext) => {
+  await context.grantPermissions(['notifications'])
+  const room = await openDirectRoom(context)
+  await recordAlerts(room.bob)
+  await room.bob.goto('/settings')
+  await expect(systemSwitch(room.bob)).not.toBeChecked()
+  await systemSwitch(room.bob).click()
+  await expect(systemSwitch(room.bob)).toBeChecked()
+  await openRoomFromSettings(room.bob, '가온')
+
+  return room
+}
+
+test('다른 곳을 보는 동안 온 메시지는 열어 둔 방이라도 소리와 시스템 알림으로 알린다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openRoomWithAlerts(context)
+
+  await sendAndStore(alice, '보고 있을 때')
+  await expect(message(bob, '보고 있을 때')).toBeVisible()
+  await setAway(bob, true)
+  await sendAndStore(alice, '안 보고 있을 때')
+
+  await expect.poll(() => alertRecord(bob)).toEqual({
+    rings: 1,
+    notifications: [
+      { title: '가온', body: '안 보고 있을 때', tag: `pabal.room.${roomPath.split('/').at(-1)}`, silent: true },
+    ],
+  })
+  /* 열어 둔 방은 가려져 있어도 지금처럼 읽음 처리한다 */
+  await expect(roomRow(bob, '가온')).not.toContainText('안 읽음')
+})
+
+test('시스템 알림은 멘션을 이름으로 보여 주고, 누르면 그 방을 연다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openRoomWithAlerts(context)
+  await bob.getByRole('button', { name: '연락처', exact: true }).click()
+  await expect(bob).toHaveURL('/contacts')
+  await setAway(bob, true)
+
+  await composer(alice).pressSequentially('@나')
+  await alice.getByRole('option', { name: '나래' }).click()
+  await composer(alice).pressSequentially('확인 부탁해요')
+  await composer(alice).press('Enter')
+  await expect.poll(() => notificationBodies(bob)).toEqual(['@나래 확인 부탁해요'])
+
+  await bob.evaluate(() =>
+    (window as unknown as { alertRecord: AlertRecord }).alertRecord.notifications[0].instance.dispatchEvent(
+      new Event('click'),
+    ),
+  )
+  await expect(bob).toHaveURL(roomPath)
+  await expect(message(bob, '확인 부탁해요')).toBeVisible()
+})
+
+test('브라우저가 아직 소리를 막는 탭에서는 시스템 알림의 소리로 대신한다', async ({ context }) => {
+  const { alice, bob } = await openRoomWithAlerts(context)
+  /* page.evaluate는 사용자가 누른 것으로 처리되어 소리가 풀리므로 브라우저의 거부를 흉내 낸다 */
+  await bob.evaluate(() => {
+    HTMLMediaElement.prototype.play = () => Promise.reject(new DOMException('', 'NotAllowedError'))
+  })
+  await setAway(bob, true)
+
+  await sendAndStore(alice, '안녕')
+
+  await expect.poll(() => alertRecord(bob)).toMatchObject({ rings: 0, notifications: [{ body: '안녕', silent: false }] })
+})
+
+test('메시지가 몰려 와도 소리는 한 번만 낸다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openRoomWithAlerts(context)
+  await setAway(bob, true)
+
+  await sendMany(alice, roomPath, 1, 3)
+
+  await expect.poll(() => notificationBodies(bob)).toEqual(['메시지 1번', '메시지 2번', '메시지 3번'])
+  expect((await alertRecord(bob)).rings).toBe(1)
+})
+
+/* 대화방에 없어서 이름을 새로 조회해야 하는 사용자. finish를 부를 때까지 page에는 응답이 오지 않는다 */
+const holdUnknownUser = async (context: BrowserContext, page: Page, tenantId: string) => {
+  const { userId } = await signIn(context, '다온', tenantId)
+  let finish = () => {}
+  const canRespond = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  await page.route(`**/users/${userId}`, async (route) => {
+    await canRespond
+    await route.continue()
+  })
+  return { mention: `<@${userId}>`, finish, requested: page.waitForRequest(`**/users/${userId}`) }
+}
+
+const sendByApi = (page: Page, roomPath: string, content: string) =>
+  callApi(page, 'POST', `/chat-${roomPath.slice(1)}/messages`, { clientMessageId: crypto.randomUUID(), content })
+
+test('이름을 늦게 받은 메시지가 나중에 온 메시지의 시스템 알림을 덮지 않는다', async ({ context }) => {
+  const { alice, bob, roomPath, tenantId } = await openRoomWithAlerts(context)
+  const held = await holdUnknownUser(context, bob, tenantId)
+  /* 뒤에 있는 탭은 timer가 느려진다 */
+  await bob.bringToFront()
+  await setAway(bob, true)
+
+  await sendByApi(alice, roomPath, `${held.mention} 먼저`)
+  await held.requested
+  await sendByApi(alice, roomPath, '나중')
+  await expect(message(bob, '나중')).toBeVisible()
+  /* 이름을 기다리지 않는 메시지라면 이미 알렸을 시간 */
+  await bob.waitForTimeout(1_000)
+  held.finish()
+
+  await expect.poll(() => notificationBodies(bob)).toEqual(['@다온 먼저', '나중'])
+})
+
+test('알림을 준비하는 동안 그 대화방으로 돌아오면 알리지 않는다', async ({ context }) => {
+  const { alice, bob, roomPath, tenantId } = await openRoomWithAlerts(context)
+  const held = await holdUnknownUser(context, bob, tenantId)
+  /* 뒤에 있는 탭은 timer가 느려진다 */
+  await bob.bringToFront()
+  await setAway(bob, true)
+
+  await sendByApi(alice, roomPath, `${held.mention} 돌아와서 읽은 글`)
+  await held.requested
+  await setAway(bob, false)
+  held.finish()
+  await expect(message(bob, '@다온 돌아와서 읽은 글')).toBeVisible()
+  /* 알렸다면 이미 소리와 알림이 나갔을 시간 */
+  await bob.waitForTimeout(1_500)
+
+  expect(await alertRecord(bob)).toEqual({ rings: 0, notifications: [] })
+})
+
+test('시스템 알림과 소리를 따로 끄고, 새로고침해도 설정이 남는다', async ({ context }) => {
+  const { alice, bob } = await openRoomWithAlerts(context)
+  await bob.getByRole('button', { name: '설정', exact: true }).click()
+  await systemSwitch(bob).click()
+  await bob.reload()
+  await expect(systemSwitch(bob)).not.toBeChecked()
+  await expect(soundSwitch(bob)).toBeChecked()
+
+  await openRoomFromSettings(bob, '가온')
+  await setAway(bob, true)
+  await sendAndStore(alice, '소리만')
+  /* 시스템 알림은 소리와 함께 나가므로 소리가 난 뒤에는 더 나오지 않는다 */
+  await expect.poll(() => alertRecord(bob)).toEqual({ rings: 1, notifications: [] })
+
+  await setAway(bob, false)
+  await bob.getByRole('button', { name: '설정', exact: true }).click()
+  await systemSwitch(bob).click()
+  await soundSwitch(bob).click()
+  await bob.reload()
+  await expect(systemSwitch(bob)).toBeChecked()
+  await expect(soundSwitch(bob)).not.toBeChecked()
+
+  await openRoomFromSettings(bob, '가온')
+  await setAway(bob, true)
+  await sendAndStore(alice, '알림만')
+  await expect.poll(() => alertRecord(bob)).toMatchObject({
+    rings: 0,
+    notifications: [{ body: '알림만', silent: true }],
+  })
+})
+
+test('여러 탭을 열어도 한 탭만 알리고, 한 탭에서 보고 있으면 알리지 않는다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openRoomWithAlerts(context)
+  const session = await bob.evaluate(() => ({ ...sessionStorage }))
+  const otherTab = await context.newPage()
+  await recordAlerts(otherTab)
+  await otherTab.addInitScript((session) => Object.assign(sessionStorage, session), session)
+  await otherTab.goto(roomPath)
+  await expect(message(otherTab, firstMessage)).toBeVisible()
+  await otherTab.waitForLoadState('networkidle')
+  const bodies = async () => [...(await notificationBodies(bob)), ...(await notificationBodies(otherTab))].sort()
+
+  await setAway(otherTab, true)
+  await sendAndStore(alice, '1 한 탭에서 보는 중')
+  await expect(message(otherTab, '1 한 탭에서 보는 중')).toBeVisible()
+  await setAway(bob, true)
+  await sendAndStore(alice, '2 아무 탭도 안 봄')
+  await expect.poll(bodies).toEqual(['2 아무 탭도 안 봄'])
+  await setAway(bob, false)
+  await sendAndStore(alice, '3 다시 보는 중')
+  await expect(message(otherTab, '3 다시 보는 중')).toBeVisible()
+  await setAway(bob, true)
+  await sendAndStore(alice, '4 다시 안 봄')
+  await expect.poll(bodies).toEqual(['2 아무 탭도 안 봄', '4 다시 안 봄'])
+})
+
+test('브라우저가 알림을 막았으면 스위치 대신 푸는 방법을 보여 준다', async ({ context }) => {
+  const { page } = await signIn(context, '가온')
+  await expect(systemSwitch(page)).toBeVisible()
+
+  /* Playwright의 권한 API에는 차단이 없다 */
+  const browser = await context.newCDPSession(page)
+  const { targetInfo } = await browser.send('Target.getTargetInfo')
+  await browser.send('Browser.setPermission', {
+    permission: { name: 'notifications' },
+    setting: 'denied',
+    origin: new URL(page.url()).origin,
+    browserContextId: targetInfo.browserContextId,
+  })
+
+  await expect(page.getByText('브라우저가 이 사이트의 알림을 차단했습니다')).toBeVisible()
+  await expect(systemSwitch(page)).toHaveCount(0)
+  await expect(soundSwitch(page)).toBeChecked()
+})
+
+test('화면 안의 알림은 보낸 사람과 메시지를 보여 주고, 누르면 그 방을 연다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  const toasts = bob.locator('[data-slot="toast"]')
+
+  await sendAndStore(alice, '점심 먹을까요?')
+  await expect(toasts).toHaveText('가온점심 먹을까요?')
+  await toasts.locator('[data-slot="toast-close"]').click()
+  await expect(toasts).toHaveCount(0)
+  await expect(bob).toHaveURL('/settings')
+
+  await composer(alice).pressSequentially('@나')
+  await alice.getByRole('option', { name: '나래' }).click()
+  await composer(alice).pressSequentially('확인 부탁해요')
+  await composer(alice).press('Enter')
+  await expect(toasts).toHaveText('가온 · 나를 멘션함@나래 확인 부탁해요')
+
+  /* 제목만이 아니라 알림의 빈 곳을 눌러도 열린다 */
+  await toasts.click({ position: { x: 8, y: 8 } })
+  await expect(bob).toHaveURL(roomPath)
+  await expect(message(bob, '확인 부탁해요')).toBeVisible()
+  await expect(toasts).toHaveCount(0)
+})
+
+test('종 버튼으로 그 대화방의 알림만 끄고 켜며, 새로고침해도 설정이 남는다', async ({ context }) => {
+  const { alice, bob } = await openRoomWithAlerts(context)
+  const toasts = bob.locator('[data-slot="toast"]')
+  const contact = bob.getByRole('region', { name: '연락처' }).getByRole('button', { name: '가온' })
+  const turnOn = bob.getByRole('button', { name: '이 대화방 알림 켜기' })
+
+  await bob.getByRole('button', { name: '이 대화방 알림 끄기' }).click()
+  await expect(turnOn).toBeVisible()
+  await bob.reload()
+  await expect(turnOn).toHaveText('알림 꺼짐')
+  await expect(roomRow(bob, '가온')).toContainText('알림 꺼짐')
+
+  await bob.getByRole('button', { name: '연락처', exact: true }).click()
+  await setAway(bob, true)
+  await sendAndStore(alice, '끈 동안')
+  await expect(contact).toContainText('끈 동안')
+  await expect(contact).toContainText('1개 안 읽음')
+
+  await bob.getByRole('button', { name: '설정', exact: true }).click()
+  await expect(systemSwitch(bob)).toBeVisible()
+  await openRoomFromSettings(bob, '가온')
+  await turnOn.click()
+  await expect(roomRow(bob, '가온')).not.toContainText('알림 꺼짐')
+  await bob.getByRole('button', { name: '연락처', exact: true }).click()
+  await sendAndStore(alice, '켠 뒤')
+  await expect(toasts).toHaveText('가온켠 뒤')
+  await expect.poll(() => notificationBodies(bob)).toEqual(['켠 뒤'])
+})
+
+test('새 1:1 대화의 첫 메시지도 한 번만 알리고, 누르면 그 방을 연다', async ({ context }) => {
+  await context.grantPermissions(['notifications'])
+  const { page: alice, tenantId } = await signIn(context, '가온')
+  const { page: bob, userId: participantId } = await signIn(context, '나래', tenantId)
+  await recordAlerts(bob)
+  await bob.reload()
+  await systemSwitch(bob).click()
+  await expect(systemSwitch(bob)).toBeChecked()
+  await setAway(bob, true)
+  const toasts = bob.locator('[data-slot="toast"]')
+  const sendDirect = (content: string) =>
+    callApi(alice, 'POST', '/chat-rooms/direct', { participantId, clientMessageId: crypto.randomUUID(), content })
+
+  const { chatRoomId } = await sendDirect('처음 뵙겠습니다')
+  await expect(toasts).toHaveText('가온처음 뵙겠습니다')
+  await expect.poll(() => alertRecord(bob)).toMatchObject({
+    rings: 1,
+    notifications: [{ title: '가온', body: '처음 뵙겠습니다' }],
+  })
+
+  await sendDirect('둘째 메시지')
+  await expect(toasts).toHaveText('가온둘째 메시지')
+  await expect.poll(() => notificationBodies(bob)).toEqual(['처음 뵙겠습니다', '둘째 메시지'])
+  await expect(alice.locator('[data-slot="toast"]')).toHaveCount(0)
+
+  await bob.evaluate(() =>
+    (window as unknown as { alertRecord: AlertRecord }).alertRecord.notifications[0].instance.dispatchEvent(
+      new Event('click'),
+    ),
+  )
+  await expect(bob).toHaveURL(`/rooms/${chatRoomId}`)
 })
