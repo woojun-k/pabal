@@ -22,7 +22,7 @@ tenant 격리는 application의 검증과 query 조건으로 지킨다. DB의 Ro
 | 작업 | 검증 method | 조건 |
 | --- | --- | --- |
 | 전송, 입력 중, 수정, 삭제, 반응 | `ChatRoomAccessSupport.loadSendableActiveMember` | 활성 방, 활성 멤버, 참여 자격 |
-| 메시지, 이미지, 멤버, 읽지 않은 수 조회 | `ChatRoomReadAccessSupport.loadReadableActiveMember` | 활성 방, 활성 멤버, 참여 자격 |
+| 메시지, 본문 이미지, 첨부파일, 멤버, 읽지 않은 수 조회 | `ChatRoomReadAccessSupport.loadReadableActiveMember` | 활성 방, 활성 멤버, 참여 자격 |
 | 읽음 처리 | `ChatRoomAccessSupport.loadReadableActiveMember` | 활성 방, 활성 멤버, 참여 자격 |
 | 참여 | `ChatRoomAccessSupport.loadJoinableRoom` | 활성 공개 채널, 참여 자격 |
 | 나가기 | `ChatRoomAccessSupport.loadLeavableRoom`, `RoomMembership.leave` | 활성 멤버, 활성 tenant 사용자 |

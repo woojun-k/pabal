@@ -64,6 +64,10 @@ workspace를 만들면 생성자를 `OWNER` 멤버로 함께 저장한다.
 | 대화방 멤버 목록 | `GET .../members` | | `ListRoomMembersHandler` | |
 | 메시지 목록 | `GET .../messages` | | `ListMessagesHandler` | |
 | 메시지 조회 | `GET .../messages/{messageId}` | | `ReadMessageHandler` | |
+| 본문 이미지 올리기 | `POST /api/v1/message-images` | | `UploadMessageImageCommandHandler` | 없음 |
+| 첨부파일 올리기 | `POST /api/v1/message-files` | | `UploadMessageFileCommandHandler` | 없음 |
+| 본문 이미지 읽기 | `GET .../images/{imageId}` | | `ReadMessageImageHandler` | |
+| 첨부파일 내려받기 | `GET .../files/{fileId}` | | `ReadMessageFileHandler` | |
 | 메시지 검색 | `GET /api/v1/messages/search` | | `SearchMessagesHandler` | |
 | 읽지 않은 메시지 수 | `GET .../unread-count` | | `GetUnreadCountHandler` | |
 
@@ -71,7 +75,9 @@ workspace를 만들면 생성자를 `OWNER` 멤버로 함께 저장한다.
 
 `MembersAddedEvent`는 room event가 아니라 추가된 멤버에게 보내는 [구독 시작 알림](../realtime/stomp-guide.md#구독-시작-알림)이 된다. 참여 중인 1:1 대화방에 보낼 때는 발행하지 않는다. 나갔던 1:1 대화방에 돌아오면 `MemberJoinedEvent`와 함께 발행한다.
 
-입력 중 상태는 domain event를 발행하지 않고 바로 전달한다. [이미지 첨부](http-api-and-error-mapping.md#이미지)는 메시지 전송과 답장 요청에 포함되며 별도 event를 발행하지 않는다.
+입력 중 상태는 domain event를 발행하지 않고 바로 전달한다. [본문 이미지](http-api-and-error-mapping.md#본문-이미지)와 [첨부파일](http-api-and-error-mapping.md#첨부파일)을 올릴 때도 event를 발행하지 않는다. 메시지를 보내면 `MessageSentEvent`로 알린다.
+
+올린 뒤 하루가 지나도록 보내지 않은 이미지와 파일은 `UnsentUploadScheduler`가 `DeleteUnsentUploadsCommandHandler`로 지운다. 주기는 `pabal.messenger.unsent-upload.sweep-delay-ms`이고 기본값은 1시간이다.
 
 ## 인증
 

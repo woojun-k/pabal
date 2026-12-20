@@ -42,6 +42,8 @@ Spring Security filter가 거부한 요청은 이 형식을 쓰지 않는다. ac
 | `MSG404002` | `MESSAGE_NOT_FOUND` | `MessageNotFoundException` |
 | `MSG404003` | `MEMBER_NOT_FOUND` | `MemberNotFoundException` |
 | `MSG404004` | `DIRECT_CHAT_MAPPING_NOT_FOUND` | `DirectChatMappingNotFoundException` |
+| `MSG404005` | `MESSAGE_IMAGE_NOT_FOUND` | `MessageImageNotFoundException` |
+| `MSG404006` | `MESSAGE_FILE_NOT_FOUND` | `MessageFileNotFoundException` |
 | `MSG409001` | `DUPLICATE_MESSAGE` | `DuplicateMessageException` |
 | `MSG409002` | `DUPLICATE_DIRECT_MAPPING` | `DuplicateDirectChatMappingException` |
 | `MSG409003` | `DUPLICATE_CHANNEL_NAME` | `DuplicateChannelNameException` |

@@ -32,7 +32,7 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 | `/app/chat.message.delete` | `tenantId`, `chatRoomId`, `messageId` |
 | `/app/chat.typing.start`, `/app/chat.typing.stop` | `tenantId`, `chatRoomId` |
 
-모든 필드는 필수다. ID는 UUID다. 본문은 공백이 아닌 문자를 포함해 최대 5000자이며 [멘션](../use-cases/http-api-and-error-mapping.md#멘션)을 넣을 수 있다. [답장과 이미지 첨부](../use-cases/http-api-and-error-mapping.md#전송과-답장)는 HTTP로 보낸다. 두 경우 모두 구독자는 `MESSAGE_SENT`를 받는다.
+모든 필드는 필수다. ID는 UUID다. 본문은 공백이 아닌 문자를 포함해 최대 5000자이며 [멘션](../use-cases/http-api-and-error-mapping.md#멘션)과 먼저 올린 [본문 이미지](../use-cases/http-api-and-error-mapping.md#본문-이미지)를 넣을 수 있다. [답장과 첨부파일](../use-cases/http-api-and-error-mapping.md#전송과-답장)은 HTTP로 보낸다. 두 경우 모두 구독자는 `MESSAGE_SENT`를 받는다.
 
 ```json
 {
@@ -73,6 +73,7 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
     "clientMessageId": "018f0000-0000-7000-8000-000000000001",
     "replyToMessageId": null,
     "content": "hello",
+    "files": [],
     "createdAt": "2026-04-29T00:00:00Z"
   }
 }
@@ -82,7 +83,7 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 
 | `type` | 나머지 payload 필드 | `sequence`의 의미 |
 | --- | --- | --- |
-| `MESSAGE_SENT` | `messageId`, `senderId`, `clientMessageId`, `replyToMessageId`, `content`, `createdAt` | 새 메시지의 순번 |
+| `MESSAGE_SENT` | `messageId`, `senderId`, `clientMessageId`, `replyToMessageId`, `content`, `files`, `createdAt` | 새 메시지의 순번 |
 | `MESSAGE_EDITED` | `messageId`, `content`, `updatedAt` | 수정한 메시지의 순번 |
 | `MESSAGE_DELETED` | `messageId`, `deletedAt` | 삭제한 메시지의 순번 |
 | `MESSAGE_REACTION_CHANGED` | `messageId`, `userId`, `emoji`, `reacted` | 반응한 메시지의 순번 |
@@ -91,7 +92,7 @@ client가 실시간 event를 받고 STOMP로 명령을 보내는 방법을 설�
 | `MEMBER_LEFT` | `userId`, `leftAt` | 나갈 때 마지막 메시지의 순번 |
 | `ROOM_DELETED` | `deletedAt` | 삭제할 때 마지막 메시지의 순번 |
 
-`MESSAGE_SENT`의 `replyToMessageId`는 답장한 메시지의 ID다. 답장이 아니면 `null`이다.
+`MESSAGE_SENT`의 `replyToMessageId`는 답장한 메시지의 ID다. 답장이 아니면 `null`이다. `files`에는 첨부파일의 정보만 있고, 원본은 [HTTP로 내려받는다](../use-cases/http-api-and-error-mapping.md#첨부파일).
 
 `MESSAGE_REACTION_CHANGED`의 `reacted`는 반응을 남겼으면 `true`, 취소했으면 `false`다. 반응은 메시지의 version을 바꾸지 않는다.
 

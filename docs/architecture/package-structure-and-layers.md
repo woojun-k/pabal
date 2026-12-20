@@ -85,7 +85,7 @@ Java toolchain, Spring Boot BOM, Lombok, 테스트 설정은 `buildSrc`의 conve
 | 찾는 것 | 시작할 위치 |
 | --- | --- |
 | 메시지와 답장 전송 | `MessageCommandController`, `MessageSender`, `MessageSendSupport` |
-| 첨부 이미지 조회 | `ChatQueryController`, `ReadMessageImageHandler`, `MessageImageRepositoryImpl` |
+| 본문 이미지와 첨부파일 | 올리기는 `MessageUploadController`, 메시지에 연결하기는 `MessageAttachmentSupport`, 읽기는 `ReadMessageImageHandler`와 `ReadMessageFileHandler` |
 | 대화방 접근 검증 | `ChatRoomAccessSupport`, `ChatRoomReadAccessSupport` |
 | 초대 대상 검증 | `RoomParticipantPolicy`, `ContractRoomParticipantDirectoryAdapter` |
 | 권한 판정 | `ChatRoomAuthorizationService`, `RbacPermissionAdapter`, `WorkspaceAuthorizationService`, `WorkspacePermissionAdapter` |

@@ -44,7 +44,8 @@ Open work for the Pabal chat frontend. Update this file when a listed item is do
 - [x] Show sender names and profile images.
 - [x] Add mentions, emoji picker, and reactions.
 - [x] Quote the original message in replies and jump to it on click.
-- [x] Attach images by file picker, paste, or drag and drop. Support first messages and replies.
+- [x] Insert photos anywhere in the text by file picker, paste, or drag and drop. Support first messages, replies, and edits.
+- [x] Attach files below the message.
 - [x] Add paged "load older" UI.
 
 ## Phase 4: Realtime
@@ -137,8 +138,8 @@ Open work for the Pabal chat frontend. Update this file when a listed item is do
 ### Messages
 
 - [x] Add a sender display-name lookup strategy.
-- [x] Send [images](../docs/use-cases/http-api-and-error-mapping.md#이미지) with a message and fetch each file by ID.
-- [ ] Define a contract for non-image attachments and system messages.
+- [x] Upload [inline images](../docs/use-cases/http-api-and-error-mapping.md#본문-이미지) and [files](../docs/use-cases/http-api-and-error-mapping.md#첨부파일) separately and refer to them by ID.
+- [ ] Define a contract for system messages.
 - [x] Resolve `replyToMessageId` with a single-message request when the original is outside the loaded page.
 - [ ] Include the original message preview in the reply response to avoid a separate request.
 - [x] Document [edit and delete permission errors](../docs/use-cases/http-api-and-error-mapping.md#메시지-오류).

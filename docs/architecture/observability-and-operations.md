@@ -14,7 +14,7 @@ STOMP relay 상태는 readiness에 포함되지 않는다. 별도로 감시해�
 
 ## Metric
 
-`MessageSender`는 HTTP와 STOMP로 보낸 메시지의 처리 결과를 `pabal.messenger.message.send.total` counter로 기록한다. 1:1 대화의 첫 메시지와 답장도 포함한다. 요청 검증이나 이미지 디코딩 단계에서 거부된 요청은 `MessageSender`에 도달하지 않아 집계되지 않는다.
+`MessageSender`는 HTTP와 STOMP로 보낸 메시지의 처리 결과를 `pabal.messenger.message.send.total` counter로 기록한다. 1:1 대화의 첫 메시지와 답장도 포함한다. 요청 검증 단계에서 거부된 요청과 본문 이미지, 첨부파일을 올리는 요청은 `MessageSender`에 도달하지 않아 집계되지 않는다.
 
 | `outcome` tag | 의미 |
 | --- | --- |

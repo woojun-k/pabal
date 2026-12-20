@@ -33,11 +33,11 @@ sequenceDiagram
     alt 이미 전송한 메시지
         H-->>C: 기존 메시지, duplicated=true
     else 새 메시지
-        H->>S: send(room, message, images)
+        H->>S: send(room, message, fileIds)
         rect rgb(235, 235, 235)
             S->>DB: 전송자의 멤버 행을 FOR SHARE로 잠금
             S->>DB: 방 행을 잠그고 sequence와 마지막 메시지 기록
-            S->>DB: 메시지와 첨부 이미지 저장
+            S->>DB: 메시지 저장, 먼저 올린 이미지와 파일 연결
             S->>DB: MESSAGE_SENT를 outbox에 저장
         end
         H-->>C: 새 메시지, duplicated=false
@@ -51,7 +51,7 @@ sequenceDiagram
 
 `SendMessageCommandHandler`와 `SendReplyCommandHandler`는 `MessageSender`로 보낸다. `MessageSender`는 권한 확인부터 저장까지 `RetryingTransaction`에서 transaction 하나로 처리한다.
 
-HTTP 요청에 이미지가 있으면 `MessageCommandMapper`가 transaction을 열기 전에 Base64를 디코딩하고 형식과 크기를 검사한다. 새 메시지일 때만 `MessageSendSupport`가 메시지와 이미지를 차례로 저장한다. `MessageSentEvent`에는 이미지 ID, 형식, 가로와 세로 크기만 담는다. 원본은 [이미지 조회 API](../use-cases/http-api-and-error-mapping.md#이미지)로 받는다.
+본문 이미지와 첨부파일은 전송하기 전에 따로 올린다. 전송 transaction에서는 `MessageAttachmentSupport`가 이미 저장된 행을 메시지에 연결하기만 하므로, 큰 파일을 받는 동안 방 행을 잠그지 않는다. 연결할 수 없는 이미지나 파일이 있으면 메시지도 저장하지 않는다. `MessageSentEvent`에는 파일의 ID, 이름, 형식, 크기만 담는다. 원본은 [본문 이미지](../use-cases/http-api-and-error-mapping.md#본문-이미지)와 [첨부파일](../use-cases/http-api-and-error-mapping.md#첨부파일) API로 받는다.
 
 동시에 온 요청이 먼저 저장해 제약을 위반하면 그 transaction은 이어서 쓸 수 없다. `RetryingTransaction`은 새 transaction에서 한 번 더 실행해 먼저 저장된 결과를 찾는다. 이미 열린 transaction 안에서 부르면 참여만 하고, 다시 실행하는 일은 transaction을 연 쪽이 맡는다. `MessageSendConnectionUsageIntegrationTest`는 connection pool 크기 1에서 전송 한 건이 connection을 하나만 쓰는지 검증한다.
 

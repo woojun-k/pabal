@@ -16,7 +16,7 @@
 
 규칙을 확인할 수 있는 가장 안쪽 모듈에 테스트를 둔다. 예를 들어 채널 이름 규칙은 `ChannelNameTest`에서 검증하고, 통합 테스트에서 반복하지 않는다.
 
-프론트엔드에는 단위 테스트가 없다. [Playwright 통합 테스트](../../frontend/e2e/chat.spec.ts)는 두 사용자가 첫 메시지로 대화를 시작하고 답글, 이미지, 멘션, 반응을 주고받는 과정을 확인한다. 검색과 이전 메시지 조회, 읽음 처리, 재연결, 여러 탭의 알림과 방별 음소거도 검증한다. 실행 방법은 [프론트엔드 통합 테스트](../../frontend/README.md#통합-테스트)에 있다.
+프론트엔드에는 단위 테스트가 없다. [Playwright 통합 테스트](../../frontend/e2e/chat.spec.ts)는 두 사용자가 첫 메시지로 대화를 시작하고 답글, 본문 이미지, 첨부파일, 멘션, 반응을 주고받는 과정을 확인한다. 검색과 이전 메시지 조회, 읽음 처리, 재연결, 여러 탭의 알림과 방별 음소거도 검증한다. 실행 방법은 [프론트엔드 통합 테스트](../../frontend/README.md#통합-테스트)에 있다.
 
 ## CI가 검사하는 시점
 
@@ -53,7 +53,7 @@ repository만 검증할 때는 각 infrastructure 모듈의 `Abstract*PostgresDa
 | `PabalArchitectureTest` | layer 방향, JPA 누출, `ThreadLocal` 금지, 대화방 참여와 메시지 전송의 우회 금지 |
 | `MessageSendConnectionUsageIntegrationTest` | 메시지 전송은 DB connection을 하나만 쓴다 |
 | `DirectMessageIntegrationTest` | 두 사용자가 동시에 첫 메시지를 보내도 방은 하나다. 같은 첫 메시지를 동시에 다시 보내도 한 번만 저장한다 |
-| `MessageImageIntegrationTest` | 첨부 순서와 원본을 유지하고 방별로 접근을 제한한다. 답장에도 첨부할 수 있고 재전송해도 중복 저장하지 않는다. 메시지를 삭제하면 이미지 행도 지운다 |
+| `MessageAttachmentIntegrationTest` | 자신이 올렸고 아직 쓰지 않은 이미지와 파일만 보낼 수 있다. 방별로 접근을 제한한다. 본문을 수정하면 뺀 이미지를, 메시지를 삭제하면 이미지와 파일을 모두 지운다. 보내지 않은 것은 하루 뒤에 지운다 |
 | `RefreshTokenReuseConnectionUsageIntegrationTest` | refresh token 폐기는 connection을 중첩해 쓰지 않는다 |
 | `RealtimeOutboxDispatcherTest` | 전달에 실패한 event를 잃거나 순서를 바꾸지 않는다 |
 | `MessengerConsistencyIntegrationTest` | 동시에 나가거나 삭제를 예약해도 sequence와 멤버십이 어긋나지 않는다. 읽음 처리가 겹치면 가장 뒤의 위치가 남는다. 한 채널의 삭제 실패가 다른 채널에 영향을 주지 않는다 |
