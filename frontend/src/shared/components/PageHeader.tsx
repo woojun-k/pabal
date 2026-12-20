@@ -12,10 +12,11 @@ type PageHeaderProps = {
 export function PageHeader({ title, icon, description, actions }: PageHeaderProps) {
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
-      <SidebarTrigger />
+      {/* 모바일에서는 닫힌 사이드바가 화면에 없으므로 여기서 연다 */}
+      <SidebarTrigger className="md:hidden" />
       {title && (
         <>
-          <Separator orientation="vertical" className="my-4" />
+          <Separator orientation="vertical" className="my-4 md:hidden" />
           <div className="flex min-w-0 items-center gap-2 [&_svg]:size-4 [&_svg]:shrink-0">
             {icon}
             <h1 className="truncate font-heading text-lg font-bold">{title}</h1>

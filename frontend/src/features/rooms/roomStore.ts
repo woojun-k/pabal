@@ -39,8 +39,8 @@ type RoomState = {
   loadRooms: () => Promise<void>
   selectRoom: (roomId: UUID | null) => void
   hideActiveRoom: () => void
-  /* 읽음 처리는 모두 이 함수를 거친다. 저장했으면 true를 돌려준다 */
-  markReadUpTo: (roomId: UUID, lastReadMessageId: UUID) => Promise<boolean>
+  /* 읽음 처리는 모두 이 함수를 거친다 */
+  markReadUpTo: (roomId: UUID, lastReadMessageId: UUID) => Promise<void>
   resetRooms: () => void
   /* 1:1 대화방이 없는 상대에게 첫 메시지를 보낸다. 보낸 방의 ID를 돌려주고, 실패하면 null이다 */
   sendFirstMessage: (request: SendDirectMessageRequest) => Promise<UUID | null>
@@ -122,7 +122,7 @@ const applyEvent = (
 let eventsDuringLoad: Parameters<RoomState['applyRoomEvent']>[] = []
 
 /* 응답을 기다리는 읽음 처리. 그동안 메시지를 다시 읽어도 같은 요청을 또 보내지 않는다 */
-const pendingReads = new Map<string, Promise<boolean>>()
+const pendingReads = new Set<string>()
 
 export const useRoomStore = create<RoomState>((set, get) => ({
   rooms: [],
@@ -189,39 +189,39 @@ export const useRoomStore = create<RoomState>((set, get) => ({
 
   hideActiveRoom: () => set({ activeRoomId: null }),
 
-  markReadUpTo: (roomId, lastReadMessageId) => {
+  markReadUpTo: async (roomId, lastReadMessageId) => {
     const token = sessionToken()
     const pendingKey = `${token}:${lastReadMessageId}`
 
-    const request = async () => {
-      try {
-        await markRoomRead(roomId, { lastReadMessageId })
-
-        if (token !== sessionToken()) {
-          return false
-        }
-
-        set((state) => ({
-          rooms: state.rooms.map((candidate) =>
-            candidate.roomId === roomId && candidate.lastMessageId === lastReadMessageId
-              ? { ...candidate, unreadCount: 0, hasUnreadMention: false }
-              : candidate,
-          ),
-        }))
-        return true
-      } catch (error) {
-        if (token === sessionToken()) {
-          set({ error: toApiError(error) })
-        }
-        return false
-      } finally {
-        pendingReads.delete(pendingKey)
-      }
+    if (pendingReads.has(pendingKey)) {
+      return
     }
 
-    const pending = pendingReads.get(pendingKey) ?? request()
-    pendingReads.set(pendingKey, pending)
-    return pending
+    pendingReads.add(pendingKey)
+
+    try {
+      await markRoomRead(roomId, { lastReadMessageId })
+
+      if (token !== sessionToken()) {
+        return
+      }
+
+      set((state) => ({
+        rooms: state.rooms.map((candidate) =>
+          candidate.roomId === roomId && candidate.lastMessageId === lastReadMessageId
+            ? { ...candidate, unreadCount: 0, hasUnreadMention: false }
+            : candidate,
+        ),
+      }))
+    } catch (error) {
+      if (token !== sessionToken()) {
+        return
+      }
+
+      set({ error: toApiError(error) })
+    } finally {
+      pendingReads.delete(pendingKey)
+    }
   },
 
   resetRooms: () => {
