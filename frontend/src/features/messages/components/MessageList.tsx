@@ -145,7 +145,7 @@ export const MessageList = memo(function MessageList({
       />
       <MessageScroller>
         <MessageScrollerViewport aria-label="메시지 목록" aria-busy={isLoading}>
-          <MessageScrollerContent className="mx-auto w-full max-w-4xl gap-3 px-4 py-6">
+          <MessageScrollerContent className="mx-auto w-full max-w-4xl gap-3 px-4 pt-6 pb-10">
             {(messages.length === 0 || !hasGapBefore(messages, 0)) && (
               <>
                 <MessageScrollerItem>
@@ -175,6 +175,8 @@ export const MessageList = memo(function MessageList({
                   messageId={message.clientMessageId}
                   /* 화면 밖이라 그리지 않은 항목의 안쪽은 관찰할 수 없다 */
                   className={cn(
+                    /* content-visibility는 항목 밖을 그리지 않는다. 메시지 아래의 버튼이 다음 메시지 위에 보이게 한다 */
+                    'relative focus-within:z-10 focus-within:[content-visibility:visible] hover:z-20 hover:[content-visibility:visible] has-data-popup-open:z-20 has-data-popup-open:[content-visibility:visible]',
                     /* 그리기 전의 높이를 한 줄짜리 메시지로 잡아야 스크롤할 때 전체 높이가 덜 바뀐다 */
                     '[contain-intrinsic-size:auto_2.5625rem]',
                     /* 이미지는 한 줄보다 훨씬 높아서, 그리기 전의 높이를 어림하면 스크롤이 크게 튄다 */
