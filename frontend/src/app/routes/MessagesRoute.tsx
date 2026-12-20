@@ -12,12 +12,13 @@ import { useRoomRouteSync } from './useRoomRouteSync'
 
 export function MessagesRoute() {
   useRoomRouteSync()
+  const { goToMessage } = useAppNavigation()
   const { search, key } = useLocation()
   const sequence = messageSequenceFrom(search)
   /* 같은 메시지를 다시 골라도 이동하도록 location마다 새로 만든다 */
   const target = useMemo(() => (sequence === null ? null : { sequence, key }), [key, sequence])
 
-  return <MessagesPage target={target} />
+  return <MessagesPage target={target} onOpenMessage={goToMessage} />
 }
 
 export function NewDirectRoute() {

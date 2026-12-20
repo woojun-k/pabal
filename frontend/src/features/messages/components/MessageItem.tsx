@@ -9,9 +9,11 @@ import type { UUID } from '@/shared/types/api'
 import { Bubble, BubbleContent } from '@/shared/ui/bubble'
 import { Message, MessageAvatar, MessageContent, MessageFooter, MessageHeader } from '@/shared/ui/message'
 import { formatTime } from '@/shared/utils/dateTime'
+import { isOptimisticMessage } from '@/shared/utils/messageReconciliation'
 import type { MessageView } from '../messageStore'
 import { EmojiPicker } from './EmojiPicker'
 import { MessageReactions } from './MessageReactions'
+import { ReplyQuote } from './ReplyQuote'
 
 type MessageItemProps = {
   message: MessageView
@@ -19,6 +21,8 @@ type MessageItemProps = {
   /* 바로 앞 메시지와 보낸 사람이 같으면 아바타와 이름을 생략한다. 수정한 메시지는 시간 옆에 표시를 남긴다 */
   isGrouped: boolean
   onReact: (message: MessageView, emoji: string) => void
+  onReply: (message: MessageView) => void
+  onOpenOriginal: (original: MessageView) => void
   onEdit: (message: MessageView) => void
   onDelete: (message: MessageView) => void
 }
@@ -36,6 +40,8 @@ export const MessageItem = memo(function MessageItem({
   currentUserId,
   isGrouped,
   onReact,
+  onReply,
+  onOpenOriginal,
   onEdit,
   onDelete,
 }: MessageItemProps) {
@@ -63,6 +69,14 @@ export const MessageItem = memo(function MessageItem({
             <time dateTime={message.createdAt}>{formatTime(message.createdAt)}</time>
             {isEdited && <span>수정됨</span>}
           </MessageHeader>
+        )}
+        {!isDeleted && message.replyToMessageId && (
+          <ReplyQuote
+            chatRoomId={message.chatRoomId}
+            messageId={message.replyToMessageId}
+            currentUserId={currentUserId}
+            onOpen={onOpenOriginal}
+          />
         )}
         {/* 좁은 화면에서도 말풍선 옆에 버튼 자리를 남긴다 */}
         <Bubble
@@ -92,7 +106,13 @@ export const MessageItem = memo(function MessageItem({
                 finalFocus={(closeType) => closeType === 'keyboard'}
                 onPick={(emoji) => onReact(message, emoji)}
               />
-              <IconButton label="답글 (준비 중)" size="icon-sm" disabled>
+              <IconButton
+                label="답글"
+                size="icon-sm"
+                /* 아직 저장되지 않은 메시지에는 답글을 달 수 없다 */
+                disabled={isOptimisticMessage(message)}
+                onClick={() => onReply(message)}
+              >
                 <ReplyIcon />
               </IconButton>
               {isMine && (

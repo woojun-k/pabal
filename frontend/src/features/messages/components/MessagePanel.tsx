@@ -23,12 +23,13 @@ type MessagePanelProps = {
   currentUserId: UUID | null
   /* 방을 연 뒤 이동할 메시지 */
   target: MessageTarget | null
+  onOpenMessage: (roomId: UUID, sequence: number) => void
 }
 
 const noMessages: MessageView[] = []
 
 /* 작성 중인 내용과 스크롤 위치는 방마다 따로 가져야 하므로 room.roomId를 key로 렌더링한다 */
-export function MessagePanel({ room, currentUserId, target }: MessagePanelProps) {
+export function MessagePanel({ room, currentUserId, target, onOpenMessage }: MessagePanelProps) {
   const { roomId } = room
   const messages = useMessageStore((state) => state.rooms[roomId]?.messages ?? noMessages)
   const {
@@ -39,6 +40,7 @@ export function MessagePanel({ room, currentUserId, target }: MessagePanelProps)
     loadMessagesBefore,
     loadMessagesAround,
     sendTextMessage,
+    replyTextMessage,
     editTextMessage,
     deleteTextMessage,
     toggleReaction,
@@ -48,6 +50,10 @@ export function MessagePanel({ room, currentUserId, target }: MessagePanelProps)
   const setRoomMuted = useNotificationSettingsStore((state) => state.setRoomMuted)
   const [draft, setDraft] = useState(emptyDraft)
   const [editingMessage, setEditingMessage] = useState<MessageView | null>(null)
+  const [replyingTo, setReplyingTo] = useState<MessageView | null>(null)
+  /* 답글을 쓰는 동안 원문이 바뀌면 바뀐 내용을 보여 준다 */
+  const replyTo =
+    replyingTo && (messages.find(({ messageId }) => messageId === replyingTo.messageId) ?? replyingTo)
   const { keepTyping, stopTyping } = useTypingSender(roomId)
   const name = roomDisplayName(room)
   const title = room.type === 'CHANNEL' ? `#${name}` : name
@@ -83,7 +89,24 @@ export function MessagePanel({ room, currentUserId, target }: MessagePanelProps)
     [deleteTextMessage, roomId],
   )
 
+  const startReply = useCallback(
+    (message: MessageView) => {
+      if (editingMessage) {
+        setEditingMessage(null)
+        setDraft(emptyDraft)
+      }
+      setReplyingTo(message)
+    },
+    [editingMessage],
+  )
+
+  const handleOpenOriginal = useCallback(
+    (original: MessageView) => onOpenMessage(roomId, original.sequence),
+    [onOpenMessage, roomId],
+  )
+
   const startEdit = useCallback((message: MessageView) => {
+    setReplyingTo(null)
     setEditingMessage(message)
     setDraft(
       draftFromContent(
@@ -107,6 +130,7 @@ export function MessagePanel({ room, currentUserId, target }: MessagePanelProps)
   const resetComposer = () => {
     stopTyping()
     setEditingMessage(null)
+    setReplyingTo(null)
     setDraft(emptyDraft)
   }
 
@@ -122,6 +146,8 @@ export function MessagePanel({ room, currentUserId, target }: MessagePanelProps)
 
     if (editingMessage) {
       await editTextMessage(roomId, editingMessage.messageId, content)
+    } else if (replyTo) {
+      await replyTextMessage(roomId, currentUserId, replyTo.messageId, content)
     } else {
       await sendTextMessage(roomId, currentUserId, content)
     }
@@ -173,6 +199,8 @@ export function MessagePanel({ room, currentUserId, target }: MessagePanelProps)
           target={target}
           onLoadBefore={handleLoadBefore}
           onReact={handleReact}
+          onReply={startReply}
+          onOpenOriginal={handleOpenOriginal}
           onEdit={startEdit}
           onDelete={handleDelete}
         />
@@ -184,10 +212,12 @@ export function MessagePanel({ room, currentUserId, target }: MessagePanelProps)
         draft={draft}
         placeholder={`${title} 에 메시지 보내기`}
         isEditing={editingMessage !== null}
+        replyTo={replyTo}
         isSending={isSending}
         onChange={changeDraft}
         onSubmit={() => void handleSubmit()}
         onCancelEdit={resetComposer}
+        onCancelReply={() => setReplyingTo(null)}
       />
     </>
   )

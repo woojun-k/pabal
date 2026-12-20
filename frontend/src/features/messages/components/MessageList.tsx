@@ -31,6 +31,8 @@ type MessageListProps = {
   target: MessageTarget | null
   onLoadBefore: (sequence: number) => Promise<void>
   onReact: (message: MessageView, emoji: string) => void
+  onReply: (message: MessageView) => void
+  onOpenOriginal: (original: MessageView) => void
   onEdit: (message: MessageView) => void
   onDelete: (message: MessageView) => void
 }
@@ -120,6 +122,8 @@ export const MessageList = memo(function MessageList({
   target,
   onLoadBefore,
   onReact,
+  onReply,
+  onOpenOriginal,
   onEdit,
   onDelete,
 }: MessageListProps) {
@@ -188,6 +192,8 @@ export const MessageList = memo(function MessageList({
                     currentUserId={currentUserId}
                     isGrouped={!hasGap && messages[index - 1]?.senderId === message.senderId}
                     onReact={onReact}
+                    onReply={onReply}
+                    onOpenOriginal={onOpenOriginal}
                     onEdit={onEdit}
                     onDelete={onDelete}
                   />

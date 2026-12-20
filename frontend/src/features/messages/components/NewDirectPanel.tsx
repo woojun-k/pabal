@@ -108,6 +108,8 @@ export function NewDirectPanel({ participantId, currentUserId, onOpenRoom }: New
           target={null}
           onLoadBefore={loadNothing}
           onReact={doNothing}
+          onReply={doNothing}
+          onOpenOriginal={doNothing}
           onEdit={doNothing}
           onDelete={doNothing}
         />

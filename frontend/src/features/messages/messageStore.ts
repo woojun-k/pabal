@@ -28,6 +28,7 @@ import {
   deleteMessage,
   editMessage,
   listMessages,
+  readMessage,
   sendMessage,
   sendReply,
   setReaction,
@@ -40,6 +41,8 @@ type RoomMessageState = {
   messages: MessageView[]
   /* 가장 최근 페이지를 받았는가. 다시 읽기 시작하면 받을 때까지 false다. false면 놓친 메시지가 있을 수 있어 읽음 처리하지 않는다 */
   isLatestLoaded: boolean
+  /* messages에 없어서 따로 읽은 답글의 원문. 읽지 못했으면 null이다 */
+  originals: Record<UUID, MessageView | null>
 }
 
 type MessageState = {
@@ -52,6 +55,8 @@ type MessageState = {
   loadMessagesBefore: (chatRoomId: UUID, beforeSequence: number) => Promise<void>
   /* sequence의 메시지를 앞뒤 메시지와 함께 읽는다. 이미 읽었으면 요청하지 않는다 */
   loadMessagesAround: (chatRoomId: UUID, sequence: number) => Promise<void>
+  /* 답글의 원문을 읽어 originals에 둔다 */
+  loadOriginal: (chatRoomId: UUID, messageId: UUID) => Promise<void>
   /* 연결이 끊긴 동안 놓친 메시지와 변경을 반영한다. 열어 둔 방은 이미 읽은 범위를 다시 읽고, 다른 방은 열 때 읽도록 비운다 */
   syncMessages: (activeRoomId: UUID | null) => Promise<void>
   sendTextMessage: (chatRoomId: UUID, senderId: UUID, content: string) => Promise<void>
@@ -71,6 +76,7 @@ type MessageState = {
 const emptyRoomState = (): RoomMessageState => ({
   messages: [],
   isLatestLoaded: false,
+  originals: {},
 })
 
 const updateRoomMessages = (
@@ -123,6 +129,21 @@ const applyEvent = (messages: MessageView[], event: RoomEventEnvelope): MessageV
   }
   return messages
 }
+
+const updateOriginal = (
+  room: RoomMessageState,
+  event: RoomEventEnvelope,
+  messageId: UUID,
+): RoomMessageState => {
+  const original = room.originals[messageId]
+
+  return original
+    ? { ...room, originals: { ...room.originals, [messageId]: applyEvent([original], event)[0] } }
+    : room
+}
+
+/* 한 원문에 답글이 여럿이어도 한 번만 읽는다 */
+const pendingOriginals = new Set<UUID>()
 
 /* 응답을 기다리는 조회마다 그동안 온 event. 응답은 event보다 먼저 만들어졌을 수 있으므로 합친 뒤 다시 적용한다 */
 const eventsDuringLoads = new Set<RoomEventEnvelope[]>()
@@ -257,6 +278,42 @@ export const useMessageStore = create<MessageState>((setState, get) => ({
     }
   },
 
+  loadOriginal: async (chatRoomId, messageId) => {
+    if (pendingOriginals.has(messageId)) {
+      return
+    }
+
+    const set = currentSessionSet()
+    const events: RoomEventEnvelope[] = []
+    let original: MessageView | null = null
+    pendingOriginals.add(messageId)
+    eventsDuringLoads.add(events)
+
+    try {
+      const message = await readMessage(chatRoomId, messageId)
+      original =
+        events
+          .filter((event) => event.chatRoomId === chatRoomId)
+          .reduce(applyEvent, mapPageMessagesToSent([message]))
+          .find((candidate) => candidate.messageId === messageId) ?? null
+    } catch {
+      /* 원문을 읽지 못해도 답글은 읽을 수 있으므로 그 자리에만 알린다 */
+    } finally {
+      pendingOriginals.delete(messageId)
+      eventsDuringLoads.delete(events)
+    }
+
+    set((state) => {
+      const room = state.rooms[chatRoomId] ?? emptyRoomState()
+      return {
+        rooms: {
+          ...state.rooms,
+          [chatRoomId]: { ...room, originals: { ...room.originals, [messageId]: original } },
+        },
+      }
+    })
+  },
+
   syncMessages: async (activeRoomId) => {
     const set = currentSessionSet()
     const loadedSequences = (activeRoomId ? get().rooms[activeRoomId]?.messages ?? [] : [])
@@ -269,8 +326,8 @@ export const useMessageStore = create<MessageState>((setState, get) => ({
         Object.entries(state.rooms).map(([roomId, room]) => [
           roomId,
           roomId === activeRoomId
-            ? room
-            : { messages: room.messages.filter(isOptimisticMessage), isLatestLoaded: false },
+            ? { ...room, originals: {} }
+            : { ...emptyRoomState(), messages: room.messages.filter(isOptimisticMessage) },
         ]),
       ),
     }))
@@ -389,11 +446,15 @@ export const useMessageStore = create<MessageState>((setState, get) => ({
       isMessageReactionChangedEvent(event) ||
       isMessageDeletedEvent(event)
     ) {
-      setState((state) => ({
-        rooms: updateRoomMessages(state.rooms, event.chatRoomId, (roomState) =>
+      const { messageId } = event.payload
+      setState((state) => {
+        const rooms = updateRoomMessages(state.rooms, event.chatRoomId, (roomState) =>
           applyEvent(roomState.messages, event),
-        ),
-      }))
+        )
+        return {
+          rooms: { ...rooms, [event.chatRoomId]: updateOriginal(rooms[event.chatRoomId], event, messageId) },
+        }
+      })
     }
   },
 
