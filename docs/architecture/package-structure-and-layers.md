@@ -84,7 +84,7 @@ Java toolchain, Spring Boot BOM, Lombok, 테스트 설정은 `buildSrc`의 conve
 
 | 찾는 것 | 시작할 위치 |
 | --- | --- |
-| 메시지 전송 | `ChatCommandController`, `SendMessageCommandHandler`, `MessageSendSupport` |
+| 메시지 전송 | `MessageCommandController`, `SendMessageCommandHandler`, `MessageSendSupport` |
 | 대화방 접근 검증 | `ChatRoomAccessSupport`, `ChatRoomReadAccessSupport` |
 | 초대 대상 검증 | `RoomParticipantPolicy`, `ContractRoomParticipantDirectoryAdapter` |
 | 권한 판정 | `ChatRoomAuthorizationService`, `RbacPermissionAdapter`, `WorkspaceAuthorizationService`, `WorkspacePermissionAdapter` |
