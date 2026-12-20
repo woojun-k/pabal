@@ -129,6 +129,46 @@ class DirectMessageIntegrationTest {
     }
 
     @Test
+    void retry_of_a_stored_message_does_not_bring_the_partner_back() {
+        UUID messageKey = UUID.randomUUID();
+        UUID replyKey = UUID.randomUUID();
+        SendMessageResult first = send(aliceId, bobId, messageKey, "안녕");
+        UUID chatRoomId = first.chatRoomId();
+        SendReplyCommand reply = new SendReplyCommand(
+                tenantId, aliceId, chatRoomId, replyKey, first.messageId(), "답글");
+        roomMessages.reply(reply);
+        leave(chatRoomId, bobId);
+
+        assertThat(List.of(
+                send(aliceId, bobId, messageKey, "안녕"),
+                roomMessages.send(new SendMessageCommand(tenantId, aliceId, chatRoomId, messageKey, "안녕")),
+                roomMessages.reply(reply)
+        )).extracting(SendMessageResult::isDuplicated).containsOnly(true);
+        assertThat(isActiveMember(chatRoomId, bobId)).isFalse();
+
+        sendToRoom(chatRoomId, aliceId, "새 메시지");
+        assertThat(isActiveMember(chatRoomId, bobId)).isTrue();
+    }
+
+    @Test
+    void retry_during_the_first_request_does_not_bring_the_partner_back() {
+        UUID chatRoomId = send(aliceId, bobId, "안녕").chatRoomId();
+        SendMessageCommand command = new SendMessageCommand(
+                tenantId, aliceId, chatRoomId, UUID.randomUUID(), "아직 커밋되지 않은 글");
+
+        CompletableFuture<SendMessageResult> retry = new TransactionTemplate(transactionManager).execute(status -> {
+            roomMessages.send(command);
+            CompletableFuture.runAsync(() -> leave(chatRoomId, bobId)).orTimeout(10, TimeUnit.SECONDS).join();
+            CompletableFuture<SendMessageResult> started = CompletableFuture.supplyAsync(() -> roomMessages.send(command));
+            awaitLockWaits(1);
+            return started;
+        });
+
+        assertThat(retry.orTimeout(10, TimeUnit.SECONDS).join().isDuplicated()).isTrue();
+        assertThat(isActiveMember(chatRoomId, bobId)).isFalse();
+    }
+
+    @Test
     void group_member_who_left_stays_out_when_others_send() {
         UUID groupId = new TransactionTemplate(transactionManager).execute(status -> roomCreation.create(
                 ChatRoom.createGroup("그룹", aliceId, tenantId, Instant.now()), List.of(bobId, newUser()))).state().id();

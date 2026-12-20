@@ -76,13 +76,13 @@ sequence는 방마다 빈 번호 없이 커밋 순서대로 늘어난다. 그래
 
 ## 1:1 대화방 생성
 
-handler는 한 가지 일만 한다. `GetOrCreateDirectRoomCommandHandler`는 방을 열고, `SendMessageCommandHandler`는 방에 메시지를 보낸다. 상대에게 메시지를 보내는 API는 `DirectMessageFacade`가 두 handler를 transaction 하나로 엮어 처리한다. 메시지를 저장하지 못하면 방도 남지 않으므로 상대에게 빈 방이 생기지 않는다.
+handler는 한 가지 일만 한다. `GetOrCreateDirectRoomCommandHandler`는 방을 열고, `SendMessageCommandHandler`는 방에 메시지를 보낸다. 상대에게 메시지를 보내는 API는 `DirectMessageFacade`가 방을 여는 handler와 `RoomMessageFacade`를 transaction 하나로 엮어 처리한다. 메시지를 저장하지 못하면 방도 남지 않으므로 상대에게 빈 방이 생기지 않는다.
 
 `GetOrCreateDirectRoomCommandHandler`는 기존 mapping을 먼저 조회한다. 없으면 `DirectRoomCreationService`가 방, 멤버 두 명, mapping을 만든다. 두 사용자가 동시에 첫 메시지를 보내면 `uq_direct_chat_mapping` 제약이 하나를 거부한다. 거부된 요청은 [한 번 더 실행](#전송-transaction)해 먼저 만든 방에 메시지를 저장한다.
 
-기존 방에서 나간 사용자가 있으면 전송자와 상대 모두 다시 참여시킨다. 이미 있는 방으로 보내는 전송과 답장은 `RoomMessageFacade`가 `ReturnDirectPartnerCommandHandler`로 나간 상대를 먼저 참여시킨 뒤 handler에 넘긴다. 전송자가 나간 상태면 참여시키지 않고 전송을 거부한다. 메시지를 저장하지 못하면 다시 참여한 것도 취소된다.
+상대에게 보낼 때 전송자가 나간 상태면 `GetOrCreateDirectRoomCommandHandler`가 다시 참여시킨다. 나간 상대는 모든 전송과 답장에서 `RoomMessageFacade`가 `ReturnDirectPartnerCommandHandler`로 먼저 참여시킨다. 방을 지정해 보낼 때 전송자가 나간 상태면 참여시키지 않고 전송을 거부한다. 메시지를 저장하지 못하면 다시 참여한 것도 취소된다.
 
-다시 참여시킬 때는 방 행보다 먼저 두 멤버 행을 사용자 ID순으로 잠근다. 그래서 둘 다 나간 방에 동시에 보내도 교착 상태가 되지 않는다.
+다시 참여시킬 때는 방 행보다 먼저 두 멤버 행을 사용자 ID순으로 잠근다. 그래서 둘 다 나간 방에 동시에 보내도 교착 상태가 되지 않는다. 이미 보낸 메시지의 재요청이면 나간 상대를 참여시키지 않는다. 첫 요청이 커밋되기 전에 재요청이 와도 구분하도록, 행을 잠근 뒤에 `clientMessageId`를 확인한다.
 
 방을 새로 만들면 같은 transaction에서 두 멤버에게 보낼 [구독 시작 알림](../realtime/stomp-guide.md#구독-시작-알림)을 outbox에 저장한다. 이미 연결된 client는 이 알림을 받아야 새 방을 구독할 수 있다.
 

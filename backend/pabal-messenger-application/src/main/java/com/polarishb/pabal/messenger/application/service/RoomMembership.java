@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
  * 대화방에 참여하고 나가는 일을 저장하는 유일한 곳이다. 다른 곳에서 저장하면 {@code PabalArchitectureTest}가 실패한다.
@@ -86,20 +87,22 @@ public class RoomMembership {
     }
 
     /**
-     * 1:1 대화방은 직접 참여할 수 없으므로, 나간 사용자가 메시지를 보내거나 받을 때 돌아오게 한다.
-     *
-     * @param participantIds 잠글 멤버. 두 사용자가 동시에 보내도 서로 기다리지 않도록 모든 요청이 ID순으로 잠근다
-     * @param returningIds 나갔으면 돌아올 멤버. {@code participantIds}에 들어 있어야 한다
+     * 1:1 대화방의 멤버 행을 잠근다. 두 사용자가 동시에 보내도 교착 상태가 되지 않도록 모든 요청이 ID순으로 잠근다.
+     * 전송은 전송자의 멤버 행을 공유 잠금으로 고정하므로, 잠근 뒤에는 같은 사용자의 진행 중인 전송이 없다.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void rejoinIfLeft(ChatRoomState room, Set<UUID> participantIds, Set<UUID> returningIds) {
-        participantIds.stream()
+    public void lockDirectMembers(ChatRoomState room, UUID userId, UUID partnerId) {
+        Stream.of(userId, partnerId)
                 .sorted()
-                .forEach(userId -> memberWriteRepository.lockForUpdate(room.tenantId(), room.id(), userId));
-        returningIds.forEach(userId -> rejoinIfLeft(room, userId));
+                .forEach(memberId -> memberWriteRepository.lockForUpdate(room.tenantId(), room.id(), memberId));
     }
 
-    private void rejoinIfLeft(ChatRoomState room, UUID userId) {
+    /**
+     * 1:1 대화방은 직접 참여할 수 없으므로, 나간 사용자가 메시지를 보내거나 받을 때 돌아오게 한다.
+     * 먼저 {@link #lockDirectMembers}로 잠가야 한다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void rejoinIfLeft(ChatRoomState room, UUID userId) {
         PersistedChatRoomMember member = find(room, userId)
                 .orElseThrow(() -> new MemberNotInRoomException(userId));
         if (member.member().isActive()) {

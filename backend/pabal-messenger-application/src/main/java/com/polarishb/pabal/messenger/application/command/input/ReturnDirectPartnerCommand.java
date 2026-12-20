@@ -7,6 +7,7 @@ import java.util.UUID;
 public record ReturnDirectPartnerCommand(
         UUID tenantId,
         UUID chatRoomId,
-        UUID senderId
+        UUID senderId,
+        UUID clientMessageId
 ) implements Command {
 }

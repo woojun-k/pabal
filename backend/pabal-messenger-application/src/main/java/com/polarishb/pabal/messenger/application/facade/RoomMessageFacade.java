@@ -40,7 +40,8 @@ public class RoomMessageFacade {
             returnDirectPartner.handle(new ReturnDirectPartnerCommand(
                     command.tenantId(),
                     command.chatRoomId(),
-                    command.senderId()
+                    command.senderId(),
+                    command.clientMessageId()
             ));
             return send.get();
         });
