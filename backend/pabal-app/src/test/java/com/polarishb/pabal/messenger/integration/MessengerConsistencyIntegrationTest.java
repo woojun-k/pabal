@@ -1,5 +1,7 @@
 package com.polarishb.pabal.messenger.integration;
 
+import java.util.List;
+import com.polarishb.pabal.messenger.domain.model.vo.MessageContent;
 import com.polarishb.pabal.messenger.application.command.handler.DeleteDueRoomsCommandHandler;
 import com.polarishb.pabal.messenger.application.command.handler.JoinRoomCommandHandler;
 import com.polarishb.pabal.messenger.application.command.handler.LeaveRoomCommandHandler;
@@ -124,7 +126,7 @@ class MessengerConsistencyIntegrationTest {
         PersistedChatRoom checkedRoom = rooms.findByTenantIdAndId(tenantId, channelId).orElseThrow();
         leaveRoom.handle(new LeaveRoomCommand(tenantId, channelId, memberId));
 
-        assertThatThrownBy(() -> messageSendSupport.send(checkedRoom, newMessage(memberId)))
+        assertThatThrownBy(() -> messageSendSupport.send(checkedRoom, newMessage(memberId), List.of()))
                 .isInstanceOf(MemberNotActiveException.class);
 
         assertThat(messageCount()).isZero();
@@ -137,7 +139,7 @@ class MessengerConsistencyIntegrationTest {
         new TransactionTemplate(transactionManager).executeWithoutResult(status ->
                 rooms.update(checkedRoom.withChatRoom(checkedRoom.chatRoom().scheduleForDeletion(Instant.now(), 30))));
 
-        assertThatThrownBy(() -> messageSendSupport.send(checkedRoom, newMessage(memberId)))
+        assertThatThrownBy(() -> messageSendSupport.send(checkedRoom, newMessage(memberId), List.of()))
                 .isInstanceOf(RoomOperationNotAllowedException.class);
 
         assertThat(messageCount()).isZero();
@@ -150,7 +152,7 @@ class MessengerConsistencyIntegrationTest {
         CompletableFuture<Void> write = new TransactionTemplate(transactionManager).execute(status -> {
             leaveRoom.handle(new LeaveRoomCommand(tenantId, channelId, memberId));
             CompletableFuture<Void> started = CompletableFuture.runAsync(
-                    () -> messageSendSupport.send(checkedRoom, newMessage(memberId))
+                    () -> messageSendSupport.send(checkedRoom, newMessage(memberId), List.of())
             );
             assertThatThrownBy(() -> started.get(1, TimeUnit.SECONDS))
                     .isInstanceOf(java.util.concurrent.TimeoutException.class);
@@ -330,7 +332,7 @@ class MessengerConsistencyIntegrationTest {
     }
 
     private Message newMessage(UUID senderId) {
-        return Message.create(tenantId, channelId, senderId, UUID.randomUUID(), "content", Instant.now());
+        return Message.create(tenantId, channelId, senderId, UUID.randomUUID(), new MessageContent("content"), Instant.now());
     }
 
     private long messageCount() {

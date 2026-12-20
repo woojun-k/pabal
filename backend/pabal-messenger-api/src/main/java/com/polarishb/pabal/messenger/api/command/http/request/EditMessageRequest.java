@@ -1,8 +1,8 @@
 package com.polarishb.pabal.messenger.api.command.http.request;
 
+import com.polarishb.pabal.messenger.api.command.validation.MessageLength;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
 
 public record EditMessageRequest(
-    @NotBlank @Size(max = 5000) String newContent
+    @NotBlank @MessageLength String newContent
 ) {}

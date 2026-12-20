@@ -1,5 +1,7 @@
 package com.polarishb.pabal.messenger.application.query.handler;
 
+import java.util.UUID;
+import com.polarishb.pabal.messenger.application.port.out.persistence.MessageFileReadRepository;
 import com.polarishb.pabal.common.cqrs.QueryHandler;
 import com.polarishb.pabal.messenger.application.query.input.ListMessagesQuery;
 import com.polarishb.pabal.messenger.application.query.mapper.MessageQueryMapper;
@@ -21,6 +23,7 @@ public class ListMessagesHandler implements QueryHandler<ListMessagesQuery, Mess
 
     private final MessageReadRepository messageReadRepository;
     private final MessageReactionReadRepository messageReactionReadRepository;
+    private final MessageFileReadRepository messageFileReadRepository;
     private final MessageQueryMapper messageQueryMapper;
     private final ChatRoomReadAccessSupport chatRoomReadAccessSupport;
 
@@ -52,12 +55,11 @@ public class ListMessagesHandler implements QueryHandler<ListMessagesQuery, Mess
             nextCursor = page.get(page.size() - 1).sequence();
         }
 
+        List<UUID> messageIds = page.stream().map(MessageState::id).toList();
         List<MessageDto> messages = messageQueryMapper.toMessageDtosOldestFirst(
                 page,
-                messageReactionReadRepository.findAllByTenantIdAndMessageIds(
-                        query.tenantId(),
-                        page.stream().map(MessageState::id).toList()
-                )
+                messageReactionReadRepository.findAllByTenantIdAndMessageIds(query.tenantId(), messageIds),
+                messageFileReadRepository.findAllByTenantIdAndMessageIds(query.tenantId(), messageIds)
         );
 
         return new MessagePageDto(messages, nextCursor, hasNext);

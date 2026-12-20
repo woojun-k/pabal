@@ -1,5 +1,7 @@
 package com.polarishb.pabal.messenger.application.query.mapper;
 
+import com.polarishb.pabal.messenger.application.query.output.MessageFileDto;
+import com.polarishb.pabal.messenger.contract.persistence.message.MessageFileState;
 import com.polarishb.pabal.messenger.application.query.output.MessageDto;
 import com.polarishb.pabal.messenger.application.query.output.MessageReactionDto;
 import com.polarishb.pabal.messenger.contract.persistence.message.MessageReactionState;
@@ -16,7 +18,11 @@ import java.util.stream.Collectors;
 @Component
 public class MessageQueryMapper {
 
-    public MessageDto toMessageDto(MessageState message, List<MessageReactionState> reactions) {
+    public MessageDto toMessageDto(
+            MessageState message,
+            List<MessageReactionState> reactions,
+            List<MessageFileState> files
+    ) {
         return new MessageDto(
                 message.id(),
                 message.chatRoomId(),
@@ -29,16 +35,23 @@ public class MessageQueryMapper {
                 message.createdAt(),
                 message.updatedAt(),
                 message.deletedAt(),
-                toReactionDtos(message.id(), reactions)
+                toReactionDtos(message.id(), reactions),
+                files.stream()
+                        .filter(file -> file.messageId().equals(message.id()))
+                        .map(file -> new MessageFileDto(
+                                file.id(), file.name(), file.contentType(), file.size()
+                        ))
+                        .toList()
         );
     }
 
     public List<MessageDto> toMessageDtosOldestFirst(
             List<MessageState> messagesDesc,
-            List<MessageReactionState> reactions
+            List<MessageReactionState> reactions,
+            List<MessageFileState> files
     ) {
         List<MessageDto> result = messagesDesc.stream()
-                .map(message -> toMessageDto(message, reactions))
+                .map(message -> toMessageDto(message, reactions, files))
                 .collect(Collectors.toCollection(ArrayList::new));
 
         Collections.reverse(result);

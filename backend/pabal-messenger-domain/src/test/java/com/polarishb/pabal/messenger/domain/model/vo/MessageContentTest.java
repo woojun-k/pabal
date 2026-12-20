@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.domain.model.vo;
 
+import java.util.UUID;
 import com.polarishb.pabal.common.exception.InvalidInputException;
 import org.junit.jupiter.api.Test;
 
@@ -44,5 +45,22 @@ class MessageContentTest {
                 .isInstanceOf(InvalidInputException.class);
         assertThatThrownBy(() -> new MessageContent("a".repeat(5001)))
                 .isInstanceOf(InvalidInputException.class);
+    }
+
+    @Test
+    void written_content_can_be_blank_only_with_files() {
+        assertThat(MessageContent.written(" ", true).value()).isEmpty();
+        assertThat(MessageContent.written("hello", true).value()).isEqualTo("hello");
+        assertThatThrownBy(() -> MessageContent.written("", false)).isInstanceOf(InvalidInputException.class);
+        assertThatThrownBy(() -> MessageContent.written(" ", false)).isInstanceOf(InvalidInputException.class);
+    }
+
+    @Test
+    void images_do_not_count_toward_the_text_length() {
+        String images = ImageToken.of(UUID.randomUUID(), 640, 480).repeat(200);
+
+        assertThatCode(() -> new MessageContent("a".repeat(5000) + images)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> new MessageContent("a".repeat(5001) + images)).isInstanceOf(InvalidInputException.class);
+        assertThatThrownBy(() -> new MessageContent(images.repeat(5))).isInstanceOf(InvalidInputException.class);
     }
 }

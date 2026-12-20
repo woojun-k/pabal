@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.application.query.handler;
 
+import com.polarishb.pabal.messenger.application.port.out.persistence.MessageFileReadRepository;
 import com.polarishb.pabal.messenger.application.port.out.identity.RoomParticipantDirectoryPort;
 import com.polarishb.pabal.messenger.application.query.input.ReadMessageQuery;
 import com.polarishb.pabal.messenger.application.query.mapper.MessageQueryMapper;
@@ -47,6 +48,9 @@ class ReadMessageHandlerTest {
     @Mock
     private MessageReactionReadRepository messageReactionReadRepository;
 
+    @Mock
+    private MessageFileReadRepository messageFileReadRepository;
+
     private ReadMessageHandler readMessageHandler;
 
     @BeforeEach
@@ -59,6 +63,7 @@ class ReadMessageHandlerTest {
         readMessageHandler = new ReadMessageHandler(
                 messageReadRepository,
                 messageReactionReadRepository,
+                messageFileReadRepository,
                 new MessageQueryMapper(),
                 chatRoomReadAccessSupport
         );

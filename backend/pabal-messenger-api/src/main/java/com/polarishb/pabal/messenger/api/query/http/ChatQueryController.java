@@ -1,5 +1,16 @@
 package com.polarishb.pabal.messenger.api.query.http;
 
+import java.nio.charset.StandardCharsets;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ContentDisposition;
+import com.polarishb.pabal.messenger.contract.persistence.message.MessageFileData;
+import com.polarishb.pabal.messenger.application.query.handler.ReadMessageFileHandler;
+import java.time.Duration;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
+import org.springframework.http.CacheControl;
+import com.polarishb.pabal.messenger.contract.persistence.message.MessageImageData;
+import com.polarishb.pabal.messenger.application.query.handler.ReadMessageImageHandler;
 import com.polarishb.pabal.messenger.api.query.http.response.MessagePageResponse;
 import com.polarishb.pabal.messenger.api.query.http.response.MessageResponse;
 import com.polarishb.pabal.messenger.api.query.http.response.MessageSearchPageResponse;
@@ -32,6 +43,8 @@ public class ChatQueryController {
     private final ListRoomMembersHandler listRoomMembersHandler;
     private final ListMessagesHandler listMessagesHandler;
     private final ReadMessageHandler readMessageHandler;
+    private final ReadMessageImageHandler readMessageImageHandler;
+    private final ReadMessageFileHandler readMessageFileHandler;
     private final SearchMessagesHandler searchMessagesHandler;
     private final GetUnreadCountHandler getUnreadCountHandler;
 
@@ -77,6 +90,41 @@ public class ChatQueryController {
                         chatQueryMapper.toReadMessageQuery(chatRoomId, messageId, authentication)
                 )
         );
+    }
+
+    /** 이미지는 바뀌지 않으므로 브라우저가 다시 요청하지 않게 한다. 다른 사용자와 나누는 cache에는 두지 않는다. */
+    @GetMapping("/chat-rooms/{chatRoomId}/images/{imageId}")
+    public ResponseEntity<byte[]> readMessageImage(
+            @PathVariable UUID chatRoomId,
+            @PathVariable UUID imageId,
+            Authentication authentication
+    ) {
+        MessageImageData image = readMessageImageHandler.handle(
+                chatQueryMapper.toReadMessageImageQuery(chatRoomId, imageId, authentication)
+        );
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(image.contentType()))
+                .cacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePrivate().immutable())
+                .body(image.data());
+    }
+
+    /** 어떤 파일이든 올릴 수 있으므로 브라우저가 열지 않고 내려받게 한다. */
+    @GetMapping("/chat-rooms/{chatRoomId}/files/{fileId}")
+    public ResponseEntity<byte[]> readMessageFile(
+            @PathVariable UUID chatRoomId,
+            @PathVariable UUID fileId,
+            Authentication authentication
+    ) {
+        MessageFileData file = readMessageFileHandler.handle(
+                chatQueryMapper.toReadMessageFileQuery(chatRoomId, fileId, authentication)
+        );
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(file.contentType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename(file.name(), StandardCharsets.UTF_8)
+                        .build()
+                        .toString())
+                .body(file.data());
     }
 
     @GetMapping("/messages/search")

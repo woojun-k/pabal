@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.application.query.handler;
 
+import com.polarishb.pabal.messenger.domain.model.vo.ImageToken;
 import com.polarishb.pabal.common.cqrs.QueryHandler;
 import com.polarishb.pabal.messenger.application.port.out.persistence.MessageReadRepository;
 import com.polarishb.pabal.messenger.application.query.input.SearchMessagesQuery;
@@ -75,7 +76,9 @@ public class SearchMessagesHandler implements QueryHandler<SearchMessagesQuery, 
                         message.chatRoomId(),
                         message.senderId(),
                         message.sequence(),
-                        MentionToken.replaceWithNames(excerpts.get(message.id()), mentionedNames),
+                        ImageToken.replaceWithLabel(
+                                MentionToken.replaceWithNames(excerpts.get(message.id()), mentionedNames)
+                        ),
                         message.createdAt()
                 ))
                 .toList();

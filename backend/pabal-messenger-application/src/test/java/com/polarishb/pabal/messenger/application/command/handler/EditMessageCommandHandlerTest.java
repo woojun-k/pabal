@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.application.command.handler;
 
+import com.polarishb.pabal.messenger.application.service.MessageAttachmentSupport;
 import com.polarishb.pabal.common.event.DomainEventPublisher;
 import com.polarishb.pabal.messenger.application.command.input.EditMessageCommand;
 import com.polarishb.pabal.messenger.application.port.out.persistence.MessageRepository;
@@ -48,6 +49,9 @@ class EditMessageCommandHandlerTest {
 
     @Mock
     private ChatRoomAccessSupport chatRoomAccessSupport;
+
+    @Mock
+    private MessageAttachmentSupport messageAttachmentSupport;
 
     @InjectMocks
     private EditMessageCommandHandler handler;

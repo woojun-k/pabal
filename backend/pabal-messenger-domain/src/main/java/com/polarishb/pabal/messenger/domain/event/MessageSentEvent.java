@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.domain.event;
 
+import java.util.List;
 import com.polarishb.pabal.common.event.DomainEvent;
 
 import java.time.Instant;
@@ -14,6 +15,10 @@ public record MessageSentEvent(
     UUID replyToMessageId,
     long sequence,
     String content,
+    List<File> files,
     Instant occurredAt,
     Long aggregateVersion
-) implements DomainEvent {}
+) implements DomainEvent {
+
+    public record File(UUID id, String name, String contentType, long size) {}
+}

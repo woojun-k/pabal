@@ -1,12 +1,25 @@
 package com.polarishb.pabal.messenger.api.command.http.request;
 
-import jakarta.validation.constraints.NotBlank;
+import com.polarishb.pabal.messenger.api.command.validation.MessageLength;
+import jakarta.validation.constraints.AssertTrue;
+import java.util.List;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
 
 import java.util.UUID;
 
 public record SendMessageRequest(
     @NotNull UUID clientMessageId,
-    @NotBlank @Size(max = 5000) String content
-) {}
+    @MessageLength String content,
+    List<@NotNull UUID> fileIds
+) {
+
+    public SendMessageRequest {
+        content = content == null ? "" : content;
+        fileIds = fileIds == null ? List.of() : fileIds;
+    }
+
+    @AssertTrue(message = "본문이나 첨부파일이 있어야 합니다")
+    public boolean isContentOrFilePresent() {
+        return !content.isBlank() || !fileIds.isEmpty();
+    }
+}

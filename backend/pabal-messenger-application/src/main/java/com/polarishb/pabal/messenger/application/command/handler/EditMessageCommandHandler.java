@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.application.command.handler;
 
+import com.polarishb.pabal.messenger.application.service.MessageAttachmentSupport;
 import com.polarishb.pabal.common.cqrs.CommandHandler;
 import com.polarishb.pabal.common.event.DomainEventPublisher;
 import com.polarishb.pabal.messenger.application.command.input.EditMessageCommand;
@@ -22,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class EditMessageCommandHandler implements CommandHandler<EditMessageCommand, EditMessageResult> {
 
     private final MessageRepository messageRepository;
+    private final MessageAttachmentSupport messageAttachmentSupport;
     private final DomainEventPublisher eventPublisher;
     private final ClockPort clockPort;
     private final ChatRoomAccessSupport chatRoomAccessSupport;
@@ -52,6 +54,7 @@ public class EditMessageCommandHandler implements CommandHandler<EditMessageComm
         Message edited = message.edit(command.newContent(), clockPort.now());
 
         MessageState updated = messageRepository.update(persisted.withMessage(edited));
+        messageAttachmentSupport.syncImages(updated);
 
         eventPublisher.publish(
                 new MessageEditedEvent(

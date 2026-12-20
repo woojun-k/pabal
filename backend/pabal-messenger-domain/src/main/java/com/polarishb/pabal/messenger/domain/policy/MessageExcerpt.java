@@ -1,12 +1,13 @@
 package com.polarishb.pabal.messenger.domain.policy;
 
+import com.polarishb.pabal.messenger.domain.model.vo.ImageToken;
 import com.polarishb.pabal.messenger.domain.model.vo.SearchKeyword;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 긴 본문에서 검색어가 있는 곳의 앞뒤만 남긴다. 멘션 표기는 중간에서 자르지 않는다.
+ * 긴 본문에서 검색어가 있는 곳의 앞뒤만 남긴다. 멘션과 이미지 표기는 중간에서 자르지 않는다.
  */
 public final class MessageExcerpt {
 
@@ -22,7 +23,7 @@ public final class MessageExcerpt {
             return content;
         }
 
-        String masked = MentionToken.mask(content);
+        String masked = ImageToken.mask(MentionToken.mask(content), MentionToken.MASK);
         Matcher match = Pattern.compile(
                 keyword.value(),
                 Pattern.LITERAL | Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE

@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.application.service;
 
+import com.polarishb.pabal.messenger.domain.model.vo.ImageToken;
 import com.polarishb.pabal.messenger.application.port.out.persistence.MessageReadRepository;
 import com.polarishb.pabal.messenger.contract.persistence.chatroom.ChatRoomState;
 import com.polarishb.pabal.messenger.contract.persistence.message.MessageState;
@@ -41,7 +42,9 @@ public class LastMessagePreviewSupport {
 
         return lastMessages.stream().collect(Collectors.toMap(
                 MessageState::chatRoomId,
-                message -> toPreview(MentionToken.replaceWithNames(message.content(), mentionedNames))
+                message -> toPreview(ImageToken.replaceWithLabel(
+                        MentionToken.replaceWithNames(message.content(), mentionedNames)
+                ))
         ));
     }
 

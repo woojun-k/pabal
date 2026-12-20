@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.application.command.handler;
 
+import com.polarishb.pabal.messenger.domain.model.vo.MessageContent;
 import com.polarishb.pabal.common.cqrs.CommandHandler;
 import com.polarishb.pabal.messenger.application.command.input.SendReplyCommand;
 import com.polarishb.pabal.messenger.application.command.output.SendMessageResult;
@@ -34,7 +35,7 @@ public class SendReplyCommandHandler implements CommandHandler<SendReplyCommand,
                 command.senderId(),
                 command.clientMessageId(),
                 command.replyToMessageId(),
-                command.content(),
+                MessageContent.written(command.content(), !command.fileIds().isEmpty()),
                 clockPort.now()
         );
     }

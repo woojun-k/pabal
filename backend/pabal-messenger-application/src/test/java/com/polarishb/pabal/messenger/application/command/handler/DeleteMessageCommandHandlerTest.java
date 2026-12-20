@@ -1,5 +1,6 @@
 package com.polarishb.pabal.messenger.application.command.handler;
 
+import com.polarishb.pabal.messenger.application.service.MessageAttachmentSupport;
 import com.polarishb.pabal.common.event.DomainEventPublisher;
 import com.polarishb.pabal.messenger.application.command.input.DeleteMessageCommand;
 import com.polarishb.pabal.messenger.application.port.out.persistence.MessageRepository;
@@ -49,6 +50,9 @@ class DeleteMessageCommandHandlerTest {
 
     @Mock
     private ChatRoomAccessSupport chatRoomAccessSupport;
+
+    @Mock
+    private MessageAttachmentSupport messageAttachmentSupport;
 
     @InjectMocks
     private DeleteMessageCommandHandler handler;
