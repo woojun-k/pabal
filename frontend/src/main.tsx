@@ -5,7 +5,9 @@ import App from './app/App.tsx'
 import { env } from './shared/config/env.ts'
 
 const enableMockBackend = async () => {
-  if (env.backendMode !== 'mock') {
+  // 빌드할 때 mock을 명시한 경우에만 MSW와 그 의존성을 배포한다.
+  const mode = import.meta.env.DEV ? env.backendMode : import.meta.env.VITE_BACKEND_MODE
+  if (mode !== 'mock') {
     return
   }
 

@@ -4,12 +4,14 @@ on:
   pull_request:
     paths:
       - frontend/**
+      - LICENSE
       - .github/workflows/frontend.yml
       - '!**/*.md'
   push:
     branches: [dev]
     paths:
       - frontend/**
+      - LICENSE
       - .github/workflows/frontend.yml
       - '!**/*.md'
 
@@ -49,3 +51,10 @@ jobs:
 
       - name: Type check and build
         run: npm run build
+
+      - name: Verify notices in the web distribution
+        run: |
+          test -s dist/THIRD-PARTY-NOTICES.txt
+          grep -F 'Apache License' dist/THIRD-PARTY-NOTICES.txt
+          grep -F 'UNICODE LICENSE V3' dist/THIRD-PARTY-NOTICES.txt
+          grep -F 'react@' dist/THIRD-PARTY-NOTICES.txt

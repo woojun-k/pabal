@@ -4,12 +4,14 @@ on:
   pull_request:
     paths:
       - backend/**
+      - LICENSE
       - .github/workflows/backend.yml
       - '!**/*.md'
   push:
     branches: [dev]
     paths:
       - backend/**
+      - LICENSE
       - .github/workflows/backend.yml
       - '!**/*.md'
 
@@ -46,3 +48,9 @@ jobs:
 
       - name: Build, test, and validate Flyway migrations
         run: ./gradlew build --no-daemon --stacktrace
+
+      - name: Verify notices in the executable JAR
+        run: |
+          jar=$(find pabal-app/build/libs -name "*.jar" ! -name "*-plain.jar")
+          unzip -p "$jar" META-INF/LICENSE | cmp - ../LICENSE
+          unzip -p "$jar" META-INF/THIRD-PARTY-NOTICES.txt | cmp - pabal-app/build/generated/licenses/THIRD-PARTY-NOTICES.txt

@@ -11,6 +11,16 @@ export function SettingsPage() {
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4 md:p-6">
           <DevAuthPanel />
           <RealtimeStatusPanel />
+          {import.meta.env.PROD && (
+            <a
+              className="text-sm text-muted-foreground underline"
+              href={`${import.meta.env.BASE_URL}THIRD-PARTY-NOTICES.txt`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              오픈소스 라이선스
+            </a>
+          )}
         </div>
       </div>
     </>

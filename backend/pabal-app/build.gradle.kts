@@ -1,3 +1,5 @@
+import com.github.jk1.license.render.JsonReportRenderer
+import org.springframework.boot.gradle.tasks.bundling.BootJar
 import org.springframework.boot.gradle.tasks.run.BootRun
 
 tasks.named<BootRun>("bootRun") {
@@ -6,7 +8,41 @@ tasks.named<BootRun>("bootRun") {
 
 plugins {
     alias(libs.plugins.spring.boot)
+    alias(libs.plugins.license.report)
     id("pabal.java-conventions")
+}
+
+licenseReport {
+    configurations = arrayOf("productionRuntimeClasspath")
+    renderers = arrayOf(JsonReportRenderer("index.json", false))
+}
+
+val thirdPartyNotices = tasks.register<ThirdPartyNotices>("thirdPartyNotices") {
+    dependsOn("generateLicenseReport")
+    report.set(layout.buildDirectory.file("reports/dependency-license/index.json"))
+    val external = configurations["productionRuntimeClasspath"].incoming.artifactView {
+        componentFilter { it !is ProjectComponentIdentifier }
+    }
+    libraries.from(external.files)
+    coordinates.set(external.artifacts.resolvedArtifacts.map { artifacts ->
+        artifacts.associate { artifact ->
+            val id = artifact.id.componentIdentifier as? ModuleComponentIdentifier
+                ?: error("Review local dependency ${artifact.file.name} in docs/licenses.md")
+            artifact.file.name to "${id.group}:${id.module}:${id.version}"
+        }
+    })
+    supplements.set(layout.projectDirectory.dir("licenses"))
+    notices.set(layout.buildDirectory.file("generated/licenses/THIRD-PARTY-NOTICES.txt"))
+}
+
+tasks.check { dependsOn(thirdPartyNotices) }
+
+tasks.named<BootJar>("bootJar") {
+    into("META-INF") {
+        from(rootProject.file("../LICENSE"))
+        from(thirdPartyNotices)
+        from("licenses") { into("licenses") }
+    }
 }
 
 dependencies {
