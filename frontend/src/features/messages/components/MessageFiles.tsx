@@ -26,7 +26,7 @@ const save = (blob: Blob, name: string) => {
 /* 메시지 아래에 첨부파일을 하나씩 보여 준다 */
 export function MessageFiles({ chatRoomId, files }: MessageFilesProps) {
   return (
-    <ul data-slot="message-files" aria-label="첨부파일" className="flex w-72 max-w-full flex-col gap-1">
+    <ul data-slot="message-files" aria-label="첨부파일" className="flex w-72 max-w-full flex-col gap-1 group-data-[align=end]/bubble:self-end">
       {files.map((file) => (
         <li key={file.fileId}>
           <FileCard chatRoomId={chatRoomId} file={file} />

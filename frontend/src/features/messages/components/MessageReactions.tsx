@@ -18,7 +18,9 @@ export function MessageReactions({ reactions, currentUserId, onToggle }: Message
       data-slot="message-reactions"
       role="group"
       aria-label="반응"
-      className="flex max-w-[80%] flex-wrap gap-1 group-data-[align=end]/message:justify-end"
+      data-hides-actions=""
+      /* 옆에 메시지 버튼이 나올 자리를 남긴다 */
+      className="flex max-w-[min(80%,calc(100%-7.5rem))] flex-wrap gap-1 group-data-[align=end]/message:justify-end"
     >
       {reactions.map(({ emoji, userIds }) => {
         const isMine = currentUserId !== null && userIds.includes(currentUserId)
@@ -40,8 +42,7 @@ export function MessageReactions({ reactions, currentUserId, onToggle }: Message
                 </Button>
               }
             />
-            {/* 위에 있는 메시지 버튼을 가리지 않게 한다 */}
-            <TooltipContent side="bottom">
+            <TooltipContent>
               <span>
                 {userIds.slice(0, maxNames).map((userId, index) => (
                   <span key={userId}>

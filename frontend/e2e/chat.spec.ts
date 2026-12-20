@@ -1245,6 +1245,124 @@ test('여러 탭을 열어도 한 탭만 알리고, 한 탭에서 보고 있으�
   await expect.poll(bodies).toEqual(['2 아무 탭도 안 봄', '4 다시 안 봄'])
 })
 
+const messageActions = (sent: Locator) => sent.locator('[data-slot=message-actions]')
+
+/* 말풍선 아래 끝에서 버튼 줄까지의 거리 */
+const actionsGap = async (sent: Locator) => {
+  const bubble = await sent.locator('[data-slot=bubble-content]').boundingBox()
+  const actions = await messageActions(sent).locator('> div').boundingBox()
+  if (!bubble || !actions) {
+    throw new Error('메시지나 버튼이 보이지 않습니다')
+  }
+  return actions.y - (bubble.y + bubble.height)
+}
+
+test('메시지 버튼은 말풍선 바로 아래에 나오고, 대화를 밀지 않는다', async ({ context }) => {
+  const { alice } = await openDirectRoom(context)
+  for (const text of ['짧은 글', '길게 쓴 글 '.repeat(40).trim(), '마지막 글']) {
+    await sendAndStore(alice, text)
+  }
+  const viewport = alice.getByLabel('메시지 목록')
+  const height = () => viewport.evaluate((element) => element.scrollHeight)
+  const before = await height()
+
+  for (const text of ['짧은 글', '길게 쓴 글', '마지막 글']) {
+    const sent = message(alice, text)
+    /* 앞 메시지의 버튼이 이 메시지를 가리지 않게 한다 */
+    await alice.mouse.move(0, 0)
+    await sent.locator('[data-slot=bubble-content]').hover()
+    await expect(messageActions(sent)).toHaveCSS('opacity', '1')
+    expect(await actionsGap(sent)).toBeCloseTo(4, 0)
+    expect(await height()).toBe(before)
+  }
+
+  /* 다음 메시지로 옮기는 동안 버튼이 다음 메시지 뒤에 깔려 보이지 않는다 */
+  const first = message(alice, '짧은 글')
+  await first.locator('[data-slot=bubble-content]').hover()
+  await first.evaluate((article) => {
+    const actions = article.querySelector('[data-slot=message-actions]')!
+    const { x, width, bottom } = actions.getBoundingClientRect()
+    const record = window as unknown as { hiddenFrames: number; frames: number }
+    record.hiddenFrames = 0
+    record.frames = 0
+    const check = () => {
+      record.frames += 1
+      const isOnTop = actions.contains(document.elementFromPoint(x + width / 2, bottom - 4))
+      if (getComputedStyle(actions).opacity !== '0' && !isOnTop) {
+        record.hiddenFrames += 1
+      }
+      requestAnimationFrame(check)
+    }
+    requestAnimationFrame(check)
+  })
+  await alice.waitForTimeout(100)
+  const next = await message(alice, '길게 쓴 글').locator('[data-slot=bubble-content]').boundingBox()
+  await alice.mouse.move((next?.x ?? 0) + 20, (next?.y ?? 0) + (next?.height ?? 0) - 10)
+  await expect(messageActions(first)).toHaveCSS('opacity', '0')
+  await alice.waitForTimeout(300)
+  const record = await alice.evaluate(() => {
+    const { hiddenFrames, frames } = window as unknown as { hiddenFrames: number; frames: number }
+    return { hiddenFrames, frames }
+  })
+  expect(record.frames).toBeGreaterThan(10)
+  expect(record.hiddenFrames).toBe(0)
+
+  /* 다음 메시지를 가린 채로도 누를 수 있다 */
+  await first.locator('[data-slot=bubble-content]').hover()
+  await first.getByRole('button', { name: '답글', exact: true }).click()
+  await expect(alice.getByRole('group', { name: '답글 원문' })).toContainText('짧은 글')
+})
+
+test('반응과 첨부파일이 있어도 버튼은 말풍선에 붙어 나오고, 그 위에서는 나오지 않는다', async ({ context }) => {
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  await bob.goto(roomPath)
+  await fileInput(alice).setInputFiles(textFile('회의록.txt', '내용'))
+  await composer(alice).fill('파일을 보냅니다')
+  await expect(sendButton(alice)).toBeEnabled()
+  await composer(alice).press('Enter')
+  await sendAndStore(alice, '반응을 받을 글')
+
+  for (const page of [alice, bob]) {
+    const withFile = message(page, '파일을 보냅니다')
+    await withFile.locator('[data-slot=bubble-content]').hover()
+    await expect(messageActions(withFile)).toHaveCSS('opacity', '1')
+    expect(await actionsGap(withFile)).toBeCloseTo(4, 0)
+    /* 글보다 파일이 넓어도 글, 버튼, 파일이 보낸 쪽 끝에 나란히 있다 */
+    const edges = await withFile
+      .locator('[data-slot=bubble-content], [data-slot=message-actions], [data-slot=message-files]')
+      .evaluateAll((elements, isMine) => elements.map((element) => element.getBoundingClientRect()[isMine ? 'right' : 'left']), page === alice)
+    expect(edges).toHaveLength(3)
+    expect(Math.max(...edges) - Math.min(...edges)).toBeLessThan(1)
+    await page.mouse.move(0, 0)
+    await withFile.getByRole('button', { name: /내려받기$/ }).hover({ position: { x: 150, y: 45 } })
+    await expect(messageActions(withFile)).toHaveCSS('opacity', '0')
+
+    const reacted = message(page, '반응을 받을 글')
+    await reacted.locator('[data-slot=bubble-content]').hover()
+    await reacted.getByRole('button', { name: '반응', exact: true }).click()
+    await page.getByRole('button', { name: '좋아요' }).click()
+    const reaction = reacted.getByRole('button', { name: /^👍 반응/ })
+    await expect(reaction).toHaveAttribute('aria-pressed', 'true')
+    await page.mouse.move(0, 0)
+    await reaction.hover()
+    await expect(messageActions(reacted)).toHaveCSS('opacity', '0')
+
+    /* 반응 옆 같은 줄에 나와서 반응을 가리지 않고, 반응을 지나가도 누를 수 있다 */
+    await reacted.locator('[data-slot=bubble-content]').hover()
+    await expect(messageActions(reacted)).toHaveCSS('opacity', '1')
+    expect(await actionsGap(reacted)).toBeCloseTo(4, 0)
+    const pill = await reaction.boundingBox()
+    const actions = await messageActions(reacted).boundingBox()
+    if (!pill || !actions) {
+      throw new Error('반응이나 버튼이 보이지 않습니다')
+    }
+    expect(actions.x >= pill.x + pill.width || actions.x + actions.width <= pill.x).toBe(true)
+    await page.mouse.move(pill.x + pill.width / 2, pill.y + pill.height / 2)
+    await reacted.getByRole('button', { name: '답글', exact: true }).click()
+    await expect(page.getByRole('group', { name: '답글 원문' })).toContainText('반응을 받을 글')
+  }
+})
+
 test('브라우저가 알림을 막았으면 스위치 대신 푸는 방법을 보여 준다', async ({ context }) => {
   const { page } = await signIn(context, '가온')
   await expect(systemSwitch(page)).toBeVisible()
