@@ -1465,3 +1465,41 @@ test('아직 읽지 않은 원문도 답글에 보여 주고, 누르면 원문�
   await expect(bob.getByRole('article').first()).toContainText(firstMessage)
   await expect(bob.getByRole('article').first()).toBeInViewport()
 })
+
+test('원문을 읽는 동안 로그인 정보가 바뀌어도 답글의 원문을 다시 읽는다', async ({ context }) => {
+  test.slow()
+  const { alice, bob, roomPath } = await openDirectRoom(context)
+  const messagesPath = `/chat-${roomPath.slice(1)}/messages`
+  const { messages } = await callApi(alice, 'GET', `${messagesPath}?size=1`, undefined)
+  await sendMany(alice, roomPath, 1, 60)
+  await callApi(alice, 'POST', `${messagesPath}/${messages[0].messageId}/replies`, {
+    clientMessageId: crypto.randomUUID(),
+    content: '처음 인사에 답합니다',
+  })
+  let finish = () => {}
+  const canRespond = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  /* 로그인 정보가 바뀌기 전의 요청만 붙잡아 둔다 */
+  await bob.route(
+    `**/messages/${messages[0].messageId}`,
+    async (route) => {
+      await canRespond
+      await route.continue()
+    },
+    { times: 1 },
+  )
+
+  await bob.goto(roomPath)
+  await expect(replyQuote(bob)).toContainText('원문을 불러오는 중')
+  await bob.getByRole('button', { name: '설정', exact: true }).click()
+  const issued = bob.waitForResponse((response) => response.url().includes('token') && response.ok())
+  await bob.getByRole('button', { name: 'Issue local token' }).click()
+  await issued
+  await expect(bob.getByText('Token ready')).toBeVisible()
+  await bob.getByRole('button', { name: '메시지', exact: true }).click()
+  await roomRow(bob, '가온').click()
+
+  await expect(replyQuote(bob)).toContainText(`가온${firstMessage}`)
+  finish()
+})
