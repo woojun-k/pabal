@@ -15,10 +15,8 @@ export const announceMessage = (
     return
   }
 
-  const isRoomOpen = message.chatRoomId === useRoomStore.getState().activeRoomId
-
-  if (!isRoomOpen) {
+  if (message.chatRoomId !== useRoomStore.getState().activeRoomId) {
     notifyMessage(message, userId, onOpenRoom)
   }
-  void alertMessage({ message, userId, isRoomOpen, onOpenRoom })
+  alertMessage({ message, userId, onOpenRoom })
 }
